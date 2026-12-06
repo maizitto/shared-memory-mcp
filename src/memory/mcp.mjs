@@ -2,6 +2,7 @@
 import { readBody } from '../platform/http.mjs';
 import { MemoryError,proposeFact,commitProposal,getFact,listFacts } from './ledger.mjs';
 import { searchFacts } from './indexer.mjs';
+import { SEARCH_MODES } from './search.mjs';
 const object = (properties,required=[]) => ({type:'object',additionalProperties:false,properties,required});
 const str = {type:'string'};
 const collection={type:'string',description:'Authorized shared collection. The owner identity is resolved by the server.'};
@@ -19,7 +20,7 @@ export const TOOLS=[
  {name:'delete_fact',description:'Logically delete an independently approved record. Ordinary reads/search stop immediately. Version/receipt audit data is retained; this is not forensic erasure.',inputSchema:commitSchema,annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true}},
  {name:'get_fact',description:'Read an authorized current fact or explicit historical version from D1. Deleted IDs are not exposed through this tool.',inputSchema:object({collection,id:str,version:{type:'integer',minimum:1}},['collection','id']),annotations:{readOnlyHint:true}},
  {name:'list_facts',description:'Read current approved facts from D1. At most 50 returned; has_more signals truncation. The prototype caps each collection at 200 non-deleted IDs.',inputSchema:object({collection,limit:{type:'integer',minimum:1,maximum:50}},['collection']),annotations:{readOnlyHint:true}},
- {name:'search_facts',description:'Find candidates, then use get_fact. Exact IDs win; lexical uses normalized words. Hybrid combines lexical and semantic results, reporting degradation if semantic search is unavailable. D1 excludes stale/deleted versions. Empty results are not proof of absence.',inputSchema:object({collection,query:str,mode:{enum:['hybrid','semantic','lexical']},limit:{type:'integer',minimum:1,maximum:10}},['collection','query']),annotations:{readOnlyHint:true}},
+ {name:'search_facts',description:'Find candidates, then use get_fact. Exact IDs win, including IDs mentioned in a question (e.g. "what does decision.002 say?"); mode exact uses only IDs. Lexical uses normalized words (BM25). Hybrid combines exact IDs, lexical and semantic results, reporting degradation if semantic search is unavailable. D1 excludes stale/deleted versions. Empty results are not proof of absence.',inputSchema:object({collection,query:str,mode:{enum:SEARCH_MODES},limit:{type:'integer',minimum:1,maximum:10}},['collection','query']),annotations:{readOnlyHint:true}},
 ];
 export async function callMemoryTool(name,args,{db,principal,embedding,vectors,reviewUrl,minSimilarity,defaultSearchMode,semanticCollections,lexicalIndex}) {
  switch(name){case 'propose_fact':{
@@ -42,7 +43,7 @@ export const HINTS={
  NOT_FOUND:'No such fact or proposal (it may have been rejected).',
  DELETED_ID:'This ID was deleted and can never be reused: choose a new fact_id.',
  CAPACITY_REACHED:'The collection is full (200 facts): delete or merge some first.',
- SEMANTIC_UNAVAILABLE:'Semantic search is unavailable: use mode "hybrid" for an explicit lexical fallback, mode "lexical", or get_fact with an exact ID.',
+ SEMANTIC_UNAVAILABLE:'Semantic search is unavailable: use mode "hybrid" for an explicit lexical fallback, mode "lexical", mode "exact" or get_fact with an exact ID.',
  STORAGE_UNAVAILABLE:'Storage outcome may be uncertain. Retry the same proposal/request key or read the current fact; do not assume the mutation was rolled back.',
 };
 const json = (value,status=200) => new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
