@@ -59,14 +59,18 @@ reviewer must never become a public service's authentication.
 npm test
 npm run test:workerd
 npm run demo
+npm run eval -- --check
 npm run build
 npm run check
 ```
 
-- Native tests check the ledger, permissions, conflicts, search and recovery.
+- Native tests check the ledger, permissions, conflicts, search, recovery, the
+  owner-approval flow and prompt-injection attempts.
 - Workerd tests start local Workers and D1 on `127.0.0.1`, exercise HTTP and a
   restart, then remove temporary state. They need permission to open local ports.
 - `demo` is the earlier minimal two-client example with an Italian paraphrase.
+- `eval -- --check` reruns the retrieval evaluation offline and fails if the
+  README tables no longer match; `npm run eval` alone prints them.
 - `build` compiles the Worker with `--dry-run` and the disabled template.
 - `check` validates fixtures, schema, links, known sensitive patterns and the
   public bundle boundary.

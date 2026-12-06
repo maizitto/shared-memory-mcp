@@ -45,7 +45,10 @@ reusing an auto-key with different source/time fields can produce a conflict.
 
 ## Reads and indexes
 
-Exact ID lookup does not require embeddings. Lexical search uses normalized
+Exact ID lookup does not require embeddings. It answers a query that is an ID
+and, since v2, IDs mentioned inside a question (up to five ID-shaped words with
+a `.`, `_`, `:` or `-`); mentioned facts are read after every other channel and
+placed first. Mode `exact` uses only this channel. Lexical search uses normalized
 whole-word BM25. Semantic search uses windows of 320 Unicode characters with
 64-character overlap, at most 32 per fact. Hybrid combines ranked channels with
 reciprocal-rank fusion (constant 60).
@@ -65,8 +68,10 @@ For a collection capped at 200 non-deleted IDs, exact lookup and BM25 may be
 sufficient. They are the basic configuration and need no inference, vector
 backend or scheduled indexing. This project has not demonstrated that semantic
 or hybrid retrieval improves results on the owner's actual corpus. The small
-fictional examples are behavior checks, not a quality benchmark. A small [repeatable comparison](retrieval-evaluation.md) now
-records lexical, semantic and hybrid results on those development fixtures.
+fictional examples are behavior checks, not a quality benchmark. The v2
+[retrieval evals](retrieval-evaluation.md) measure exact, BM25, semantic and hybrid
+search on a larger fictional corpus with a development/holdout split; they show
+where each channel fails, not what happens on a real corpus.
 
 The optional semantic path adds a model, chunking, Vectorize, rank fusion and
 retries. Durable jobs and leases make that external work recoverable after a

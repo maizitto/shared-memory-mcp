@@ -9,9 +9,14 @@ npm test
 npm run test:workerd
 npm run demo
 npm run demo:scenarios
+npm run eval -- --check
 npm run build
 npm run check
 ```
+
+A change that moves retrieval results needs `npm run eval -- --write` and the
+resulting table diff in the same commit. Never edit the eval labels to match a
+new result; add new questions instead and say so.
 
 Keep credentials, personal deployments and memory exports outside the repository.
 Changes to the fresh-install schema require `npm run schema`; existing installed

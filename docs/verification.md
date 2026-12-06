@@ -23,6 +23,27 @@ The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/work
 checks the current public source. The dated development observations below are
 retained as historical evidence; they do not supersede this current client status.
 
+## Retrieval evals, approval and injection tests — 0.4.0 (v2)
+
+Observed locally on 6 December 2026 with Node 22.22.2 on macOS (arm64), native
+SQLite and the local workerd runtime; no cloud resource was created or changed.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 151 native tests pass (127 before v2) |
+| `npm run test:workerd` | 29 workerd tests pass |
+| `npm run eval -- --check` | Results file and both README tables match a fresh run |
+| Derived lexical index | Ranks every BM25 and hybrid question exactly like the canonical scan (asserted by the eval) |
+| Embeddings unavailable | Every non-ID hybrid answer reports `method: "lexical"` and `degraded: true` (asserted by the eval) |
+
+New native tests cover the `exact` mode and ID mentions (including a correction
+during the embedding await), the owner-approval flow end to end through MCP
+JSON-RPC, prompt-injection attempts against the write path and the review page,
+the eval metrics and the optional BGE-M3 helper with a simulated Workers AI
+response. That helper has not been run against Workers AI in this release; the
+committed eval numbers use MiniLM vectors. See
+[retrieval evaluation](retrieval-evaluation.md) for method and limits.
+
 ## Hardening and operator tools — 0.3.0
 
 This revision adds absolute registered-bearer expiry (30 days from issuance),
