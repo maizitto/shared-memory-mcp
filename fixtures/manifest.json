@@ -2,6 +2,7 @@
   "format": "fictional-test-fixtures-v1",
   "files": {
     "evals/retrieval/corpus.json": "de98d5b717ae017e68574856130687f9e99f3032c91d8b46a2e090eac5dbe995",
+    "evals/retrieval/vectors.bge-m3.json": "6e007a068537437bac04e00bd721664afced9e2f97436f641ac2500da5b45ce3",
     "evals/retrieval/vectors.minilm.json": "e477582a0e28c23d2854c8000a929ff896a5beab474228f0f9f72954eb16db68",
     "fixtures/embeddings/hybrid.json": "912bbaa14a715fdef30a9ede7d5c3a238f4ee185a029c639f772f94fbd131ba5",
     "fixtures/embeddings/second-brain.json": "697ef9ca88b814865c34dd3d9267a1eae2ddba092c70a2ef7f9b23b0ea77c3cc",

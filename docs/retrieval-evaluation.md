@@ -77,14 +77,24 @@ either README table differs.
 
 ### Embedding models
 
+[`vectors.bge-m3.json`](../evals/retrieval/vectors.bge-m3.json) holds BGE-M3,
+the model of the cloud deployment, run locally from the official ONNX export in
+`BAAI/bge-m3` (`onnx/model.onnx`, `onnx/model.onnx_data`, `tokenizer.json`):
+one text per call, the dense `sentence_embedding` output, which is the
+L2-normalized first-token (CLS) state. [`embed_bge_m3.py`](../evals/retrieval/embed_bge_m3.py)
+reproduces it with onnxruntime on a CPU and records the sha256 of each model
+file in its output. The committed file was computed on 6 December 2026 on macOS
+(arm64) with onnxruntime 1.31.0.
+
 [`vectors.minilm.json`](../evals/retrieval/vectors.minilm.json) holds the vectors
 of `paraphrase-multilingual-MiniLM-L12-v2` at a pinned revision, from its
 quantized ONNX export: one text per call, attention-mask mean pooling, L2
 normalization. [`embed_minilm.py`](../evals/retrieval/embed_minilm.py) reproduces
 them after downloading the two pinned files; it checks their sha256.
 
-The cloud deployment uses BGE-M3 through Workers AI. To measure it on the same
-corpus, an operator can run, in their own account:
+The cloud deployment serves BGE-M3 through Workers AI, whose numerics can differ
+slightly from a local CPU run. To measure that service on the same corpus, an
+operator can run, in their own account:
 
 ```sh
 CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... node evals/retrieval/embed-workers-ai.mjs --confirm
@@ -93,7 +103,7 @@ npm run eval -- --write
 
 The helper sends only the ~100 fictional texts and questions in the corpus,
 checks every vector like the Worker adapter does and writes
-`vectors.bge-m3.json`. The eval adds an embeddings row and a hybrid row for every
+`vectors.bge-m3-workers-ai.json`. The eval adds an embeddings row and a hybrid row for every
 `vectors.*.json` file, each with its own development-chosen threshold.
 
 ### Limits
@@ -101,8 +111,10 @@ checks every vector like the Worker adapter does and writes
 - Small and fictional; one author wrote facts, questions and labels.
 - It measures this code on this corpus, not retrieval quality in general and not
   on any real memory.
-- The local cosine search stands in for Vectorize; MiniLM stands in for BGE-M3
-  until the optional vectors are generated.
+- The local cosine search stands in for Vectorize, and a local ONNX run of
+  BGE-M3 stands in for Workers AI until the optional helper is run.
+- Thresholds are chosen on 27 development questions; a deployment should choose
+  its own on its own data.
 - No latency, CPU, database-operation or cost measurement.
 
 ## v1 runner: `npm run evaluate:retrieval`

@@ -46,9 +46,9 @@ async function main() {
   if (!process.argv.includes('--confirm')) throw new Error('This sends the fictional corpus to Workers AI in your account. Re-run with --confirm.');
   const here = new URL('./', import.meta.url), bytes = await readFile(new URL('corpus.json', here));
   const vectors = await embedTexts(corpusTexts(JSON.parse(bytes)), { account: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN });
-  const output = { label: 'BGE-M3', model: MODEL, provider: 'Cloudflare Workers AI', dimensions: DIMENSIONS, pooling: 'model default (dense)',
+  const output = { label: 'BGE-M3 Workers AI', model: MODEL, provider: 'Cloudflare Workers AI', dimensions: DIMENSIONS, pooling: 'model default (dense)',
     corpus_sha256: createHash('sha256').update(bytes).digest('hex'), vectors };
-  await writeFile(new URL('vectors.bge-m3.json', here), JSON.stringify(output) + '\n');
-  console.log(JSON.stringify({ texts: Object.keys(vectors).length, dimensions: DIMENSIONS, written: 'evals/retrieval/vectors.bge-m3.json', next: 'npm run eval -- --write' }));
+  await writeFile(new URL('vectors.bge-m3-workers-ai.json', here), JSON.stringify(output) + '\n');
+  console.log(JSON.stringify({ texts: Object.keys(vectors).length, dimensions: DIMENSIONS, written: 'evals/retrieval/vectors.bge-m3-workers-ai.json', next: 'npm run eval -- --write' }));
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

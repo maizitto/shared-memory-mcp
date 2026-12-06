@@ -40,8 +40,10 @@ New native tests cover the `exact` mode and ID mentions (including a correction
 during the embedding await), the owner-approval flow end to end through MCP
 JSON-RPC, prompt-injection attempts against the write path and the review page,
 the eval metrics and the optional BGE-M3 helper with a simulated Workers AI
-response. That helper has not been run against Workers AI in this release; the
-committed eval numbers use MiniLM vectors. See
+response. The committed BGE-M3 vectors were computed locally from the official
+ONNX export (CPU, onnxruntime 1.31.0); the Workers AI helper has not been run
+against Cloudflare in this release. These are precomputed model outputs, not
+live inference. See
 [retrieval evaluation](retrieval-evaluation.md) for method and limits.
 
 ## Hardening and operator tools — 0.3.0
