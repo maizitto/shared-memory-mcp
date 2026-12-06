@@ -16,9 +16,9 @@ La memoria per agenti è un tema già esplorato: il contributo di questo reposit
 è rendere ispezionabile e ripetibile un caso pratico, con le sue scelte e i suoi
 limiti. [Progetti affini e riferimenti](docs/scope.md) · [English README](README.md).
 
-**Stato:** sperimentale 0.3.0. Il nucleo estratto ha superato una prova su
-un'installazione cloud nuova, con dati inventati, vera approvazione GitHub e
-ricerca BGE-M3/Vectorize. È incluso anche OAuth MCP facoltativo: nelle
+**Stato:** sperimentale 0.4.0, seconda versione pubblica (v2). Il nucleo
+estratto ha superato una prova su un'installazione cloud nuova, con dati
+inventati, vera approvazione GitHub e ricerca BGE-M3/Vectorize. È incluso anche OAuth MCP facoltativo: nelle
 [verifiche](docs/verification.md) sono distinte le prove e i limiti di ogni parte.
 
 Le guide, il prompt, gli esempi e l’interfaccia di revisione sono in inglese.
@@ -32,6 +32,32 @@ inventati e non dimostra un vantaggio sul corpus personale.
 Vedi [backup](docs/backup.md), [ricerca](docs/retrieval-evaluation.md) e
 [aggiornamento dalla 0.2.x](docs/deployment.md#upgrading-02x-to-030).
 
+## Novità della v2
+
+- **Ricerca ibrida misurata.** Ricerca per ID esatto, BM25 per parole,
+  embedding e un ibrido dei tre rispondono alle stesse 54 domande inventate.
+  La [tabella dei risultati](#valutazione-della-ricerca-v2) è generata da
+  `npm run eval` e la CI fallisce se non corrisponde più al codice.
+- **ID dentro le domande.** "Cosa dice decision.002?" trova direttamente
+  `decision.002`. La nuova modalità `exact` usa solo gli ID e non chiama
+  nessun modello.
+- **Un ripiego dichiarato.** Senza embedding, la ricerca ibrida risponde con
+  ID esatti e BM25 e lo dichiara (`degraded: true`). La valutazione misura
+  questa modalità e fallisce se una risposta di ripiego non è segnalata.
+- **Test di prompt injection.** Un "fatto" proposto che contiene istruzioni
+  resta una proposta in attesa. MCP non ha strumenti di approvazione, i campi
+  falsificati vengono rifiutati, il proprietario approva un digest esatto e il
+  testo approvato torna come dato.
+- **Test del flusso di approvazione.** Proposta, approvazione, rifiuto,
+  correzione con storico, conflitto di versione, scadenza e cancellazione,
+  dall'inizio alla fine attraverso MCP JSON-RPC.
+- **BGE-M3, facoltativo.** I vettori inclusi vengono da un modello MiniLM
+  multilingue locale. [Un comando](evals/retrieval/embed-workers-ai.mjs) calcola
+  i vettori BGE-M3 dello stesso corpus inventato nel tuo account Cloudflare, e
+  la valutazione aggiunge le righe BGE-M3.
+
+Guida, prompt riusabile e tre esempi eseguibili restano invariati.
+
 ## Parti da qui
 
 | Se vuoi… | Apri |
@@ -40,6 +66,7 @@ Vedi [backup](docs/backup.md), [ricerca](docs/retrieval-evaluation.md) e
 | Vederli funzionare sul tuo computer | [Riproduzione passo per passo](REPRODUCE.md) |
 | Farti accompagnare da un assistente di programmazione | [Prompt da copiare](PROMPT.md) |
 | Preparare una tua istanza cloud | [Installazione](docs/deployment.md) e [costi](docs/costs.md) |
+| Confrontare le modalità di ricerca | [Valutazione della ricerca](#valutazione-della-ricerca-v2) e [metodo](docs/retrieval-evaluation.md) |
 | Leggere il funzionamento interno | [Architettura](docs/architecture.md), [client MCP](docs/clients.md) e [verifiche](docs/verification.md) |
 
 ## Il problema, con un esempio
@@ -167,6 +194,67 @@ La demo usa vettori MiniLM **precalcolati** su testi inventati e un indice local
 di prova. Non esegue inferenza dal vivo e non misura la qualità generale della
 ricerca. I dettagli e i risultati attesi sono negli [esempi](examples/README.md).
 
+## Valutazione della ricerca (v2)
+
+```sh
+npm run eval
+```
+
+Il comando crea un database in memoria e fa passare 45 fatti inventati dal
+percorso normale: proposta, approvazione del proprietario, salvataggio. Aggiunge
+quattro fatti che non devono mai tornare: uno cancellato, uno non ancora valido,
+uno scaduto e uno di un altro proprietario. Poi pone 54 domande etichettate in
+sette gruppi: ID da soli, ID dentro una domanda, parole chiave, parafrasi,
+domande in italiano su fatti in inglese, fatti corretti e domande senza risposta.
+
+Le etichette sono state salvate prima della prima esecuzione. La metà di sviluppo
+delle domande sceglie la soglia di similarità; la metà di verifica (holdout) viene
+solo misurata. Tutto gira offline da vettori inclusi nel repository, senza modelli
+né rete. Le tabelle qui sotto, in inglese come l'output dello script, sono
+scritte da `npm run eval -- --write`; `npm run eval -- --check` in CI fallisce
+se non corrispondono a una nuova esecuzione.
+
+<!-- eval-results:start -->
+**On the 22 answerable holdout questions, hybrid search (exact + BM25 + MiniLM-L12) puts the relevant fact in the top 3 for 82% of them, against 59% for BM25 alone and 64% for MiniLM-L12 embeddings alone.**
+No mode ever returned a deleted, expired, future, foreign-owner or obsolete fact.
+
+Holdout questions: 27 (22 with an answer, 5 without). Similarity thresholds were chosen on the 27 development questions only.
+
+| Mode | Recall@1 | Recall@3 | MRR@5 | No-answer abstention | Leaked |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exact ID only | 0.27 | 0.27 | 0.27 | 5/5 | 0 |
+| BM25 only | 0.59 | 0.59 | 0.59 | 4/5 | 0 |
+| Embeddings only (MiniLM-L12) | 0.64 | 0.64 | 0.64 | 3/5 | 0 |
+| Hybrid: exact + BM25 + MiniLM-L12 | 0.82 | 0.82 | 0.82 | 3/5 | 0 |
+| Hybrid, embeddings unavailable (fallback) | 0.64 | 0.64 | 0.64 | 4/5 | 0 |
+
+Recall@3 by question type, all 54 questions (development + holdout):
+
+| Mode | Exact ID (6) | ID in question (6) | Keyword (10) | Paraphrase (12) | Italian → English (6) | Corrected fact (4) | No answer, abstained (10) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exact ID only | 1.00 | 1.00 | 0.00 | 0.00 | 0.00 | 0.00 | 10/10 |
+| BM25 only | 1.00 | 0.83 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
+| Embeddings only (MiniLM-L12) | 0.17 | 0.50 | 0.90 | 0.67 | 0.83 | 1.00 | 7/10 |
+| Hybrid: exact + BM25 + MiniLM-L12 | 1.00 | 1.00 | 1.00 | 0.67 | 0.83 | 1.00 | 6/10 |
+| Hybrid, embeddings unavailable (fallback) | 1.00 | 1.00 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
+
+MiniLM-L12: `paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, similarity threshold 0.45. 45 current facts plus 4 that must never be returned (deleted, future, expired, another owner); "Leaked" counts any of those, or an obsolete version, in the results. Up to 5 results per question.
+<!-- eval-results:end -->
+
+**Come leggerla.** Ogni canale sbaglia a modo suo. BM25 ha bisogno di parole in
+comune: perde parafrasi e altre lingue. Gli embedding perdono gli ID nudi e alcuni
+termini esatti. La ricerca per ID risponde solo agli ID. L'ibrida tiene ciò che
+trova ciascuno. Il costo: si astiene meno sulle domande senza risposta, perché
+restituisce l'unione dei candidati. I candidati non sono risposte: il client deve
+comunque leggere il fatto con `get_fact` e verificarlo.
+
+**Limiti.** Il corpus è piccolo e inventato, e lo stesso autore ha scritto fatti,
+domande ed etichette. Mostra come si comporta questo codice su questo corpus; non
+è un benchmark generale. I numeri inclusi usano MiniLM, non il BGE-M3 del deploy
+cloud, che richiede una sua soglia. La [pagina del metodo](docs/retrieval-evaluation.md)
+descrive anche il runner v1 più piccolo (`npm run evaluate:retrieval`), che accetta
+un dataset etichettato scelto da te.
+
 ## Il prompt per riprodurlo e adattarlo
 
 [PROMPT.md](PROMPT.md) contiene un blocco da incollare in un assistente di
@@ -211,7 +299,7 @@ Le [verifiche](docs/verification.md) e il
 [resoconto ChatGPT](docs/chatgpt-rehearsal.md) documentano flussi osservati ed evidenze.
 
 Gli strumenti esposti sono `propose_fact`, `put_fact`, `delete_fact`, `get_fact`,
-`list_facts` e `search_facts`. Il [contratto dei client](docs/clients.md) descrive
+`list_facts` e `search_facts` (modalità `hybrid`, `lexical`, `semantic` ed `exact`). Il [contratto dei client](docs/clients.md) descrive
 trasporto, conferme e permessi. La ricerca semantica e il suo cron si attivano
 esplicitamente dopo aver valutato bisogno, trattamento dei dati e consumi.
 
@@ -225,6 +313,7 @@ npm test
 npm run test:workerd
 npm run demo
 npm run demo:scenarios
+npm run eval -- --check
 npm run build
 npm run check
 ```
@@ -235,8 +324,9 @@ Identità GitHub e backend vettoriale restano simulati. `build` usa `--dry-run`;
 Gli esiti osservati sono nelle [verifiche](docs/verification.md).
 
 Il [workflow Verify](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-esegue su Ubuntu con Node 22.22.2: 127 test nativi, 29 workerd, demo SDK,
-tre scenari, confronto della ricerca, build dry-run e controlli del pacchetto.
+esegue su Ubuntu con Node 22.22.2: 151 test nativi, 29 workerd, demo SDK,
+tre scenari, confronto della ricerca v1, controllo della valutazione v2, build
+dry-run e controlli del pacchetto.
 Le [verifiche](docs/verification.md) distinguono risultati osservati, prove
 cloud e collaudi nelle app.
 
@@ -249,6 +339,9 @@ I dati sono leggibili dal servizio; non c'è cifratura end-to-end. I contenuti
 letti da un'app AI possono arrivare al suo fornitore di modelli. Sono disponibili
 versioni, cancellazione, purge ed export; il [recupero offline](docs/recovery.md)
 copre una collection e il suo lavoro di ricostruzione, con limiti espliciti.
+Un fatto approvato può comunque portare prompt injection in un'app che lo legge.
+I test mostrano che il server non esegue mai il testo salvato e che solo il
+proprietario approva; non possono impedire a un'app di seguire istruzioni lette.
 Per le altre separazioni di fiducia vedi [SECURITY.md](SECURITY.md).
 
 ## Riferimenti e contributi

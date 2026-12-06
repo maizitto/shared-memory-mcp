@@ -171,3 +171,11 @@ Prepare an [encrypted D1 snapshot](backup.md) before deployment and test recover
 on an isolated target. A code rollback changes credential policy; do not treat
 it as a way to extend expired credentials. No schedule or paid resource is
 created by installing this version.
+
+## Upgrading 0.3.x to 0.4.0
+
+No schema migration, binding or configuration change is added. `search_facts`
+gains the `exact` mode, and every mode now also looks up fact IDs mentioned
+inside a question; clients see the new mode after listing tools again. Existing
+proposals, approvals, facts and index jobs are unchanged. The retrieval eval
+runs only on a local copy and never reads a deployed database.

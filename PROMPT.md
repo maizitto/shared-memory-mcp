@@ -36,6 +36,9 @@ Phase one: reproduce locally.
 4. Run the documented checks and report actual results. Distinguish SQLite
    tests, the workerd runtime, simulated identities and real cloud observations.
    Diagnose failures without disabling the controls.
+5. Run npm run eval. Using the per-category table, explain where exact-ID,
+   BM25, embedding and hybrid search each fail on the fictional corpus, and
+   what the numbers do not say about my own data.
 
 Phase two: prepare an adaptation for my use.
 Ask only for missing information that affects the solution: operating system,
