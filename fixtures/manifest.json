@@ -1,6 +1,8 @@
 {
   "format": "fictional-test-fixtures-v1",
   "files": {
+    "evals/retrieval/corpus.json": "de98d5b717ae017e68574856130687f9e99f3032c91d8b46a2e090eac5dbe995",
+    "evals/retrieval/vectors.minilm.json": "e477582a0e28c23d2854c8000a929ff896a5beab474228f0f9f72954eb16db68",
     "fixtures/embeddings/hybrid.json": "912bbaa14a715fdef30a9ede7d5c3a238f4ee185a029c639f772f94fbd131ba5",
     "fixtures/embeddings/second-brain.json": "697ef9ca88b814865c34dd3d9267a1eae2ddba092c70a2ef7f9b23b0ea77c3cc",
     "fixtures/memory-sharing/hybrid-retrieval.json": "d63cd5788229caadded6e2938bf5b64c3cc02b1bbb794169b572c5f9da7cc834",
