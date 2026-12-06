@@ -30,7 +30,7 @@ SQLite and the local workerd runtime; no cloud resource was created or changed.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 151 native tests pass (127 before v2) |
+| `npm test` | 152 native tests pass (127 before v2) |
 | `npm run test:workerd` | 29 workerd tests pass |
 | `npm run eval -- --check` | Results file and both README tables match a fresh run |
 | Derived lexical index | Ranks every BM25 and hybrid question exactly like the canonical scan (asserted by the eval) |

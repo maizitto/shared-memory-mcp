@@ -324,7 +324,7 @@ Identità GitHub e backend vettoriale restano simulati. `build` usa `--dry-run`;
 Gli esiti osservati sono nelle [verifiche](docs/verification.md).
 
 Il [workflow Verify](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-esegue su Ubuntu con Node 22.22.2: 151 test nativi, 29 workerd, demo SDK,
+esegue su Ubuntu con Node 22.22.2: 152 test nativi, 29 workerd, demo SDK,
 tre scenari, confronto della ricerca v1, controllo della valutazione v2, build
 dry-run e controlli del pacchetto.
 Le [verifiche](docs/verification.md) distinguono risultati osservati, prove
