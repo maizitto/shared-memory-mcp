@@ -169,28 +169,28 @@
       "candidate_sha256": "ced04077a1343bf2945841716c040f8fa2e5260fcf288ffc6390d571c4b87456"
     },
     {
-      "source": "integrations/coach-mcp/http.mjs",
+      "source": "[private adapter, path redacted]/http.mjs",
       "destination": "src/platform/http.mjs",
       "source_sha256": "bb510084307380a5831d2e48fe19ea0393634fa1efbd8dac5eac8c1141782fe4",
       "adapted": false,
       "candidate_sha256": "bb510084307380a5831d2e48fe19ea0393634fa1efbd8dac5eac8c1141782fe4"
     },
     {
-      "source": "integrations/coach-mcp/auth/github.mjs",
+      "source": "[private adapter, path redacted]/auth/github.mjs",
       "destination": "src/platform/github.mjs",
       "source_sha256": "ac10a489e3d601248b6d27c9e7107c61e172f494b066e5891fc950ed0d985396",
       "adapted": true,
       "candidate_sha256": "b61839b0b439abb0a4c7d68c8de2b730f780958f0a6203681b0dcb401cd35fbf"
     },
     {
-      "source": "integrations/coach-mcp/auth/registry.mjs",
+      "source": "[private adapter, path redacted]/auth/registry.mjs",
       "destination": "src/platform/d1.mjs",
       "source_sha256": "ea3aad3a9ab704294497a404a77d5934d143f7e8b32abe73e5e067a70daf7f8a",
       "adapted": true,
       "candidate_sha256": "9090a79691c499de471c9718692f2ed58a797c9c9ef034f1d3eb8f9046add381"
     },
     {
-      "source": "integrations/coach-mcp/auth/consent.mjs",
+      "source": "[private adapter, path redacted]/auth/consent.mjs",
       "destination": "src/platform/html.mjs",
       "source_sha256": "db94eb0b174ca4f04ef390a162a4127929cc4513f3e6cf500b04bccd0dd56089",
       "adapted": true,
@@ -399,7 +399,7 @@
         "src/memory/review/facade.mjs"
       ],
       "new_adapter": "src/auth/",
-      "design_reference": "The author's earlier integrations/coach-mcp/auth/ adapter; rewritten for this standalone memory resource and the provider 1.2.4 API. No private runtime or configuration imported.",
+      "design_reference": "The author's earlier private auth adapter (path redacted); rewritten for this standalone memory resource and the provider 1.2.4 API. No private runtime or configuration imported.",
       "semantic_fixtures_unchanged": true,
       "canonical_ledger_schema_unchanged": true
     },
