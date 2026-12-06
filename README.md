@@ -313,7 +313,7 @@ npm run check
 ```
 
 The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-runs on Ubuntu with Node 22.22.2: 151 native tests, 29 workerd tests, the SDK
+runs on Ubuntu with Node 22.22.2: 152 native tests, 29 workerd tests, the SDK
 demo, three scenarios, the v1 retrieval comparison, the v2 eval check, dry-run
 build and package checks.
 See [verification](docs/verification.md) for observed results, scope and the
