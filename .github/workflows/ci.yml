@@ -17,5 +17,6 @@ jobs:
       - run: npm run demo
       - run: npm run demo:scenarios -- --json
       - run: npm run evaluate:retrieval
+      - run: npm run eval -- --check
       - run: npm run build
       - run: npm run check
