@@ -4,13 +4,36 @@ import {namespace,vectorId} from './vectors.mjs';
 import {chunkCount,MAX_CHUNKS} from './chunks.mjs';
 import {lexicalRanks} from './lexical.mjs';
 import {indexedSearch} from './indexed-search.mjs';
-import {DerivedIndexUnavailable,missingLexicalSchema} from './lexical-index.mjs';
+import {DerivedIndexUnavailable,missingLexicalSchema,hydrateCandidates} from './lexical-index.mjs';
+export const SEARCH_MODES=['hybrid','semantic','lexical','exact'];
+const ID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/,MAX_MENTIONS=5;
+/** ID-shaped words inside a question ("what does decision.002 say?"): they need a separator, so ordinary words never qualify. */
+export function mentionedIds(query){
+ const ids=[];
+ for(const word of query.match(/[A-Za-z0-9][A-Za-z0-9_.:-]*/g)??[]){
+  const id=word.replace(/[_.:-]+$/,''); // sentence punctuation
+  if(ID.test(id)&&/[_.:-]/.test(id)&&/[A-Za-z]/.test(id)&&!ids.includes(id))ids.push(id);
+  if(ids.length===MAX_MENTIONS)break;
+ }
+ return ids;
+}
+const pendingCount=async(db,owner,collection,fingerprint)=>{
+ const now=new Date().toISOString();
+ return (await db.prepare(`SELECT COUNT(*) n FROM memory_facts f JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+  WHERE f.owner_id=? AND f.collection_id=? AND f.deleted=0 AND json_extract(v.payload_json,'$.valid_from')<=?
+  AND (json_extract(v.payload_json,'$.expires_at') IS NULL OR json_extract(v.payload_json,'$.expires_at')>?)
+  AND (f.indexed_version!=f.version OR f.indexed_fingerprint IS NOT ?)`).bind(owner,collection,now,now,fingerprint??null).first()).n;
+};
 const response=(candidates,method,pending,extra={})=>({candidates,method,pending_current_facts:pending,source:'D1',vector_visibility_verified:false,
  evidence:candidates.length?'candidates':'no_candidates',note:'Candidates are not verified answers. Empty results do not prove that the source lacks an answer. Current versions, validity and grants are checked in D1.',...extra});
-export async function searchFacts(db,principal,args,{embedding,vectors,minSimilarity=0,defaultSearchMode='semantic',semanticCollections,lexicalIndex=false}={}){
+/**
+ * exactLookup=false is for evaluation only: it measures BM25 or semantic search alone, without the exact-ID channel
+ * that every client request uses. Mode "exact" always looks up IDs: the whole query, or IDs mentioned in it.
+ */
+export async function searchFacts(db,principal,args,{embedding,vectors,minSimilarity=0,defaultSearchMode='semantic',semanticCollections,lexicalIndex=false,exactLookup=true}={}){
  strict(args,['collection','query','limit','mode'],['collection','query']);const[owner,collection]=authorize(principal,args.collection,'memory:read');
- const limit=args.limit??5,mode=args.mode??defaultSearchMode;
- if(!Number.isInteger(limit)||limit<1||limit>10||!['semantic','lexical','hybrid'].includes(mode))throw new MemoryError('INVALID_ARGUMENTS');
+ const limit=args.limit??5,mode=args.mode??defaultSearchMode,lookup=exactLookup||mode==='exact';
+ if(!Number.isInteger(limit)||limit<1||limit>10||!SEARCH_MODES.includes(mode))throw new MemoryError('INVALID_ARGUMENTS');
  if(typeof args.query!=='string'||args.query.trim().length<2||args.query.length>500)throw new MemoryError('INVALID_QUERY');
  if(typeof minSimilarity!=='number'||!Number.isFinite(minSimilarity)||minSimilarity<0||minSimilarity>1)throw new MemoryError('INVALID_ARGUMENTS');
  // Request-local only: never retain private text or rankings after a purge or across principals.
@@ -21,17 +44,26 @@ export async function searchFacts(db,principal,args,{embedding,vectors,minSimila
  let rows=[];
  const pending=()=>rows.filter(r=>r.indexed_version!==r.version||r.indexed_fingerprint!==embedding?.fingerprint).length;
  // Exact IDs need neither an embedding nor a full collection scan.
- if(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(args.query.trim())){
+ if(lookup&&ID.test(args.query.trim())){
   let exact;try{exact=await getFact(db,principal,{collection,id:args.query.trim()});}catch(e){if(!['NOT_FOUND','NOT_CURRENT'].includes(e.code))throw e;}
-  if(exact){
-   const now=new Date().toISOString();
-   const count=await db.prepare(`SELECT COUNT(*) n FROM memory_facts f JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
-    WHERE f.owner_id=? AND f.collection_id=? AND f.deleted=0 AND json_extract(v.payload_json,'$.valid_from')<=?
-    AND (json_extract(v.payload_json,'$.expires_at') IS NULL OR json_extract(v.payload_json,'$.expires_at')>?)
-    AND (f.indexed_version!=f.version OR f.indexed_fingerprint IS NOT ?)`).bind(owner,collection,now,now,embedding?.fingerprint??null).first();
-   return response([{...exact,retrieval:{channels:['exact_id']}}],'exact',count.n,{degraded:false});
-  }
+  if(exact)return response([{...exact,retrieval:{channels:['exact_id']}}],'exact',await pendingCount(db,owner,collection,embedding?.fingerprint),{degraded:false});
  }
+ if(mode==='exact')return withMentions(response([],'exact',await pendingCount(db,owner,collection,embedding?.fingerprint),{degraded:false}));
+ const result=await ranked();
+ return lookup?withMentions(result):result;
+ /** Read after every other channel and external await, so a mentioned fact is the current canonical version. */
+ async function withMentions(result){
+  const ids=mentionedIds(args.query);if(!ids.length)return result;
+  const current=new Map((await hydrateCandidates(db,owner,collection,ids)).filter(r=>isCurrent(r)).map(r=>[r.id,r]));
+  const exact=ids.filter(id=>current.has(id)).map(id=>{
+   const other=result.candidates.find(c=>c.id===id),fact=factView(current.get(id));
+   return {...fact,...(other?.similarity!==undefined&&{similarity:other.similarity}),retrieval:{...other?.retrieval,channels:['exact_id',...other?.retrieval.channels??[]]}};
+  });
+  if(!exact.length)return result;
+  const candidates=[...exact,...result.candidates.filter(c=>!current.has(c.id))].slice(0,limit);
+  return {...result,candidates,evidence:'candidates',exact_mentions:exact.length};
+ }
+ async function ranked(){
  if(mode==='lexical'&&!lexicalIndex){rows=await load();return response(lexicalRanks(rows,args.query,payload).slice(0,limit).map(({row,score})=>({...factView(row),retrieval:{channels:['lexical'],lexical_score:score}})),'lexical',pending(),{degraded:false});}
  let matches=[],semanticError;
  if(mode!=='lexical')try{
@@ -71,4 +103,5 @@ export async function searchFacts(db,principal,args,{embedding,vectors,minSimila
  const found=[...combined.values()].sort((a,b)=>b.score-a.score||a.row.id.localeCompare(b.row.id)).slice(0,limit).map(({row,score,channels,similarity,chunk,lexical_score})=>({
   ...factView(row),...(similarity!==undefined&&{similarity}),retrieval:{channels,fusion_score:score,...(chunk!==undefined&&{chunk}),...(lexical_score!==undefined&&{lexical_score})}}));
  return response(found,semanticError?'lexical':'hybrid',pending(),{degraded:!!semanticError,...(semanticError&&{semantic_error:semanticError}),semantic_min_similarity:minSimilarity});
+ }
 }
