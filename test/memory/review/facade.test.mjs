@@ -11,7 +11,7 @@ import { grantPrincipal, reviewConfig } from '../../../src/memory/review/identit
 
 const t = JSON.parse(readFileSync(new URL('../../../fixtures/memory-sharing/second-brain.json', import.meta.url))).texts;
 const migration = new URL('../../../src/memory/migrations/0001_shared_memory_review.sql', import.meta.url);
-const ORIGIN = 'https://coach.example';
+const ORIGIN = 'https://memory.example';
 const WRITER = `pmm_${'w'.repeat(43)}`, READER = `pmm_${'r'.repeat(43)}`, REVOKED = `pmm_${'x'.repeat(43)}`;
 let db, env, github;
 
@@ -123,11 +123,11 @@ test('through the entry point: writer proposes, owner approves after GitHub logi
 });
 
 test('grant adapter: per collection, capped by the client scopes and by the configured collections', () => {
-  const config = reviewConfig({ ...env, MEMORY_PUBLIC_ORIGIN: ORIGIN, MEMORY_REVIEW_COLLECTIONS: 'synthetic,atleta' });
-  const p = grantPrincipal(config, { id: 'hermes', scopes: 'memory:read' }, [
-    { collection_id: 'atleta', scopes: 'memory:read memory:write memory:approve' }, { collection_id: 'synthetic', scopes: 'memory:write' },
+  const config = reviewConfig({ ...env, MEMORY_PUBLIC_ORIGIN: ORIGIN, MEMORY_REVIEW_COLLECTIONS: 'synthetic,notes' });
+  const p = grantPrincipal(config, { id: 'agent-a', scopes: 'memory:read' }, [
+    { collection_id: 'notes', scopes: 'memory:read memory:write memory:approve' }, { collection_id: 'synthetic', scopes: 'memory:write' },
     { collection_id: 'private', scopes: 'memory:read' }]);
-  assert.deepEqual(p, { owner_id: 'github-12345', subject: 'connection:hermes', grants: { atleta: ['memory:read'] } });
+  assert.deepEqual(p, { owner_id: 'github-12345', subject: 'connection:agent-a', grants: { notes: ['memory:read'] } });
   assert.deepEqual(grantPrincipal(config, { id: 'new', scopes: 'memory:read memory:write' }, []).grants, {});
   assert.equal(grantPrincipal(config, { id: '../x', scopes: 'memory:read' }, []), null);
 });

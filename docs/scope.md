@@ -26,8 +26,8 @@ The source project compared pinned candidates using fictional data before
 building a narrow write boundary. Those experiments explain its origin; they
 do not prove this service is cheaper or better to maintain than an extension.
 
-The release excludes personal coach ingestion, FIT files, Dropbox automation,
-Telegram jobs, personal plans and deployment journals. The generic memory core,
+The release excludes the author's personal data pipelines, file-import automation,
+scheduled jobs, personal plans and deployment journals. The generic memory core,
 owner review, bearer adapter, optional one-owner OAuth and offline collection
 recovery are the supported review scope. The OAuth adapter does not expose the
 private source deployment's other resources or identity rules. Choosing a memory system should start from the

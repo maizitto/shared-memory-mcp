@@ -1,8 +1,8 @@
 /** Explicit fact registry. Principals are supplied by a trusted server auth adapter, never tool arguments. */
 import { SQL_NOW } from './schema.mjs';
-/** A coach proposes, the owner approves when convenient, the coach writes later: lifetimes sized for a human in the loop. */
+/** A client proposes, the owner approves when convenient, the client writes later: lifetimes sized for a human in the loop. */
 export const PROPOSAL_TTL_MS = 86400000, APPROVAL_TTL_MS = 3600000;
-/** One fact holds one section of a document; sections of the owner's coaching documents stay below this. */
+/** One fact holds one section of a document; sections of the owner's documents stay below this. */
 export const MAX_CONTENT = 8000, MAX_BATCH_APPROVALS = 60;
 export class MemoryError extends Error { constructor(code) { super(code); this.code=code; } }
 const fail = code => { throw new MemoryError(code); };
