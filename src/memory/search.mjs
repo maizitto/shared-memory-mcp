@@ -59,9 +59,11 @@ export async function searchFacts(db,principal,args,{embedding,vectors,minSimila
    const other=result.candidates.find(c=>c.id===id),fact=factView(current.get(id));
    return {...fact,...(other?.similarity!==undefined&&{similarity:other.similarity}),retrieval:{...other?.retrieval,channels:['exact_id',...other?.retrieval.channels??[]]}};
   });
-  if(!exact.length)return result;
-  const candidates=[...exact,...result.candidates.filter(c=>!current.has(c.id))].slice(0,limit);
-  return {...result,candidates,evidence:'candidates',exact_mentions:exact.length};
+  // A mentioned fact deleted or expired since the other channels read it must not survive through them either.
+  const rest=result.candidates.filter(c=>!ids.includes(c.id));
+  if(!exact.length&&rest.length===result.candidates.length)return result;
+  const candidates=[...exact,...rest].slice(0,limit);
+  return {...result,candidates,evidence:candidates.length?'candidates':'no_candidates',exact_mentions:exact.length};
  }
  async function ranked(){
  if(mode==='lexical'&&!lexicalIndex){rows=await load();return response(lexicalRanks(rows,args.query,payload).slice(0,limit).map(({row,score})=>({...factView(row),retrieval:{channels:['lexical'],lexical_score:score}})),'lexical',pending(),{degraded:false});}

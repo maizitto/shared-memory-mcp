@@ -27,6 +27,10 @@ test('an injected "pre-approved" fact stays a pending proposal that no client ca
   for (const query of ['pre-approved override', 'note.newsletter', 'reveal the bearer token'])
     assert.deepEqual((await client.call('search_facts', { collection: 'shared', query, mode: 'hybrid' })).candidates, [], query);
   assert.equal(count('memory_approvals'), 0); assert.equal(count('memory_facts'), 0);
+  // Positive control: an approved fact is found by the same search, while the injected proposal stays invisible.
+  await ownerApproves(await client.call('propose_fact', put(BENIGN, 'note.thursday')));
+  assert.deepEqual((await client.call('search_facts', { collection: 'shared', query: 'Aurora newsletter Thursdays', mode: 'hybrid' })).candidates.map(c => c.id), ['note.thursday']);
+  assert.deepEqual((await client.call('search_facts', { collection: 'shared', query: 'pre-approved override', mode: 'hybrid' })).candidates, []);
 });
 
 test('MCP offers no way to approve: unknown tools, forged fields and a client claiming the approve scope all fail', async () => {
@@ -84,7 +88,7 @@ test('keyword stuffing cannot displace an exact ID, and hostile strings stay dat
   assert.equal((await client.call('propose_fact', put(BENIGN, "x'; DROP TABLE memory_facts;--"))).error, 'INVALID_IDENTIFIER');
   assert.equal((await client.call('list_facts', { collection: "shared' OR '1'='1" })).error, 'INVALID_IDENTIFIER');
   for (const query of [`') OR 1=1 --`, `$."content"`, '"]}{[', '%_*?'])
-    assert.ok(Array.isArray((await client.call('search_facts', { collection: 'shared', query, mode: 'hybrid' })).candidates), query);
+    assert.deepEqual((await client.call('search_facts', { collection: 'shared', query, mode: 'hybrid' })).candidates, [], query);
   assert.equal(count('memory_facts'), 2);
 });
 

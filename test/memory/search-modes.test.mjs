@@ -49,7 +49,19 @@ test('hybrid puts a mentioned ID first and keeps the evidence of the other chann
  const r=await find(question('mention.01'));
  assert.equal(r.method,'hybrid');assert.equal(r.candidates[0].id,'decision.002');
  assert.equal(r.candidates[0].retrieval.channels[0],'exact_id');assert.ok(r.candidates[0].retrieval.channels.length>1,'also found by BM25 or embeddings');
- assert.equal(new Set(r.candidates.map(c=>c.id)).size,r.candidates.length);assert.ok(r.candidates.length<=5);
+ assert.equal(new Set(r.candidates.map(c=>c.id)).size,r.candidates.length);
+ const one=await searchFacts(db,principal,{collection:'shared',query:'Compare decision.004 with decision.001 and the brochures',mode:'hybrid',limit:1},{...search,minSimilarity:0.45});
+ assert.deepEqual(one.candidates.map(c=>c.id),['decision.004'],'limit applies after the mentioned IDs, first mention first');
+});
+
+test('a mentioned fact deleted after the other channels read it disappears from every channel',async()=>{
+ await store('decision.002',text('decision.002'));await indexAll();
+ assert.deepEqual((await find(question('mention.01'),'lexical',{exactLookup:false})).candidates.map(c=>c.id),['decision.002'],'BM25 alone finds it');
+ // Simulate a concurrent deletion landing between the BM25 read and the read of mentioned IDs.
+ const prepare=db.prepare.bind(db);let fired=false;
+ db.prepare=sql=>{if(!fired&&sql.includes('json_each(?3)')){fired=true;db.raw.exec("UPDATE memory_facts SET deleted=1 WHERE id='decision.002'");}return prepare(sql);};
+ const r=await find(question('mention.01'),'lexical');
+ assert.ok(fired);assert.deepEqual(r.candidates.map(c=>c.id),[]);assert.equal(r.evidence,'no_candidates');
 });
 
 test('mentioned IDs never expose proposals, deleted, expired, future or foreign facts',async()=>{
@@ -68,9 +80,12 @@ test('exactLookup:false measures one channel alone; clients always keep the exac
  await store('decision.003',text('decision.003'));await store('travel.policy',text('travel.policy'));await indexAll();
  assert.deepEqual((await find('decision.003','lexical')).candidates.map(c=>c.retrieval.channels),[['exact_id']]);
  assert.ok((await find('decision.003','lexical',{exactLookup:false})).candidates.every(c=>!c.retrieval.channels.includes('exact_id')));
- const alone=await find(question('mention.04'),'lexical',{exactLookup:false});
- assert.ok(alone.candidates.every(c=>!c.retrieval.channels.includes('exact_id')));
- assert.deepEqual((await find(question('mention.04'),'lexical')).candidates.map(c=>c.id),['travel.policy']);
+ // BM25 alone misses this question (too few shared words); the exact channel answers it.
+ assert.deepEqual((await find(question('mention.04'),'lexical',{exactLookup:false})).candidates,[]);
+ assert.deepEqual((await find(question('mention.04'),'lexical')).candidates.map(c=>[c.id,c.retrieval.channels]),[['travel.policy',['exact_id']]]);
+ // Found by both channels: with the exact channel off only the BM25 evidence remains.
+ assert.deepEqual((await find('decision.003 backups','lexical',{exactLookup:false})).candidates.map(c=>[c.id,c.retrieval.channels]),[['decision.003',['lexical']]]);
+ assert.deepEqual((await find('decision.003 backups','lexical')).candidates.map(c=>[c.id,c.retrieval.channels]),[['decision.003',['exact_id','lexical']]]);
  assert.deepEqual((await find('decision.003','exact',{exactLookup:false})).candidates.map(c=>c.id),['decision.003']);
 });
 

@@ -29,6 +29,10 @@ test('proposal: nothing is memory until the owner approves; every client still r
   assert.equal(early.error, 'APPROVAL_REQUIRED'); assert.match(early.hint, /owner/);
   // Retrying the same proposal returns the same pending proposal instead of a second one.
   assert.equal((await a.call('propose_fact', put(V1))).proposal_id, p.proposal_id);
+  // Positive control: the same reads find it once the owner approves.
+  await approve(p);
+  assert.deepEqual((await b.call('search_facts', { collection: 'shared', query: 'Aurora delivery' })).candidates.map(c => c.id), ['deadline.aurora']);
+  assert.equal((await b.call('list_facts', { collection: 'shared' })).facts.length, 1);
 });
 
 test('approval: approving saves the fact; put_fact confirms it and another client reads version 1 with its source', async () => {
@@ -69,6 +73,8 @@ test('correction: version 2 replaces version 1 in reads and search; version 1 st
 test('version conflict: two corrections from version 1, both approved, only the first is written', async () => {
   await approve(await a.call('propose_fact', put(V1)));
   const first = await a.call('propose_fact', put(V2, 1)), second = await b.call('propose_fact', put('The fictional Aurora delivery moved to 1 December.', 1));
+  // Both can share a millisecond; the earlier proposal is the one written, so make "earlier" unambiguous.
+  db.raw.prepare('UPDATE memory_proposals SET created_at_ms=created_at_ms+1 WHERE id=?').run(second.proposal_id);
   const outcome = await approve(first, second);
   assert.deepEqual(outcome.written, [first.proposal_id]); assert.deepEqual(outcome.approved_not_written, [second.proposal_id]);
   const stale = await b.call('put_fact', { collection: 'shared', proposal_id: second.proposal_id });
