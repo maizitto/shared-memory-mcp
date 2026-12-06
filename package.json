@@ -20,7 +20,8 @@
     "connection": "node scripts/connections.mjs",
     "doctor": "node scripts/doctor.mjs",
     "backup": "node scripts/backup.mjs",
-    "evaluate:retrieval": "node --experimental-sqlite examples/evaluate-retrieval.mjs"
+    "evaluate:retrieval": "node --experimental-sqlite examples/evaluate-retrieval.mjs",
+    "eval": "node --experimental-sqlite evals/retrieval/run.mjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",

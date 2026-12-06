@@ -1,0 +1,2612 @@
+{
+  "format": "shared-memory-retrieval-eval-results-v1",
+  "generated_by": "npm run eval -- --write",
+  "scope": {
+    "fictional_corpus": true,
+    "labels_frozen_before_first_run": true,
+    "live_inference": false,
+    "network": false,
+    "timings_measured": false,
+    "limits": "Small, hand-written corpus. Same author for facts, questions and labels. Not an external benchmark; measures this code on this corpus only."
+  },
+  "corpus": {
+    "sha256": "de98d5b717ae017e68574856130687f9e99f3032c91d8b46a2e090eac5dbe995",
+    "facts": 45,
+    "never_returnable": 4,
+    "queries": 54,
+    "development": 27,
+    "holdout": 27
+  },
+  "settings": {
+    "result_limit": 5,
+    "threshold_grid": [
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8
+    ],
+    "threshold_choice": "development split only: max of (recall@3 + no-answer abstention rate) / 2, then MRR, then the higher threshold"
+  },
+  "models": [
+    {
+      "label": "MiniLM-L12",
+      "model": "paraphrase-multilingual-MiniLM-L12-v2",
+      "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+      "dimensions": 384,
+      "vectors": "evals/retrieval/vectors.minilm.json",
+      "selected_threshold": 0.45,
+      "calibration": [
+        {
+          "threshold": 0.2,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.8182,
+            "recall_at_3": 0.9545,
+            "recall_at_5": 1,
+            "mrr": 0.8879,
+            "abstained": 0,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.25,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.8182,
+            "recall_at_3": 0.8636,
+            "recall_at_5": 0.8636,
+            "mrr": 0.8409,
+            "abstained": 2,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.3,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.7727,
+            "recall_at_3": 0.8182,
+            "recall_at_5": 0.8182,
+            "mrr": 0.7955,
+            "abstained": 2,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.35,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.7273,
+            "recall_at_3": 0.7727,
+            "recall_at_5": 0.7727,
+            "mrr": 0.75,
+            "abstained": 2,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.4,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.7273,
+            "recall_at_3": 0.7727,
+            "recall_at_5": 0.7727,
+            "mrr": 0.75,
+            "abstained": 3,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.45,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.6818,
+            "recall_at_3": 0.7273,
+            "recall_at_5": 0.7273,
+            "mrr": 0.7045,
+            "abstained": 4,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.5,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.5,
+            "recall_at_3": 0.5,
+            "recall_at_5": 0.5,
+            "mrr": 0.5,
+            "abstained": 5,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.55,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.4091,
+            "recall_at_3": 0.4091,
+            "recall_at_5": 0.4091,
+            "mrr": 0.4091,
+            "abstained": 5,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.6,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.2273,
+            "recall_at_3": 0.2273,
+            "recall_at_5": 0.2273,
+            "mrr": 0.2273,
+            "abstained": 5,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.65,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.1818,
+            "recall_at_3": 0.1818,
+            "recall_at_5": 0.1818,
+            "mrr": 0.1818,
+            "abstained": 5,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.7,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0.0455,
+            "recall_at_3": 0.0455,
+            "recall_at_5": 0.0455,
+            "mrr": 0.0455,
+            "abstained": 5,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.75,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0,
+            "recall_at_3": 0,
+            "recall_at_5": 0,
+            "mrr": 0,
+            "abstained": 5,
+            "leaked": 0
+          }
+        },
+        {
+          "threshold": 0.8,
+          "development": {
+            "queries": 27,
+            "answerable": 22,
+            "unanswerable": 5,
+            "recall_at_1": 0,
+            "recall_at_3": 0,
+            "recall_at_5": 0,
+            "mrr": 0,
+            "abstained": 5,
+            "leaked": 0
+          }
+        }
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "key": "exact",
+      "label": "Exact ID only",
+      "mode": "exact",
+      "exact_lookup": true,
+      "embeddings_available": true,
+      "development": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.2727,
+        "recall_at_3": 0.2727,
+        "recall_at_5": 0.2727,
+        "mrr": 0.2727,
+        "abstained": 5,
+        "leaked": 0
+      },
+      "holdout": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.2727,
+        "recall_at_3": 0.2727,
+        "recall_at_5": 0.2727,
+        "mrr": 0.2727,
+        "abstained": 5,
+        "leaked": 0
+      },
+      "all": {
+        "queries": 54,
+        "answerable": 44,
+        "unanswerable": 10,
+        "recall_at_1": 0.2727,
+        "recall_at_3": 0.2727,
+        "recall_at_5": 0.2727,
+        "mrr": 0.2727,
+        "abstained": 10,
+        "leaked": 0
+      },
+      "by_category": {
+        "exact_id": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "id_mention": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "keyword": {
+          "queries": 10,
+          "answerable": 10,
+          "unanswerable": 0,
+          "recall_at_1": 0,
+          "recall_at_3": 0,
+          "recall_at_5": 0,
+          "mrr": 0,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "paraphrase": {
+          "queries": 12,
+          "answerable": 12,
+          "unanswerable": 0,
+          "recall_at_1": 0,
+          "recall_at_3": 0,
+          "recall_at_5": 0,
+          "mrr": 0,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "cross_lingual": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0,
+          "recall_at_3": 0,
+          "recall_at_5": 0,
+          "mrr": 0,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "correction": {
+          "queries": 4,
+          "answerable": 4,
+          "unanswerable": 0,
+          "recall_at_1": 0,
+          "recall_at_3": 0,
+          "recall_at_5": 0,
+          "mrr": 0,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "no_answer": {
+          "queries": 10,
+          "answerable": 0,
+          "unanswerable": 10,
+          "recall_at_1": null,
+          "recall_at_3": null,
+          "recall_at_5": null,
+          "mrr": null,
+          "abstained": 10,
+          "leaked": 0
+        }
+      }
+    },
+    {
+      "key": "bm25",
+      "label": "BM25 only",
+      "mode": "lexical",
+      "exact_lookup": false,
+      "embeddings_available": true,
+      "development": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.5909,
+        "recall_at_3": 0.5909,
+        "recall_at_5": 0.5909,
+        "mrr": 0.5909,
+        "abstained": 3,
+        "leaked": 0
+      },
+      "holdout": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.5909,
+        "recall_at_3": 0.5909,
+        "recall_at_5": 0.5909,
+        "mrr": 0.5909,
+        "abstained": 4,
+        "leaked": 0
+      },
+      "all": {
+        "queries": 54,
+        "answerable": 44,
+        "unanswerable": 10,
+        "recall_at_1": 0.5909,
+        "recall_at_3": 0.5909,
+        "recall_at_5": 0.5909,
+        "mrr": 0.5909,
+        "abstained": 7,
+        "leaked": 0
+      },
+      "by_category": {
+        "exact_id": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "id_mention": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0.8333,
+          "recall_at_3": 0.8333,
+          "recall_at_5": 0.8333,
+          "mrr": 0.8333,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "keyword": {
+          "queries": 10,
+          "answerable": 10,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "paraphrase": {
+          "queries": 12,
+          "answerable": 12,
+          "unanswerable": 0,
+          "recall_at_1": 0.1667,
+          "recall_at_3": 0.1667,
+          "recall_at_5": 0.1667,
+          "mrr": 0.1667,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "cross_lingual": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0,
+          "recall_at_3": 0,
+          "recall_at_5": 0,
+          "mrr": 0,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "correction": {
+          "queries": 4,
+          "answerable": 4,
+          "unanswerable": 0,
+          "recall_at_1": 0.75,
+          "recall_at_3": 0.75,
+          "recall_at_5": 0.75,
+          "mrr": 0.75,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "no_answer": {
+          "queries": 10,
+          "answerable": 0,
+          "unanswerable": 10,
+          "recall_at_1": null,
+          "recall_at_3": null,
+          "recall_at_5": null,
+          "mrr": null,
+          "abstained": 7,
+          "leaked": 0
+        }
+      }
+    },
+    {
+      "key": "embeddings:MiniLM-L12",
+      "label": "Embeddings only (MiniLM-L12)",
+      "mode": "semantic",
+      "exact_lookup": false,
+      "embeddings_available": true,
+      "min_similarity": 0.45,
+      "development": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.6818,
+        "recall_at_3": 0.7273,
+        "recall_at_5": 0.7273,
+        "mrr": 0.7045,
+        "abstained": 4,
+        "leaked": 0
+      },
+      "holdout": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.6364,
+        "recall_at_3": 0.6364,
+        "recall_at_5": 0.6364,
+        "mrr": 0.6364,
+        "abstained": 3,
+        "leaked": 0
+      },
+      "all": {
+        "queries": 54,
+        "answerable": 44,
+        "unanswerable": 10,
+        "recall_at_1": 0.6591,
+        "recall_at_3": 0.6818,
+        "recall_at_5": 0.6818,
+        "mrr": 0.6705,
+        "abstained": 7,
+        "leaked": 0
+      },
+      "by_category": {
+        "exact_id": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0.1667,
+          "recall_at_3": 0.1667,
+          "recall_at_5": 0.1667,
+          "mrr": 0.1667,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "id_mention": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.5,
+          "recall_at_5": 0.5,
+          "mrr": 0.5,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "keyword": {
+          "queries": 10,
+          "answerable": 10,
+          "unanswerable": 0,
+          "recall_at_1": 0.8,
+          "recall_at_3": 0.9,
+          "recall_at_5": 0.9,
+          "mrr": 0.85,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "paraphrase": {
+          "queries": 12,
+          "answerable": 12,
+          "unanswerable": 0,
+          "recall_at_1": 0.6667,
+          "recall_at_3": 0.6667,
+          "recall_at_5": 0.6667,
+          "mrr": 0.6667,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "cross_lingual": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0.8333,
+          "recall_at_3": 0.8333,
+          "recall_at_5": 0.8333,
+          "mrr": 0.8333,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "correction": {
+          "queries": 4,
+          "answerable": 4,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "no_answer": {
+          "queries": 10,
+          "answerable": 0,
+          "unanswerable": 10,
+          "recall_at_1": null,
+          "recall_at_3": null,
+          "recall_at_5": null,
+          "mrr": null,
+          "abstained": 7,
+          "leaked": 0
+        }
+      }
+    },
+    {
+      "key": "hybrid:MiniLM-L12",
+      "label": "Hybrid: exact + BM25 + MiniLM-L12",
+      "mode": "hybrid",
+      "exact_lookup": true,
+      "embeddings_available": true,
+      "min_similarity": 0.45,
+      "development": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.9545,
+        "recall_at_3": 0.9545,
+        "recall_at_5": 0.9545,
+        "mrr": 0.9545,
+        "abstained": 3,
+        "leaked": 0
+      },
+      "holdout": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.8182,
+        "recall_at_3": 0.8182,
+        "recall_at_5": 0.8182,
+        "mrr": 0.8182,
+        "abstained": 3,
+        "leaked": 0
+      },
+      "all": {
+        "queries": 54,
+        "answerable": 44,
+        "unanswerable": 10,
+        "recall_at_1": 0.8864,
+        "recall_at_3": 0.8864,
+        "recall_at_5": 0.8864,
+        "mrr": 0.8864,
+        "abstained": 6,
+        "leaked": 0
+      },
+      "by_category": {
+        "exact_id": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "id_mention": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "keyword": {
+          "queries": 10,
+          "answerable": 10,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "paraphrase": {
+          "queries": 12,
+          "answerable": 12,
+          "unanswerable": 0,
+          "recall_at_1": 0.6667,
+          "recall_at_3": 0.6667,
+          "recall_at_5": 0.6667,
+          "mrr": 0.6667,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "cross_lingual": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0.8333,
+          "recall_at_3": 0.8333,
+          "recall_at_5": 0.8333,
+          "mrr": 0.8333,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "correction": {
+          "queries": 4,
+          "answerable": 4,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "no_answer": {
+          "queries": 10,
+          "answerable": 0,
+          "unanswerable": 10,
+          "recall_at_1": null,
+          "recall_at_3": null,
+          "recall_at_5": null,
+          "mrr": null,
+          "abstained": 6,
+          "leaked": 0
+        }
+      }
+    },
+    {
+      "key": "hybrid:embeddings-unavailable",
+      "label": "Hybrid, embeddings unavailable (fallback)",
+      "mode": "hybrid",
+      "exact_lookup": true,
+      "embeddings_available": false,
+      "min_similarity": 0.45,
+      "development": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.5909,
+        "recall_at_3": 0.5909,
+        "recall_at_5": 0.5909,
+        "mrr": 0.5909,
+        "abstained": 3,
+        "leaked": 0
+      },
+      "holdout": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.6364,
+        "recall_at_3": 0.6364,
+        "recall_at_5": 0.6364,
+        "mrr": 0.6364,
+        "abstained": 4,
+        "leaked": 0
+      },
+      "all": {
+        "queries": 54,
+        "answerable": 44,
+        "unanswerable": 10,
+        "recall_at_1": 0.6136,
+        "recall_at_3": 0.6136,
+        "recall_at_5": 0.6136,
+        "mrr": 0.6136,
+        "abstained": 7,
+        "leaked": 0
+      },
+      "by_category": {
+        "exact_id": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "id_mention": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "keyword": {
+          "queries": 10,
+          "answerable": 10,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "paraphrase": {
+          "queries": 12,
+          "answerable": 12,
+          "unanswerable": 0,
+          "recall_at_1": 0.1667,
+          "recall_at_3": 0.1667,
+          "recall_at_5": 0.1667,
+          "mrr": 0.1667,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "cross_lingual": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0,
+          "recall_at_3": 0,
+          "recall_at_5": 0,
+          "mrr": 0,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "correction": {
+          "queries": 4,
+          "answerable": 4,
+          "unanswerable": 0,
+          "recall_at_1": 0.75,
+          "recall_at_3": 0.75,
+          "recall_at_5": 0.75,
+          "mrr": 0.75,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "no_answer": {
+          "queries": 10,
+          "answerable": 0,
+          "unanswerable": 10,
+          "recall_at_1": null,
+          "recall_at_3": null,
+          "recall_at_5": null,
+          "mrr": null,
+          "abstained": 7,
+          "leaked": 0
+        }
+      }
+    }
+  ],
+  "observed": {
+    "exact": [
+      {
+        "query": "exact.01",
+        "result_ids": [
+          "decision.003"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.02",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.03",
+        "result_ids": [
+          "pref.notifications"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.04",
+        "result_ids": [
+          "orion.window"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.05",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.06",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.01",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.02",
+        "result_ids": [
+          "decision.004"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.03",
+        "result_ids": [
+          "proc.restore"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.04",
+        "result_ids": [
+          "travel.policy"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.05",
+        "result_ids": [
+          "style.naming"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.06",
+        "result_ids": [
+          "office.coffee"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.01",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.02",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.03",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.04",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.05",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.06",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.07",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.08",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.09",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "keyword.10",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.01",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.02",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.03",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.04",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.05",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.06",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.07",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.08",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.09",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.10",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.11",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "paraphrase.12",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "crossling.01",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "crossling.02",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "crossling.03",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "crossling.04",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "crossling.05",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "crossling.06",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "correction.01",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "correction.02",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "correction.03",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "correction.04",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.01",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.02",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.03",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.04",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.05",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.06",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.07",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.08",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.09",
+        "result_ids": [],
+        "method": "exact"
+      },
+      {
+        "query": "none.10",
+        "result_ids": [],
+        "method": "exact"
+      }
+    ],
+    "bm25": [
+      {
+        "query": "exact.01",
+        "result_ids": [
+          "decision.003",
+          "decision.001",
+          "decision.004",
+          "decision.002"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "exact.02",
+        "result_ids": [
+          "budget.boreal",
+          "budget.orion",
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "exact.03",
+        "result_ids": [
+          "pref.notifications",
+          "pref.dark-mode",
+          "pref.feedback",
+          "pref.writing",
+          "pref.language"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "exact.04",
+        "result_ids": [
+          "orion.window",
+          "budget.orion",
+          "meeting.orion",
+          "orion.source"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "exact.05",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "exact.06",
+        "result_ids": [
+          "cinder.beta",
+          "cinder.platforms",
+          "decision.001"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.01",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.02",
+        "result_ids": [
+          "decision.004"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.03",
+        "result_ids": [
+          "proc.restore"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.04",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.05",
+        "result_ids": [
+          "style.naming"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.06",
+        "result_ids": [
+          "office.coffee"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.01",
+        "result_ids": [
+          "ref.test-batch"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.02",
+        "result_ids": [
+          "kestrel.invoice",
+          "decision.002"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.03",
+        "result_ids": [
+          "docs.minutes"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.04",
+        "result_ids": [
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.05",
+        "result_ids": [
+          "office.plants"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.06",
+        "result_ids": [
+          "travel.lisbon"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.07",
+        "result_ids": [
+          "tool.editor"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.08",
+        "result_ids": [
+          "atlas.handbook"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.09",
+        "result_ids": [
+          "glossary.wip"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.10",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.01",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.02",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.03",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.04",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.05",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.06",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.07",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.08",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.09",
+        "result_ids": [
+          "decision.003",
+          "docs.minutes"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.10",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.11",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.12",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.01",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.02",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.03",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.04",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.05",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.06",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "correction.01",
+        "result_ids": [
+          "deadline.aurora"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "correction.02",
+        "result_ids": [
+          "deadline.aurora"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "correction.03",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "correction.04",
+        "result_ids": [
+          "aurora.pricing"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.01",
+        "result_ids": [
+          "cinder.platforms",
+          "decision.001"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.02",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.03",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.04",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.05",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.06",
+        "result_ids": [
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.07",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.08",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.09",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.10",
+        "result_ids": [],
+        "method": "lexical"
+      }
+    ],
+    "embeddings:MiniLM-L12": [
+      {
+        "query": "exact.01",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "exact.02",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "exact.03",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "exact.04",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "exact.05",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "exact.06",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "mention.01",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "mention.02",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "mention.03",
+        "result_ids": [
+          "proc.restore"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "mention.04",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "mention.05",
+        "result_ids": [
+          "style.naming"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "mention.06",
+        "result_ids": [
+          "office.coffee"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.01",
+        "result_ids": [
+          "ref.test-batch"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.02",
+        "result_ids": [
+          "kestrel.invoice",
+          "decision.002"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.03",
+        "result_ids": [
+          "pref.meeting-length",
+          "docs.minutes"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.04",
+        "result_ids": [
+          "boreal.equipment"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.05",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.06",
+        "result_ids": [
+          "travel.lisbon"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.07",
+        "result_ids": [
+          "tool.editor"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.08",
+        "result_ids": [
+          "atlas.handbook"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.09",
+        "result_ids": [
+          "glossary.wip"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "keyword.10",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.01",
+        "result_ids": [
+          "meeting.aurora",
+          "aurora.launch",
+          "meeting.orion"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.02",
+        "result_ids": [
+          "pref.feedback"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.03",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.04",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.05",
+        "result_ids": [
+          "pref.notifications"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.06",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.07",
+        "result_ids": [
+          "proc.release"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.08",
+        "result_ids": [
+          "travel.policy"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.09",
+        "result_ids": [
+          "decision.003"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.10",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.11",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "paraphrase.12",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "crossling.01",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "crossling.02",
+        "result_ids": [
+          "meeting.aurora",
+          "meeting.orion",
+          "aurora.launch"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "crossling.03",
+        "result_ids": [
+          "pref.language"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "crossling.04",
+        "result_ids": [
+          "decision.001"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "crossling.05",
+        "result_ids": [
+          "office.plants"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "crossling.06",
+        "result_ids": [
+          "team.holidays"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "correction.01",
+        "result_ids": [
+          "deadline.aurora",
+          "aurora.launch"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "correction.02",
+        "result_ids": [
+          "deadline.aurora",
+          "aurora.launch",
+          "aurora.pricing",
+          "meeting.aurora"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "correction.03",
+        "result_ids": [
+          "aurora.pricing",
+          "aurora.launch"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "correction.04",
+        "result_ids": [
+          "aurora.pricing",
+          "aurora.launch"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "none.01",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.02",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.03",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.04",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.05",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "none.06",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact",
+          "meeting.boreal"
+        ],
+        "method": "semantic"
+      },
+      {
+        "query": "none.07",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.08",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.09",
+        "result_ids": [],
+        "method": "semantic"
+      },
+      {
+        "query": "none.10",
+        "result_ids": [
+          "meeting.orion"
+        ],
+        "method": "semantic"
+      }
+    ],
+    "hybrid:MiniLM-L12": [
+      {
+        "query": "exact.01",
+        "result_ids": [
+          "decision.003"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.02",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.03",
+        "result_ids": [
+          "pref.notifications"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.04",
+        "result_ids": [
+          "orion.window"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.05",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.06",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.01",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "mention.02",
+        "result_ids": [
+          "decision.004"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "mention.03",
+        "result_ids": [
+          "proc.restore"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "mention.04",
+        "result_ids": [
+          "travel.policy"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "mention.05",
+        "result_ids": [
+          "style.naming"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "mention.06",
+        "result_ids": [
+          "office.coffee"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.01",
+        "result_ids": [
+          "ref.test-batch"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.02",
+        "result_ids": [
+          "kestrel.invoice",
+          "decision.002"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.03",
+        "result_ids": [
+          "docs.minutes",
+          "pref.meeting-length"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.04",
+        "result_ids": [
+          "boreal.equipment"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.05",
+        "result_ids": [
+          "office.plants"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.06",
+        "result_ids": [
+          "travel.lisbon"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.07",
+        "result_ids": [
+          "tool.editor"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.08",
+        "result_ids": [
+          "atlas.handbook"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.09",
+        "result_ids": [
+          "glossary.wip"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "keyword.10",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.01",
+        "result_ids": [
+          "meeting.aurora",
+          "aurora.launch",
+          "meeting.orion"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.02",
+        "result_ids": [
+          "pref.feedback"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.03",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.04",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.05",
+        "result_ids": [
+          "pref.notifications"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.06",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.07",
+        "result_ids": [
+          "proc.release"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.08",
+        "result_ids": [
+          "travel.policy"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.09",
+        "result_ids": [
+          "decision.003",
+          "docs.minutes"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.10",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.11",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "paraphrase.12",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "crossling.01",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "crossling.02",
+        "result_ids": [
+          "meeting.aurora",
+          "meeting.orion",
+          "aurora.launch"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "crossling.03",
+        "result_ids": [
+          "pref.language"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "crossling.04",
+        "result_ids": [
+          "decision.001"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "crossling.05",
+        "result_ids": [
+          "office.plants"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "crossling.06",
+        "result_ids": [
+          "team.holidays"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "correction.01",
+        "result_ids": [
+          "deadline.aurora",
+          "aurora.launch"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "correction.02",
+        "result_ids": [
+          "deadline.aurora",
+          "aurora.launch",
+          "aurora.pricing",
+          "meeting.aurora"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "correction.03",
+        "result_ids": [
+          "aurora.pricing",
+          "aurora.launch"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "correction.04",
+        "result_ids": [
+          "aurora.pricing",
+          "aurora.launch"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.01",
+        "result_ids": [
+          "cinder.platforms",
+          "decision.001"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.02",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.03",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.04",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.05",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.06",
+        "result_ids": [
+          "meeting.boreal",
+          "budget.boreal",
+          "boreal.contact",
+          "boreal.equipment"
+        ],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.07",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.08",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.09",
+        "result_ids": [],
+        "method": "hybrid"
+      },
+      {
+        "query": "none.10",
+        "result_ids": [
+          "meeting.orion"
+        ],
+        "method": "hybrid"
+      }
+    ],
+    "hybrid:embeddings-unavailable": [
+      {
+        "query": "exact.01",
+        "result_ids": [
+          "decision.003"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.02",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.03",
+        "result_ids": [
+          "pref.notifications"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.04",
+        "result_ids": [
+          "orion.window"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.05",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.06",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.01",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "mention.02",
+        "result_ids": [
+          "decision.004"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "mention.03",
+        "result_ids": [
+          "proc.restore"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "mention.04",
+        "result_ids": [
+          "travel.policy"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "mention.05",
+        "result_ids": [
+          "style.naming"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "mention.06",
+        "result_ids": [
+          "office.coffee"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.01",
+        "result_ids": [
+          "ref.test-batch"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.02",
+        "result_ids": [
+          "kestrel.invoice",
+          "decision.002"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.03",
+        "result_ids": [
+          "docs.minutes"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.04",
+        "result_ids": [
+          "boreal.equipment"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.05",
+        "result_ids": [
+          "office.plants"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.06",
+        "result_ids": [
+          "travel.lisbon"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.07",
+        "result_ids": [
+          "tool.editor"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.08",
+        "result_ids": [
+          "atlas.handbook"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.09",
+        "result_ids": [
+          "glossary.wip"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "keyword.10",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.01",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.02",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.03",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.04",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.05",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.06",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.07",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.08",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.09",
+        "result_ids": [
+          "decision.003",
+          "docs.minutes"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.10",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.11",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "paraphrase.12",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "crossling.01",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "crossling.02",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "crossling.03",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "crossling.04",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "crossling.05",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "crossling.06",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "correction.01",
+        "result_ids": [
+          "deadline.aurora"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "correction.02",
+        "result_ids": [
+          "deadline.aurora"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "correction.03",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "correction.04",
+        "result_ids": [
+          "aurora.pricing"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.01",
+        "result_ids": [
+          "cinder.platforms",
+          "decision.001"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.02",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.03",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.04",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.05",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.06",
+        "result_ids": [
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.07",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.08",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.09",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      },
+      {
+        "query": "none.10",
+        "result_ids": [],
+        "method": "lexical",
+        "degraded": true
+      }
+    ]
+  }
+}
