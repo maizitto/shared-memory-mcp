@@ -41,10 +41,12 @@ Optional MCP OAuth is now included; see
 - **Approval-flow tests.** Proposal, approval, rejection, correction with
   history, version conflict, expiry and deletion, end to end through MCP
   JSON-RPC.
-- **BGE-M3, optional.** The committed vectors come from a local multilingual
-  MiniLM model. [One command](evals/retrieval/embed-workers-ai.mjs) computes
-  BGE-M3 vectors for the same fictional corpus in your Cloudflare account, and
-  the eval then adds BGE-M3 rows.
+- **Two embedding models compared.** BGE-M3, the model of the cloud
+  deployment, runs locally from its official ONNX export; a smaller
+  multilingual MiniLM shows how much the model choice matters. Their vectors
+  are committed, so the eval needs no model or account.
+  [One command](evals/retrieval/embed-workers-ai.mjs) adds BGE-M3 as served by
+  Workers AI in your Cloudflare account.
 
 The guide, the reusable prompt and the three runnable examples are unchanged.
 
@@ -100,6 +102,7 @@ configuration uses D1 and lexical search without a vector index.
 The cloud embedding model is **BGE-M3, with 1,024 numeric components per vector**.
 The local semantic demo uses precomputed MiniLM vectors with 384 components.
 These are different models and indexes; see [architecture](docs/architecture.md).
+The [v2 eval](#retrieval-evals-v2) measures both on the same questions.
 
 Each person runs an instance in their own account and can adapt the code. The
 operator manages the account, database and access; Cloudflare supplies the
@@ -201,6 +204,7 @@ tables below are written by `npm run eval -- --write`; `npm run eval -- --check`
 in CI fails if they differ from a fresh run.
 
 <!-- eval-results:start -->
+**On the 22 answerable holdout questions, hybrid search (exact + BM25 + BGE-M3) puts the relevant fact in the top 3 for 95% of them, against 59% for BM25 alone and 91% for BGE-M3 embeddings alone.**
 **On the 22 answerable holdout questions, hybrid search (exact + BM25 + MiniLM-L12) puts the relevant fact in the top 3 for 82% of them, against 59% for BM25 alone and 64% for MiniLM-L12 embeddings alone.**
 No mode ever returned a deleted, expired, future, foreign-owner or obsolete fact.
 
@@ -210,7 +214,9 @@ Holdout questions: 27 (22 with an answer, 5 without). Similarity thresholds were
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Exact ID only | 0.27 | 0.27 | 0.27 | 5/5 | 0 |
 | BM25 only | 0.59 | 0.59 | 0.59 | 4/5 | 0 |
+| Embeddings only (BGE-M3) | 0.82 | 0.91 | 0.86 | 2/5 | 0 |
 | Embeddings only (MiniLM-L12) | 0.64 | 0.64 | 0.64 | 3/5 | 0 |
+| Hybrid: exact + BM25 + BGE-M3 | 0.95 | 0.95 | 0.95 | 2/5 | 0 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 0.82 | 0.82 | 0.82 | 3/5 | 0 |
 | Hybrid, embeddings unavailable (fallback) | 0.64 | 0.64 | 0.64 | 4/5 | 0 |
 
@@ -220,24 +226,29 @@ Recall@3 by question type, all 54 questions (development + holdout):
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Exact ID only | 1.00 | 1.00 | 0.00 | 0.00 | 0.00 | 0.00 | 10/10 |
 | BM25 only | 1.00 | 0.83 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
+| Embeddings only (BGE-M3) | 1.00 | 0.83 | 1.00 | 0.92 | 1.00 | 1.00 | 5/10 |
 | Embeddings only (MiniLM-L12) | 0.17 | 0.50 | 0.90 | 0.67 | 0.83 | 1.00 | 7/10 |
+| Hybrid: exact + BM25 + BGE-M3 | 1.00 | 1.00 | 1.00 | 0.92 | 1.00 | 1.00 | 5/10 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 1.00 | 1.00 | 1.00 | 0.67 | 0.83 | 1.00 | 6/10 |
 | Hybrid, embeddings unavailable (fallback) | 1.00 | 1.00 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
 
-MiniLM-L12: `paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, similarity threshold 0.45. 45 current facts plus 4 that must never be returned (deleted, future, expired, another owner); "Leaked" counts any of those, or an obsolete version, in the results. Up to 5 results per question.
+BGE-M3: `BAAI/bge-m3`, 1024 dimensions, similarity threshold 0.50; MiniLM-L12: `paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, similarity threshold 0.45. 45 current facts plus 4 that must never be returned (deleted, future, expired, another owner); "Leaked" counts any of those, or an obsolete version, in the results. Up to 5 results per question.
 <!-- eval-results:end -->
 
 **How to read it.** Each channel fails in its own way. BM25 needs shared words,
-so it misses paraphrases and other languages. Embeddings miss bare IDs and some
-exact terms. Exact lookup only answers IDs. Hybrid search keeps what each one
-finds. The cost: it abstains less often on questions with no answer, because
-it returns the union of candidates. Candidates are not answers; a client
-should still read the fact with `get_fact` and check it.
+so it misses paraphrases and other languages. Exact lookup only answers IDs.
+The embedding model matters more than the fusion: MiniLM misses bare IDs and
+many paraphrases, while BGE-M3 alone already finds most answers. Hybrid search
+keeps what each channel finds and moves the right fact to first place more
+often. The cost: it abstains less often on questions with no answer, because
+it returns the union of candidates, and BGE-M3 abstains least. Candidates are
+not answers; a client should still read the fact with `get_fact` and check it.
 
 **Limits.** The corpus is small and fictional, and the same author wrote the
 facts, questions and labels. It shows how this code behaves on this corpus; it
-is not a general benchmark. The committed numbers use MiniLM, not the BGE-M3
-model of the cloud deployment, which needs its own threshold. The
+is not a general benchmark. BGE-M3 runs here from the official ONNX export on
+a CPU; Workers AI serves the same model, but its numbers can differ slightly,
+and a deployment's similarity threshold should be chosen on its own data. The
 [method page](docs/retrieval-evaluation.md) also covers the smaller v1 runner
 (`npm run evaluate:retrieval`), which accepts a labelled dataset you choose.
 
