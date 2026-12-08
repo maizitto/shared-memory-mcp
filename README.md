@@ -210,15 +210,17 @@ No mode ever returned a deleted, expired, future, foreign-owner or obsolete fact
 
 Holdout questions: 27 (22 with an answer, 5 without). Similarity thresholds were chosen on the 27 development questions only.
 
-| Mode | Recall@1 | Recall@3 | MRR@5 | No-answer abstention | Leaked |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Exact ID only | 0.27 | 0.27 | 0.27 | 5/5 | 0 |
-| BM25 only | 0.59 | 0.59 | 0.59 | 4/5 | 0 |
-| Embeddings only (BGE-M3) | 0.82 | 0.91 | 0.86 | 2/5 | 0 |
-| Embeddings only (MiniLM-L12) | 0.64 | 0.64 | 0.64 | 3/5 | 0 |
-| Hybrid: exact + BM25 + BGE-M3 | 0.95 | 0.95 | 0.95 | 2/5 | 0 |
-| Hybrid: exact + BM25 + MiniLM-L12 | 0.82 | 0.82 | 0.82 | 3/5 | 0 |
-| Hybrid, embeddings unavailable (fallback) | 0.64 | 0.64 | 0.64 | 4/5 | 0 |
+| Mode | Recall@1 | Recall@3 | Recall@3 Wilson 95% CI | MRR@5 | No-answer abstention | Abstention Wilson 95% CI | Leaked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exact ID only | 0.27 | 0.27 | 0.13–0.48 | 0.27 | 5/5 | 0.57–1.00 | 0 |
+| BM25 only | 0.59 | 0.59 | 0.39–0.77 | 0.59 | 4/5 | 0.38–0.96 | 0 |
+| Embeddings only (BGE-M3) | 0.82 | 0.91 | 0.72–0.97 | 0.86 | 2/5 | 0.12–0.77 | 0 |
+| Embeddings only (MiniLM-L12) | 0.64 | 0.64 | 0.43–0.80 | 0.64 | 3/5 | 0.23–0.88 | 0 |
+| Hybrid: exact + BM25 + BGE-M3 | 0.95 | 0.95 | 0.78–0.99 | 0.95 | 2/5 | 0.12–0.77 | 0 |
+| Hybrid: exact + BM25 + MiniLM-L12 | 0.82 | 0.82 | 0.61–0.93 | 0.82 | 3/5 | 0.23–0.88 | 0 |
+| Hybrid, embeddings unavailable (fallback) | 0.64 | 0.64 | 0.43–0.80 | 0.64 | 4/5 | 0.38–0.96 | 0 |
+
+The Wilson intervals use one trial per question. Recall@3 uses the answerable questions, each with one labelled fact. Abstention uses the questions without an answer. The intervals reflect sampling uncertainty under a binomial model for these question sets.
 
 Recall@3 by question type, all 54 questions (development + holdout):
 
@@ -231,6 +233,29 @@ Recall@3 by question type, all 54 questions (development + holdout):
 | Hybrid: exact + BM25 + BGE-M3 | 1.00 | 1.00 | 1.00 | 0.92 | 1.00 | 1.00 | 5/10 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 1.00 | 1.00 | 1.00 | 0.67 | 0.83 | 1.00 | 6/10 |
 | Hybrid, embeddings unavailable (fallback) | 1.00 | 1.00 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
+
+### Paired results for hybrid with BGE-M3
+
+Each cell lists the IDs where that mode scored higher on the same question. Recall and reciprocal rank apply to answerable questions. Abstention wins go to the mode that returned zero results on a no-answer question. Ties are omitted.
+
+| Baseline | Split | Metric | Hybrid wins | Baseline wins |
+| --- | --- | --- | --- | --- |
+| BM25 only | holdout | Recall@1 | `mention.04`, `paraphrase.02`, `paraphrase.04`, `paraphrase.06`, `paraphrase.08`, `crossling.02`, `crossling.04`, `crossling.06` | – |
+| BM25 only | holdout | Recall@3 | `mention.04`, `paraphrase.02`, `paraphrase.04`, `paraphrase.06`, `paraphrase.08`, `crossling.02`, `crossling.04`, `crossling.06` | – |
+| BM25 only | holdout | MRR@5 | `mention.04`, `paraphrase.02`, `paraphrase.04`, `paraphrase.06`, `paraphrase.08`, `crossling.02`, `crossling.04`, `crossling.06` | – |
+| BM25 only | holdout | Abstention | – | `none.04`, `none.10` |
+| BM25 only | development | Recall@1 | `paraphrase.01`, `paraphrase.03`, `paraphrase.05`, `paraphrase.07`, `paraphrase.11`, `crossling.01`, `crossling.03`, `crossling.05`, `correction.03` | – |
+| BM25 only | development | Recall@3 | `paraphrase.01`, `paraphrase.03`, `paraphrase.05`, `paraphrase.07`, `paraphrase.11`, `crossling.01`, `crossling.03`, `crossling.05`, `correction.03` | – |
+| BM25 only | development | MRR@5 | `paraphrase.01`, `paraphrase.03`, `paraphrase.05`, `paraphrase.07`, `paraphrase.11`, `crossling.01`, `crossling.03`, `crossling.05`, `correction.03` | – |
+| BM25 only | development | Abstention | – | – |
+| Embeddings only (BGE-M3) | holdout | Recall@1 | `exact.02`, `exact.04`, `mention.04` | – |
+| Embeddings only (BGE-M3) | holdout | Recall@3 | `mention.04` | – |
+| Embeddings only (BGE-M3) | holdout | MRR@5 | `exact.02`, `exact.04`, `mention.04` | – |
+| Embeddings only (BGE-M3) | holdout | Abstention | – | – |
+| Embeddings only (BGE-M3) | development | Recall@1 | – | – |
+| Embeddings only (BGE-M3) | development | Recall@3 | – | – |
+| Embeddings only (BGE-M3) | development | MRR@5 | – | – |
+| Embeddings only (BGE-M3) | development | Abstention | – | – |
 
 BGE-M3: `BAAI/bge-m3`, 1024 dimensions, similarity threshold 0.50; MiniLM-L12: `paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, similarity threshold 0.45. 45 current facts plus 4 that must never be returned (deleted, future, expired, another owner); "Leaked" counts any of those, or an obsolete version, in the results. Up to 5 results per question.
 <!-- eval-results:end -->

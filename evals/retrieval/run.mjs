@@ -13,7 +13,7 @@ import { LocalD1, localSearch, writer } from '../../test/memory/testkit.mjs';
 import { proposeFact, approveProposal, commitProposal } from '../../src/memory/ledger.mjs';
 import { runIndexJob, searchFacts } from '../../src/memory/indexer.mjs';
 import { indexLexicalTick } from '../../src/memory/lexical-index.mjs';
-import { summarize, chooseThreshold } from './metrics.mjs';
+import { summarize, chooseThreshold, pairedDifferences } from './metrics.mjs';
 
 const here = new URL('./', import.meta.url), root = new URL('../../', import.meta.url);
 const flags = process.argv.slice(2);
@@ -22,6 +22,7 @@ const LIMIT = 5, COLLECTION = 'shared', OWNER = 'owner-demo';
 const GRID = Array.from({ length: 13 }, (_, i) => Math.round((0.2 + i * 0.05) * 100) / 100);
 const CATEGORIES = [['exact_id', 'Exact ID'], ['id_mention', 'ID in question'], ['keyword', 'Keyword'], ['paraphrase', 'Paraphrase'],
   ['cross_lingual', 'Italian → English'], ['correction', 'Corrected fact']];
+const PAIRED_METRICS = [['recall_at_1', 'Recall@1'], ['recall_at_3', 'Recall@3'], ['mrr', 'MRR@5'], ['abstention', 'Abstention']];
 const READMES = ['README.md', 'README.it.md'], START = '<!-- eval-results:start -->', END = '<!-- eval-results:end -->';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -82,9 +83,9 @@ async function sameWithDerivedIndex(env, options, rows) {
 }
 
 const measure = rows => ({
-  development: summarize(rows.filter(r => r.split === 'development'), { isLeak }),
-  holdout: summarize(rows.filter(r => r.split === 'holdout'), { isLeak }),
-  all: summarize(rows, { isLeak }),
+  development: summarize(rows.filter(r => r.split === 'development'), { isLeak, wilsonIntervals: true }),
+  holdout: summarize(rows.filter(r => r.split === 'holdout'), { isLeak, wilsonIntervals: true }),
+  all: summarize(rows, { isLeak, wilsonIntervals: true }),
   by_category: Object.fromEntries([...CATEGORIES.map(([c]) => c), 'no_answer'].map(c => [c, summarize(rows.filter(r => r.category === c), { isLeak })])),
 });
 
@@ -114,6 +115,8 @@ try {
     if (c.offline && c.rows.some(r => r.method !== 'exact' && !(r.method === 'lexical' && r.degraded))) throw new Error('Silent fallback.');
   }
 
+  const hybrid = configs.find(c => c.key === 'hybrid:BGE-M3');
+  const baselines = configs.filter(c => ['embeddings:BGE-M3', 'bm25'].includes(c.key));
   const report = {
     format: 'shared-memory-retrieval-eval-results-v1',
     generated_by: 'npm run eval -- --write',
@@ -127,6 +130,9 @@ try {
     rows: configs.map(c => ({ key: c.key, label: c.label, mode: c.options.mode, exact_lookup: c.options.mode === 'exact' || c.options.exactLookup !== false,
       embeddings_available: !c.offline, ...(c.options.minSimilarity !== undefined && { min_similarity: c.options.minSimilarity }), ...measure(c.rows) })),
     observed: Object.fromEntries(configs.map(c => [c.key, c.rows.map(r => ({ query: r.id, result_ids: r.result_ids, method: r.method, ...(r.degraded && { degraded: true }) }))])),
+    paired_comparisons: hybrid ? baselines.map(baseline => ({
+      hybrid: hybrid.key, baseline: baseline.key, differences: pairedDifferences(hybrid.rows, baseline.rows),
+    })) : [],
   };
   const json = JSON.stringify(report, (_, v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v, 2) + '\n';
   const table = markdown(report);
@@ -146,6 +152,7 @@ try {
 
 function markdown(report) {
   const f = v => v === null ? '–' : v.toFixed(2);
+  const interval = ci => ci === null ? '–' : `${f(ci.lower)}–${f(ci.upper)}`;
   const holdout = report.rows[0].holdout, all = report.rows[0].all, count = c => report.rows[0].by_category[c].queries;
   const pct = v => `${Math.round(v * 100)}%`, row = key => report.rows.find(r => r.key === key).holdout;
   const leaked = report.rows.reduce((n, r) => n + r.all.leaked, 0);
@@ -156,21 +163,48 @@ function markdown(report) {
     '',
     `Holdout questions: ${holdout.queries} (${holdout.answerable} with an answer, ${holdout.unanswerable} without). Similarity thresholds were chosen on the ${report.corpus.development} development questions only.`,
     '',
-    '| Mode | Recall@1 | Recall@3 | MRR@5 | No-answer abstention | Leaked |',
-    '| --- | ---: | ---: | ---: | ---: | ---: |',
-    ...report.rows.map(r => `| ${r.label} | ${f(r.holdout.recall_at_1)} | ${f(r.holdout.recall_at_3)} | ${f(r.holdout.mrr)} | ${r.holdout.abstained}/${r.holdout.unanswerable} | ${r.holdout.leaked} |`),
+    '| Mode | Recall@1 | Recall@3 | Recall@3 Wilson 95% CI | MRR@5 | No-answer abstention | Abstention Wilson 95% CI | Leaked |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...report.rows.map(r => {
+      const s = r.holdout;
+      return `| ${r.label} | ${f(s.recall_at_1)} | ${f(s.recall_at_3)} | ${interval(s.recall_at_3_wilson_95)} | ${f(s.mrr)} | ${s.abstained}/${s.unanswerable} | ${interval(s.abstention_wilson_95)} | ${s.leaked} |`;
+    }),
+    '',
+    'The Wilson intervals use one trial per question. Recall@3 uses the answerable questions, each with one labelled fact. Abstention uses the questions without an answer. The intervals reflect sampling uncertainty under a binomial model for these question sets.',
     '',
     `Recall@3 by question type, all ${all.queries} questions (development + holdout):`,
     '',
     `| Mode | ${CATEGORIES.map(([c, name]) => `${name} (${count(c)})`).join(' | ')} | No answer, abstained (${count('no_answer')}) |`,
     `| --- | ${CATEGORIES.map(() => '---:').join(' | ')} | ---: |`,
     ...report.rows.map(r => `| ${r.label} | ${CATEGORIES.map(([c]) => f(r.by_category[c].recall_at_3)).join(' | ')} | ${r.by_category.no_answer.abstained}/${r.by_category.no_answer.unanswerable} |`),
+    ...pairedMarkdown(report),
     '',
     `${report.models.map(m => `${m.label}: \`${m.model}\`, ${m.dimensions} dimensions, similarity threshold ${m.selected_threshold.toFixed(2)}`).join('; ')}. ` +
     `${report.corpus.facts} current facts plus ${report.corpus.never_returnable} that must never be returned (deleted, future, expired, another owner); ` +
     `"Leaked" counts any of those, or an obsolete version, in the results. Up to ${report.settings.result_limit} results per question.`,
   ];
   return lines.join('\n');
+}
+
+function pairedMarkdown(report) {
+  if (!report.paired_comparisons.length) return [];
+  const labels = new Map(report.rows.map(r => [r.key, r.label]));
+  const rows = report.paired_comparisons.flatMap(({ baseline, differences }) =>
+    ['holdout', 'development'].flatMap(split => PAIRED_METRICS.map(([metric, title]) => {
+      const paired = differences.filter(d => d.split === split && d.metric === metric);
+      const wins = winner => paired.filter(d => d.winner === winner).map(d => `\`${d.query}\``).join(', ') || '–';
+      return `| ${labels.get(baseline)} | ${split} | ${title} | ${wins('hybrid')} | ${wins('baseline')} |`;
+    })));
+  return [
+    '',
+    '### Paired results for hybrid with BGE-M3',
+    '',
+    'Each cell lists the IDs where that mode scored higher on the same question. Recall and reciprocal rank apply to answerable questions. Abstention wins go to the mode that returned zero results on a no-answer question. Ties are omitted.',
+    '',
+    '| Baseline | Split | Metric | Hybrid wins | Baseline wins |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows,
+  ];
 }
 
 function replaceBlock(text, table, name) {
