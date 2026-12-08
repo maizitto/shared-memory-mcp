@@ -293,6 +293,52 @@ descrive anche il runner v1 più piccolo (`npm run evaluate:retrieval`), che acc
 un dataset etichettato scelto da te.
 
 <!-- holdout-v3:start -->
+## Holdout v3
+
+The approved holdout has 180 questions on 150 new fictional facts. Of the 128 answerable questions, 12 require two facts. The 52 without an answer include 33 topical near misses. One assistant authored the set, including the final 40 questions reviewed by the owner. The labels were frozen before retrieval. Both models kept their published development thresholds (BGE-M3 0.50, MiniLM 0.45).
+
+| Mode | Recall@1 | Recall@3 | Recall@3 95% CI | MRR@5 | Abstained | Abstention Wilson 95% CI | Leaked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exact ID | 0.055 | 0.055 | 0.024–0.119 | 0.055 | 52/52 | 0.931–1.000 | 0 |
+| BM25 | 0.215 | 0.215 | 0.145–0.306 | 0.219 | 44/52 | 0.725–0.920 | 0 |
+| BGE-M3 | 0.898 | 0.965 | 0.907–0.987 | 0.960 | 20/52 | 0.265–0.520 | 0 |
+| MiniLM | 0.766 | 0.859 | 0.777–0.915 | 0.842 | 22/52 | 0.299–0.558 | 0 |
+| Hybrid BGE-M3 | 0.938 | 0.996 | 0.955–0.999 | 0.991 | 20/52 | 0.265–0.520 | 0 |
+| Hybrid MiniLM | 0.805 | 0.898 | 0.823–0.944 | 0.879 | 22/52 | 0.299–0.558 | 0 |
+| Fallback | 0.215 | 0.215 | 0.145–0.306 | 0.219 | 44/52 | 0.725–0.920 | 0 |
+
+Each answerable question contributes equally. Finding one of two required facts earns half credit. For these labels, mean recall equals the average of the shares of questions with any and all required facts retrieved. The recall interval averages the endpoints of two 97.5% Wilson intervals for those shares (Bonferroni, approximate joint 95% coverage). Abstention uses an ordinary two-sided Wilson interval. The interpretation assumes independent questions, a limitation for hand-written prompts on related topics.
+
+### Paired results on the 150 facts
+
+| Baseline | Metric | Hybrid BGE-M3 wins | Baseline wins |
+| --- | --- | --- | --- |
+| BGE-M3 | Recall@1 | v3.001, v3.017, v3.041, v3.065, v3.088, v3.165 | v3.025 |
+| BGE-M3 | Recall@3 | v3.017, v3.041, v3.088, v3.165 | – |
+| BGE-M3 | Reciprocal rank | v3.001, v3.017, v3.041, v3.065, v3.088, v3.165 | v3.025, v3.050 |
+| BGE-M3 | Abstention | – | – |
+| BM25 | Recall@1 | v3.002, v3.003, v3.004, v3.005, v3.006, v3.007, v3.008, v3.010, v3.011, v3.012, v3.013, v3.014, v3.015, v3.018, v3.020, v3.021, v3.022, v3.023, v3.024, v3.026, v3.027, v3.028, v3.029, v3.030, v3.031, v3.033, v3.034, v3.035, v3.036, v3.037, v3.038, v3.039, v3.040, v3.042, v3.044, v3.045, v3.046, v3.048, v3.051, v3.052, v3.053, v3.054, v3.055, v3.056, v3.057, v3.059, v3.060, v3.061, v3.063, v3.064, v3.066, v3.067, v3.068, v3.071, v3.073, v3.074, v3.075, v3.076, v3.077, v3.078, v3.079, v3.080, v3.082, v3.083, v3.085, v3.089, v3.090, v3.092, v3.093, v3.094, v3.095, v3.096, v3.097, v3.098, v3.099, v3.100, v3.141, v3.142, v3.143, v3.145, v3.146, v3.148, v3.152, v3.153, v3.154, v3.155, v3.156, v3.157, v3.158, v3.159, v3.160, v3.161, v3.162, v3.163, v3.164, v3.166, v3.167, v3.168 | – |
+| BM25 | Recall@3 | v3.002, v3.003, v3.004, v3.005, v3.006, v3.007, v3.008, v3.010, v3.011, v3.012, v3.013, v3.014, v3.015, v3.018, v3.020, v3.021, v3.022, v3.023, v3.024, v3.025, v3.026, v3.027, v3.028, v3.029, v3.030, v3.031, v3.033, v3.034, v3.035, v3.036, v3.037, v3.038, v3.039, v3.040, v3.042, v3.044, v3.045, v3.046, v3.048, v3.050, v3.051, v3.052, v3.053, v3.054, v3.055, v3.056, v3.057, v3.059, v3.060, v3.061, v3.063, v3.064, v3.066, v3.067, v3.068, v3.071, v3.073, v3.074, v3.075, v3.076, v3.077, v3.078, v3.079, v3.080, v3.082, v3.083, v3.085, v3.089, v3.090, v3.091, v3.092, v3.093, v3.094, v3.095, v3.096, v3.097, v3.098, v3.099, v3.100, v3.141, v3.142, v3.143, v3.145, v3.146, v3.148, v3.152, v3.153, v3.154, v3.155, v3.156, v3.157, v3.158, v3.159, v3.160, v3.161, v3.162, v3.163, v3.164, v3.166, v3.167, v3.168 | – |
+| BM25 | Reciprocal rank | v3.002, v3.003, v3.004, v3.005, v3.006, v3.007, v3.008, v3.010, v3.011, v3.012, v3.013, v3.014, v3.015, v3.018, v3.020, v3.021, v3.022, v3.023, v3.024, v3.025, v3.026, v3.027, v3.028, v3.029, v3.030, v3.031, v3.033, v3.034, v3.035, v3.036, v3.037, v3.038, v3.039, v3.040, v3.042, v3.044, v3.045, v3.046, v3.048, v3.050, v3.051, v3.052, v3.053, v3.054, v3.055, v3.056, v3.057, v3.059, v3.060, v3.061, v3.063, v3.064, v3.066, v3.067, v3.068, v3.071, v3.073, v3.074, v3.075, v3.076, v3.077, v3.078, v3.079, v3.080, v3.082, v3.083, v3.085, v3.089, v3.090, v3.092, v3.093, v3.094, v3.095, v3.096, v3.097, v3.098, v3.099, v3.100, v3.141, v3.142, v3.143, v3.145, v3.146, v3.148, v3.152, v3.153, v3.154, v3.155, v3.156, v3.157, v3.158, v3.159, v3.160, v3.161, v3.162, v3.163, v3.164, v3.166, v3.167, v3.168 | – |
+| BM25 | Abstention | – | v3.101, v3.102, v3.103, v3.104, v3.105, v3.107, v3.108, v3.109, v3.111, v3.112, v3.114, v3.115, v3.117, v3.119, v3.120, v3.121, v3.122, v3.123, v3.170, v3.171, v3.173, v3.174, v3.175, v3.176 |
+
+### Scale test with 500 synthetic distractors
+
+Each cell shows macro recall@3 and abstentions on no-answer questions. Each pair of columns uses exactly the same questions. The original published holdout has 27 questions. The all-54 comparison also includes the development split.
+
+| Mode | Original holdout, 45 | Original holdout, 545 | Original all, 45 | Original all, 545 | v3, 150 | v3, 650 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exact ID | 0.273 · 5/5 | 0.273 · 5/5 | 0.273 · 10/10 | 0.273 · 10/10 | 0.055 · 52/52 | 0.055 · 52/52 |
+| BM25 | 0.591 · 4/5 | 0.591 · 4/5 | 0.591 · 7/10 | 0.591 · 7/10 | 0.215 · 44/52 | 0.215 · 44/52 |
+| BGE-M3 | 0.909 · 2/5 | 0.909 · 2/5 | 0.955 · 5/10 | 0.955 · 5/10 | 0.965 · 20/52 | 0.965 · 20/52 |
+| MiniLM | 0.636 · 3/5 | 0.591 · 3/5 | 0.682 · 7/10 | 0.636 · 7/10 | 0.859 · 22/52 | 0.859 · 19/52 |
+| Hybrid BGE-M3 | 0.955 · 2/5 | 0.955 · 2/5 | 0.977 · 5/10 | 0.977 · 5/10 | 0.996 · 20/52 | 0.996 · 20/52 |
+| Hybrid MiniLM | 0.818 · 3/5 | 0.773 · 3/5 | 0.886 · 6/10 | 0.841 · 6/10 | 0.898 · 22/52 | 0.898 · 19/52 |
+| Fallback | 0.636 · 4/5 | 0.636 · 4/5 | 0.614 · 7/10 | 0.614 · 7/10 | 0.215 · 44/52 | 0.215 · 44/52 |
+
+The scale harness combines canonical reads across local SQLite shards of at most 180 facts and uses one global BM25 ranking and one global vector index per model. The same search code produced identical ranked IDs, methods and fallback flags for all 54 original questions in all seven modes when split into 15-fact shards. The service itself supports 200 live IDs per collection. Synthetic distractors repeat ten operational themes at 50 fictional sites. Authorship, topic repetition and simulated infrastructure limit generalization. Cloud capacity, latency, cost and answer generation remain unmeasured.
+
+[Full statistics and paired scores](evals/retrieval/v3/statistics.json) · [Per-question rankings](evals/retrieval/v3/observations.json) · [Distractor review](evals/retrieval/v3/distractor-review.md) · [Reproduction](evals/retrieval/v3/README.md)
 <!-- holdout-v3:end -->
 
 ## Il prompt per riprodurlo e adattarlo

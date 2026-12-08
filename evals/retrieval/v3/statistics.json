@@ -1,0 +1,6988 @@
+{
+  "legacy545": {
+    "facts": 545,
+    "modes": {
+      "exact": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.2727272727272727,
+          "recall_at_3": 0.2727272727272727,
+          "recall_at_5": 0.2727272727272727,
+          "mrr": 0.2727272727272727,
+          "abstained": 10,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.16346381623843378,
+            "upper": 0.418488730924512
+          },
+          "abstention_wilson_95": {
+            "lower": 0.7224672001371107,
+            "upper": 1
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.2727272727272727,
+          "recall_at_3": 0.2727272727272727,
+          "recall_at_5": 0.2727272727272727,
+          "mrr": 0.2727272727272727,
+          "abstained": 5,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.1315076028798947,
+            "upper": 0.4815173401240238
+          },
+          "abstention_wilson_95": {
+            "lower": 0.5655175352168251,
+            "upper": 1
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.2727272727272727,
+          "recall_at_3": 0.2727272727272727,
+          "recall_at_5": 0.2727272727272727,
+          "mrr": 0.2727272727272727,
+          "abstained": 5,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.1315076028798947,
+            "upper": 0.4815173401240238
+          },
+          "abstention_wilson_95": {
+            "lower": 0.5655175352168251,
+            "upper": 1
+          }
+        }
+      },
+      "bm25": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.5909090909090909,
+          "recall_at_3": 0.5909090909090909,
+          "recall_at_5": 0.5909090909090909,
+          "mrr": 0.5909090909090909,
+          "abstained": 7,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.444097537410319,
+            "upper": 0.7231214437245027
+          },
+          "abstention_wilson_95": {
+            "lower": 0.39677814746114537,
+            "upper": 0.8922087325936989
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.5909090909090909,
+          "recall_at_3": 0.5909090909090909,
+          "recall_at_5": 0.5909090909090909,
+          "mrr": 0.5909090909090909,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.38734818476315136,
+            "upper": 0.7674418380352813
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.5909090909090909,
+          "recall_at_3": 0.5909090909090909,
+          "recall_at_5": 0.5909090909090909,
+          "mrr": 0.5909090909090909,
+          "abstained": 4,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.38734818476315136,
+            "upper": 0.7674418380352813
+          },
+          "abstention_wilson_95": {
+            "lower": 0.37553462976252533,
+            "upper": 0.9637758913675698
+          }
+        }
+      },
+      "embeddings:BGE-M3": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.9090909090909091,
+          "recall_at_3": 0.9545454545454546,
+          "recall_at_5": 0.9545454545454546,
+          "mrr": 0.9280303030303031,
+          "abstained": 5,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.8486500156237035,
+            "upper": 0.987444890050405
+          },
+          "abstention_wilson_95": {
+            "lower": 0.236593090512564,
+            "upper": 0.7634069094874361
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.8513451253913791,
+            "upper": 1
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.8181818181818182,
+          "recall_at_3": 0.9090909090909091,
+          "recall_at_5": 0.9090909090909091,
+          "mrr": 0.856060606060606,
+          "abstained": 2,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.7218505315839417,
+            "upper": 0.9747045710090046
+          },
+          "abstention_wilson_95": {
+            "lower": 0.11762077423264783,
+            "upper": 0.769275718723987
+          }
+        }
+      },
+      "embeddings:MiniLM-L12": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.6136363636363636,
+          "recall_at_3": 0.6363636363636364,
+          "recall_at_5": 0.6818181818181818,
+          "mrr": 0.634090909090909,
+          "abstained": 7,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.4886637687904344,
+            "upper": 0.762164702911798
+          },
+          "abstention_wilson_95": {
+            "lower": 0.39677814746114537,
+            "upper": 0.8922087325936989
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.6363636363636364,
+          "recall_at_3": 0.6818181818181818,
+          "recall_at_5": 0.7272727272727273,
+          "mrr": 0.6681818181818181,
+          "abstained": 4,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.47318597741042745,
+            "upper": 0.8363940681864375
+          },
+          "abstention_wilson_95": {
+            "lower": 0.37553462976252533,
+            "upper": 0.9637758913675698
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.5909090909090909,
+          "recall_at_3": 0.5909090909090909,
+          "recall_at_5": 0.6363636363636364,
+          "mrr": 0.6,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.38734818476315136,
+            "upper": 0.7674418380352813
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        }
+      },
+      "hybrid:BGE-M3": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.9772727272727273,
+          "recall_at_3": 0.9772727272727273,
+          "recall_at_5": 0.9772727272727273,
+          "mrr": 0.9772727272727273,
+          "abstained": 5,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.8819229030178671,
+            "upper": 0.9959767479399467
+          },
+          "abstention_wilson_95": {
+            "lower": 0.236593090512564,
+            "upper": 0.7634069094874361
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.8513451253913791,
+            "upper": 1
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.9545454545454546,
+          "recall_at_3": 0.9545454545454546,
+          "recall_at_5": 0.9545454545454546,
+          "mrr": 0.9545454545454546,
+          "abstained": 2,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.7820195416134267,
+            "upper": 0.991930572378736
+          },
+          "abstention_wilson_95": {
+            "lower": 0.11762077423264783,
+            "upper": 0.769275718723987
+          }
+        }
+      },
+      "hybrid:MiniLM-L12": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.8409090909090909,
+          "recall_at_3": 0.8409090909090909,
+          "recall_at_5": 0.8863636363636364,
+          "mrr": 0.8500000000000001,
+          "abstained": 6,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.7063379493775939,
+            "upper": 0.9207332298779876
+          },
+          "abstention_wilson_95": {
+            "lower": 0.31267376973365824,
+            "upper": 0.8318196702937638
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.9090909090909091,
+          "recall_at_3": 0.9090909090909091,
+          "recall_at_5": 0.9545454545454546,
+          "mrr": 0.9181818181818181,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.7218505315839417,
+            "upper": 0.9747045710090046
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.7727272727272727,
+          "recall_at_3": 0.7727272727272727,
+          "recall_at_5": 0.8181818181818182,
+          "mrr": 0.7818181818181817,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.5656004682477829,
+            "upper": 0.8987696001475147
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        }
+      },
+      "hybrid:embeddings-unavailable": {
+        "all": {
+          "queries": 54,
+          "answerable": 44,
+          "unanswerable": 10,
+          "recall_at_1": 0.6136363636363636,
+          "recall_at_3": 0.6136363636363636,
+          "recall_at_5": 0.6136363636363636,
+          "mrr": 0.6136363636363636,
+          "abstained": 7,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.4662357539237828,
+            "upper": 0.7427879724947443
+          },
+          "abstention_wilson_95": {
+            "lower": 0.39677814746114537,
+            "upper": 0.8922087325936989
+          }
+        },
+        "development": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.5909090909090909,
+          "recall_at_3": 0.5909090909090909,
+          "recall_at_5": 0.5909090909090909,
+          "mrr": 0.5909090909090909,
+          "abstained": 3,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.38734818476315136,
+            "upper": 0.7674418380352813
+          },
+          "abstention_wilson_95": {
+            "lower": 0.2307242812760128,
+            "upper": 0.882379225767352
+          }
+        },
+        "holdout": {
+          "queries": 27,
+          "answerable": 22,
+          "unanswerable": 5,
+          "recall_at_1": 0.6363636363636364,
+          "recall_at_3": 0.6363636363636364,
+          "recall_at_5": 0.6363636363636364,
+          "mrr": 0.6363636363636364,
+          "abstained": 4,
+          "leaked": 0,
+          "recall_at_3_wilson_95": {
+            "lower": 0.4295170809013101,
+            "upper": 0.8026679532963388
+          },
+          "abstention_wilson_95": {
+            "lower": 0.37553462976252533,
+            "upper": 0.9637758913675698
+          }
+        }
+      }
+    },
+    "paired": {
+      "embeddings:BGE-M3": [
+        {
+          "query": "exact.02",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "exact.02",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.5,
+          "winner": "hybrid"
+        },
+        {
+          "query": "exact.04",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "exact.04",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.3333333333333333,
+          "winner": "hybrid"
+        },
+        {
+          "query": "mention.04",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "mention.04",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "mention.04",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        }
+      ],
+      "bm25": [
+        {
+          "query": "mention.04",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "mention.04",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "mention.04",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.01",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.01",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.01",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.02",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.02",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.02",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.03",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.03",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.03",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.04",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.04",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.04",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.05",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.05",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.05",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.06",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.06",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.06",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.07",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.07",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.07",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.08",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.08",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.08",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.11",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.11",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "paraphrase.11",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.01",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.01",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.01",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.02",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.02",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.02",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.03",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.03",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.03",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.04",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.04",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.04",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.05",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.05",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.05",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.06",
+          "split": "holdout",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.06",
+          "split": "holdout",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "crossling.06",
+          "split": "holdout",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "correction.03",
+          "split": "development",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "correction.03",
+          "split": "development",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "correction.03",
+          "split": "development",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "none.04",
+          "split": "holdout",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "none.10",
+          "split": "holdout",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        }
+      ]
+    }
+  },
+  "v3base": {
+    "facts": 150,
+    "modes": {
+      "exact": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.0546875,
+          "recall_at_3": 0.0546875,
+          "recall_at_5": 0.0546875,
+          "mrr": 0.0546875,
+          "abstained": 52,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.9312077638761376,
+            "upper": 1
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.024226908623655924,
+            "upper": 0.11878414550031391
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.0546875,
+          "recall_at_3": 0.0546875,
+          "recall_at_5": 0.0546875,
+          "mrr": 0.0546875,
+          "abstained": 52,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.9312077638761376,
+            "upper": 1
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.024226908623655924,
+            "upper": 0.11878414550031391
+          }
+        }
+      },
+      "bm25": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        }
+      },
+      "embeddings:BGE-M3": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8984375,
+          "recall_at_3": 0.96484375,
+          "recall_at_5": 0.984375,
+          "mrr": 0.9596354166666666,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9074639538975471,
+            "upper": 0.98711222644673
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8984375,
+          "recall_at_3": 0.96484375,
+          "recall_at_5": 0.984375,
+          "mrr": 0.9596354166666666,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9074639538975471,
+            "upper": 0.98711222644673
+          }
+        }
+      },
+      "embeddings:MiniLM-L12": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.765625,
+          "recall_at_3": 0.859375,
+          "recall_at_5": 0.87890625,
+          "mrr": 0.8420572916666667,
+          "abstained": 22,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.2986805208350091,
+            "upper": 0.5580567462609698
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.7769265709302524,
+            "upper": 0.9146785432854911
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.765625,
+          "recall_at_3": 0.859375,
+          "recall_at_5": 0.87890625,
+          "mrr": 0.8420572916666667,
+          "abstained": 22,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.2986805208350091,
+            "upper": 0.5580567462609698
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.7769265709302524,
+            "upper": 0.9146785432854911
+          }
+        }
+      },
+      "hybrid:BGE-M3": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 0.99609375,
+          "recall_at_5": 1,
+          "mrr": 0.9908854166666667,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9552841298178095,
+            "upper": 0.9994316256756626
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 0.99609375,
+          "recall_at_5": 1,
+          "mrr": 0.9908854166666667,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9552841298178095,
+            "upper": 0.9994316256756626
+          }
+        }
+      },
+      "hybrid:MiniLM-L12": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8046875,
+          "recall_at_3": 0.8984375,
+          "recall_at_5": 0.91015625,
+          "mrr": 0.8791666666666667,
+          "abstained": 22,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.2986805208350091,
+            "upper": 0.5580567462609698
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.8228352387941373,
+            "upper": 0.9439443443581002
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8046875,
+          "recall_at_3": 0.8984375,
+          "recall_at_5": 0.91015625,
+          "mrr": 0.8791666666666667,
+          "abstained": 22,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.2986805208350091,
+            "upper": 0.5580567462609698
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.8228352387941373,
+            "upper": 0.9439443443581002
+          }
+        }
+      },
+      "hybrid:embeddings-unavailable": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        }
+      }
+    },
+    "paired": {
+      "embeddings:BGE-M3": [
+        {
+          "query": "v3.001",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.001",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.3333333333333333,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.017",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.017",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.017",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.25,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.5,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.041",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.041",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.041",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.25,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.050",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.3333333333333333,
+          "baseline_score": 0.5,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.065",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.065",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.5,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.088",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.088",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.088",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.165",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.165",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.165",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        }
+      ],
+      "bm25": [
+        {
+          "query": "v3.002",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.002",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.002",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.003",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.003",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.003",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.004",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.004",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.004",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.005",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.005",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.005",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.006",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.006",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.006",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.007",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.007",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.007",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.008",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.008",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.008",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.010",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.010",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.010",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.011",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.011",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.011",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.012",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.012",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.012",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.013",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.013",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.013",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.014",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.014",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.014",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.015",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.015",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.015",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.018",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.018",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.018",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.020",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.020",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.020",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.021",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.021",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.021",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.022",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.022",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.022",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.023",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.023",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.023",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.024",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.024",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.024",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.026",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.026",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.026",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.027",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.027",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.027",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.028",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.028",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.028",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.029",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.029",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.029",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.030",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.030",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.030",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.031",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.031",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.031",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.033",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.033",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.033",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.034",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.034",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.034",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.035",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.035",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.035",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.036",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.036",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.036",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.037",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.037",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.037",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.038",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.038",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.038",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.039",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.039",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.039",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.040",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.040",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.040",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.042",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.042",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.042",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.044",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.044",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.044",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.045",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.045",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.045",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.046",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.046",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.046",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.048",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.048",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.048",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.050",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.050",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.3333333333333333,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.051",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.051",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.051",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.052",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.052",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.052",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.053",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.053",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.053",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.054",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.054",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.054",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.055",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.055",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.055",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.056",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.056",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.056",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.057",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.057",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.057",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.059",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.059",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.059",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.060",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.060",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.060",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.061",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.061",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.061",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.063",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.063",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.063",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.064",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.064",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.064",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.066",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.066",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.066",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.067",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.067",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.067",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.068",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.068",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.068",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.071",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.071",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.071",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.073",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.073",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.073",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.074",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.074",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.074",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.075",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.075",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.075",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.076",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.076",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.076",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.077",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.077",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.077",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.078",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.078",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.078",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.079",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.079",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.079",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.080",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.080",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.080",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.082",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.082",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.082",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.083",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.083",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.083",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.085",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.085",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.085",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.089",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.089",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.089",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.090",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.090",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.090",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.091",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0.5,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.092",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.092",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.092",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.093",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.093",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.093",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.094",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.094",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.094",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.095",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.095",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.095",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.096",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.096",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.096",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.097",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.097",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.097",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.098",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.098",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.098",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.099",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.099",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.099",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.100",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.100",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.100",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.101",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.102",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.103",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.104",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.105",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.107",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.108",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.109",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.111",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.112",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.114",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.115",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.117",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.119",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.120",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.121",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.122",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.123",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.141",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.141",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.141",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.142",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.142",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.142",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.143",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.143",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.143",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.145",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.145",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.145",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.146",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.146",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.146",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.148",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.148",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.148",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.152",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.152",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.152",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.153",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.153",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.153",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.154",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.154",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.154",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.155",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.155",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.155",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.156",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.156",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.156",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.157",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.157",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.157",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.158",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.158",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.158",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.159",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.159",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.159",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.160",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.160",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.160",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.161",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.161",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.161",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.162",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.162",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.162",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.163",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.163",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.163",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.164",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.164",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.164",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.166",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.166",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.166",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.167",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.167",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.167",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.168",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.168",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.168",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.170",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.171",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.173",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.174",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.175",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.176",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        }
+      ]
+    }
+  },
+  "v3scale": {
+    "facts": 650,
+    "modes": {
+      "exact": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.0546875,
+          "recall_at_3": 0.0546875,
+          "recall_at_5": 0.0546875,
+          "mrr": 0.0546875,
+          "abstained": 52,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.9312077638761376,
+            "upper": 1
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.024226908623655924,
+            "upper": 0.11878414550031391
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.0546875,
+          "recall_at_3": 0.0546875,
+          "recall_at_5": 0.0546875,
+          "mrr": 0.0546875,
+          "abstained": 52,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.9312077638761376,
+            "upper": 1
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.024226908623655924,
+            "upper": 0.11878414550031391
+          }
+        }
+      },
+      "bm25": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        }
+      },
+      "embeddings:BGE-M3": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8984375,
+          "recall_at_3": 0.96484375,
+          "recall_at_5": 0.984375,
+          "mrr": 0.9596354166666666,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9074639538975471,
+            "upper": 0.98711222644673
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8984375,
+          "recall_at_3": 0.96484375,
+          "recall_at_5": 0.984375,
+          "mrr": 0.9596354166666666,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9074639538975471,
+            "upper": 0.98711222644673
+          }
+        }
+      },
+      "embeddings:MiniLM-L12": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.765625,
+          "recall_at_3": 0.859375,
+          "recall_at_5": 0.875,
+          "mrr": 0.8407552083333334,
+          "abstained": 19,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.24800699873813392,
+            "upper": 0.501283218679829
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.7769265709302524,
+            "upper": 0.9146785432854911
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.765625,
+          "recall_at_3": 0.859375,
+          "recall_at_5": 0.875,
+          "mrr": 0.8407552083333334,
+          "abstained": 19,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.24800699873813392,
+            "upper": 0.501283218679829
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.7769265709302524,
+            "upper": 0.9146785432854911
+          }
+        }
+      },
+      "hybrid:BGE-M3": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 0.99609375,
+          "recall_at_5": 1,
+          "mrr": 0.9908854166666667,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9552841298178095,
+            "upper": 0.9994316256756626
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 0.99609375,
+          "recall_at_5": 1,
+          "mrr": 0.9908854166666667,
+          "abstained": 20,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.26470463780216213,
+            "upper": 0.5204012628418061
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.9552841298178095,
+            "upper": 0.9994316256756626
+          }
+        }
+      },
+      "hybrid:MiniLM-L12": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8046875,
+          "recall_at_3": 0.8984375,
+          "recall_at_5": 0.90625,
+          "mrr": 0.8778645833333334,
+          "abstained": 19,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.24800699873813392,
+            "upper": 0.501283218679829
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.8228352387941373,
+            "upper": 0.9439443443581002
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.8046875,
+          "recall_at_3": 0.8984375,
+          "recall_at_5": 0.90625,
+          "mrr": 0.8778645833333334,
+          "abstained": 19,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.24800699873813392,
+            "upper": 0.501283218679829
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.8228352387941373,
+            "upper": 0.9439443443581002
+          }
+        }
+      },
+      "hybrid:embeddings-unavailable": {
+        "all": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        },
+        "holdout-v3": {
+          "queries": 180,
+          "answerable": 128,
+          "unanswerable": 52,
+          "recall_at_1": 0.21484375,
+          "recall_at_3": 0.21484375,
+          "recall_at_5": 0.21484375,
+          "mrr": 0.21875,
+          "abstained": 44,
+          "leaked": 0,
+          "recall_at_3_wilson_95": null,
+          "abstention_wilson_95": {
+            "lower": 0.7247591482358985,
+            "upper": 0.9199231498321968
+          },
+          "recall_at_3_joint_wilson_95": {
+            "lower": 0.14507810041126185,
+            "upper": 0.3061482763523329
+          }
+        }
+      }
+    },
+    "paired": {
+      "embeddings:BGE-M3": [
+        {
+          "query": "v3.001",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.001",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.3333333333333333,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.017",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.017",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.017",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.25,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.5,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.041",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.041",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.041",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.25,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.050",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.3333333333333333,
+          "baseline_score": 0.5,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.065",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.065",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0.5,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.088",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.088",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.088",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.165",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.165",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.165",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        }
+      ],
+      "bm25": [
+        {
+          "query": "v3.002",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.002",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.002",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.003",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.003",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.003",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.004",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.004",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.004",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.005",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.005",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.005",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.006",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.006",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.006",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.007",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.007",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.007",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.008",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.008",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.008",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.010",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.010",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.010",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.011",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.011",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.011",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.012",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.012",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.012",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.013",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.013",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.013",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.014",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.014",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.014",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.015",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.015",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.015",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.018",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.018",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.018",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.020",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.020",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.020",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.021",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.021",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.021",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.022",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.022",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.022",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.023",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.023",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.023",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.024",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.024",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.024",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.025",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.026",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.026",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.026",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.027",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.027",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.027",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.028",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.028",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.028",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.029",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.029",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.029",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.030",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.030",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.030",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.031",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.031",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.031",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.033",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.033",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.033",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.034",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.034",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.034",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.035",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.035",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.035",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.036",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.036",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.036",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.037",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.037",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.037",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.038",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.038",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.038",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.039",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.039",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.039",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.040",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.040",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.040",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.042",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.042",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.042",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.044",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.044",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.044",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.045",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.045",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.045",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.046",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.046",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.046",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.048",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.048",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.048",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.050",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.050",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 0.3333333333333333,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.051",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.051",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.051",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.052",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.052",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.052",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.053",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.053",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.053",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.054",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.054",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.054",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.055",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.055",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.055",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.056",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.056",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.056",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.057",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.057",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.057",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.059",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.059",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.059",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.060",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.060",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.060",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.061",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.061",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.061",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.063",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.063",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.063",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.064",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.064",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.064",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.066",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.066",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.066",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.067",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.067",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.067",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.068",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.068",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.068",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.071",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.071",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.071",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.073",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.073",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.073",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.074",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.074",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.074",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.075",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.075",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.075",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.076",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.076",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.076",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.077",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.077",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.077",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.078",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.078",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.078",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.079",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.079",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.079",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.080",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.080",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.080",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.082",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.082",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.082",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.083",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.083",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.083",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.085",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.085",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.085",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.089",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.089",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.089",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.090",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.090",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.090",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.091",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0.5,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.092",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.092",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.092",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.093",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.093",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.093",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.094",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.094",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.094",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.095",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.095",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.095",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.096",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.096",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.096",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.097",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.097",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.097",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.098",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.098",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.098",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.099",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.099",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.099",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.100",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.100",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.100",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.101",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.102",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.103",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.104",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.105",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.107",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.108",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.109",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.111",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.112",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.114",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.115",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.117",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.119",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.120",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.121",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.122",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.123",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.141",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.141",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.141",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.142",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.142",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.142",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.143",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.143",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.143",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.145",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.145",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.145",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.146",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.146",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.146",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.148",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.148",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.148",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.152",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.152",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.152",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.153",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.153",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.153",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.154",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.154",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.154",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.155",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.155",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.155",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.156",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.156",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.156",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.157",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 0.5,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.157",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.157",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.158",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.158",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.158",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.159",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.159",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.159",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.160",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.160",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.160",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.161",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.161",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.161",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.162",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.162",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.162",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.163",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.163",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.163",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.164",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.164",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.164",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.166",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.166",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.166",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.167",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.167",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.167",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.168",
+          "split": "holdout-v3",
+          "metric": "recall_at_1",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.168",
+          "split": "holdout-v3",
+          "metric": "recall_at_3",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.168",
+          "split": "holdout-v3",
+          "metric": "mrr",
+          "hybrid_score": 1,
+          "baseline_score": 0,
+          "winner": "hybrid"
+        },
+        {
+          "query": "v3.170",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.171",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.173",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.174",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.175",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        },
+        {
+          "query": "v3.176",
+          "split": "holdout-v3",
+          "metric": "abstention",
+          "hybrid_score": 0,
+          "baseline_score": 1,
+          "winner": "baseline"
+        }
+      ]
+    }
+  }
+}
