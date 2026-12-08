@@ -15,6 +15,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from model_files import prepare
+
 import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
@@ -43,11 +45,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model-dir', required=True, type=Path)
     parser.add_argument('--output', type=Path, default=HERE / 'vectors.minilm.json')
+    parser.add_argument('--download', action='store_true', help='Fetch missing public model files with pinned hashes.')
+    parser.add_argument('--download-only', action='store_true', help='Verify model files and exit before inference.')
+    parser.add_argument('--corpus', type=Path, default=HERE / 'corpus.json')
     args = parser.parse_args()
-    for name, (_, digest) in PINS.items():
-        if hashlib.sha256((args.model_dir / name).read_bytes()).hexdigest() != digest:
-            raise SystemExit(f'{name} does not match the pinned sha256.')
-    corpus_bytes = (HERE / 'corpus.json').read_bytes()
+    prepare(args.model_dir, REPOSITORY, REVISION, PINS, args.download)
+    if args.download_only:
+        return
+    if args.corpus.resolve() != (HERE / 'corpus.json').resolve() and args.output.resolve() == parser.get_default('output').resolve():
+        parser.error('Supply a separate --output for a new corpus.')
+    corpus_bytes = args.corpus.read_bytes()
     tokenizer = Tokenizer.from_file(str(args.model_dir / 'tokenizer.json'))
     tokenizer.enable_truncation(max_length=128)
     session = ort.InferenceSession(str(args.model_dir / 'model.onnx'), providers=['CPUExecutionProvider'])

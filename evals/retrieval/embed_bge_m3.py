@@ -18,12 +18,18 @@ import hashlib
 import json
 from pathlib import Path
 
+from model_files import digest, prepare
+
 import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
 HERE = Path(__file__).resolve().parent
-FILES = ('model.onnx', 'model.onnx_data', 'tokenizer.json')
+PINS = {
+    'model.onnx': ('onnx/model.onnx', 'f84251230831afb359ab26d9fd37d5936d4d9bb5d1d5410e66442f630f24435b'),
+    'model.onnx_data': ('onnx/model.onnx_data', '1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4'),
+    'tokenizer.json': ('tokenizer.json', '21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08'),
+}
 CHUNK_SIZE = 320  # src/memory/chunks.mjs: a text this short is indexed as a single chunk
 DIMENSIONS = 1024
 
@@ -33,14 +39,6 @@ def texts(corpus):
     if any(len(c) > CHUNK_SIZE for c in contents):
         raise SystemExit('Corpus texts must fit one chunk; extend this script for longer facts.')
     return list(dict.fromkeys(contents + [q['query'] for q in corpus['queries']]))
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for block in iter(lambda: f.read(1 << 20), b''):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def dense(session, names, encoded):
@@ -63,11 +61,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model-dir', required=True, type=Path)
     parser.add_argument('--output', type=Path, default=HERE / 'vectors.bge-m3.json')
+    parser.add_argument('--download', action='store_true', help='Fetch missing public model files with pinned hashes.')
+    parser.add_argument('--download-only', action='store_true', help='Verify model files and exit before inference.')
+    parser.add_argument('--corpus', type=Path, default=HERE / 'corpus.json')
     args = parser.parse_args()
-    missing = [name for name in FILES if not (args.model_dir / name).is_file()]
-    if missing:
-        raise SystemExit(f'Missing in --model-dir: {", ".join(missing)}')
-    corpus_bytes = (HERE / 'corpus.json').read_bytes()
+    prepare(args.model_dir, 'BAAI/bge-m3', 'main', PINS, args.download)
+    if args.download_only:
+        return
+    if args.corpus.resolve() != (HERE / 'corpus.json').resolve() and args.output.resolve() == parser.get_default('output').resolve():
+        parser.error('Supply a separate --output for a new corpus.')
+    corpus_bytes = args.corpus.read_bytes()
     tokenizer = Tokenizer.from_file(str(args.model_dir / 'tokenizer.json'))
     tokenizer.no_padding()
     tokenizer.enable_truncation(max_length=8192)
@@ -81,7 +84,7 @@ def main():
     output = {
         'label': 'BGE-M3', 'model': 'BAAI/bge-m3', 'runtime': f'onnxruntime {ort.__version__}, CPU, local',
         'pooling': 'CLS token, L2 normalized, one text per call', 'dimensions': DIMENSIONS, 'longest_text_tokens': longest,
-        'model_files_sha256': {name: sha256(args.model_dir / name) for name in FILES},
+        'model_files_sha256': {name: digest(args.model_dir / name) for name in PINS},
         'corpus_sha256': hashlib.sha256(corpus_bytes).hexdigest(), 'vectors': vectors,
     }
     args.output.write_text(json.dumps(output, ensure_ascii=False, separators=(',', ':')) + '\n')

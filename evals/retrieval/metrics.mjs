@@ -18,11 +18,14 @@ function reciprocalRank(resultIds, relevant) {
 
 /** Two-sided 95% Wilson score interval for a binomial proportion. */
 export function wilson95(successes, trials) {
+  return wilsonScore(successes, trials, 1.959963984540054);
+}
+
+export function wilsonScore(successes, trials, z) {
   if (!Number.isSafeInteger(successes) || !Number.isSafeInteger(trials) || successes < 0 || trials < successes) {
     throw new RangeError('Wilson intervals require integer counts with 0 <= successes <= trials.');
   }
   if (!trials) return null;
-  const z = 1.959963984540054;
   const p = successes / trials;
   const adjustment = z ** 2 / trials;
   const center = (p + adjustment / 2) / (1 + adjustment);

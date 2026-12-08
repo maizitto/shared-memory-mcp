@@ -292,6 +292,9 @@ soglia di similarità di un deploy va scelta sui suoi dati. La [pagina del metod
 descrive anche il runner v1 più piccolo (`npm run evaluate:retrieval`), che accetta
 un dataset etichettato scelto da te.
 
+<!-- holdout-v3:start -->
+<!-- holdout-v3:end -->
+
 ## Il prompt per riprodurlo e adattarlo
 
 [PROMPT.md](PROMPT.md) contiene un blocco da incollare in un assistente di

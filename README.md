@@ -277,6 +277,9 @@ and a deployment's similarity threshold should be chosen on its own data. The
 [method page](docs/retrieval-evaluation.md) also covers the smaller v1 runner
 (`npm run evaluate:retrieval`), which accepts a labelled dataset you choose.
 
+<!-- holdout-v3:start -->
+<!-- holdout-v3:end -->
+
 ## A prompt to reproduce and adapt the project
 
 [PROMPT.md](PROMPT.md) contains a block to paste into a coding assistant after

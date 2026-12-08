@@ -9,16 +9,14 @@
  */
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { LocalD1, localSearch, writer } from '../../test/memory/testkit.mjs';
-import { proposeFact, approveProposal, commitProposal } from '../../src/memory/ledger.mjs';
-import { runIndexJob, searchFacts } from '../../src/memory/indexer.mjs';
-import { indexLexicalTick } from '../../src/memory/lexical-index.mjs';
+import { build, run } from './harness.mjs';
+import { syncExperiment } from './v3/report.mjs';
 import { summarize, chooseThreshold, pairedDifferences } from './metrics.mjs';
 
 const here = new URL('./', import.meta.url), root = new URL('../../', import.meta.url);
 const flags = process.argv.slice(2);
 if (flags.length > 1 || flags.some(f => !['--write', '--check', '--json'].includes(f))) throw new Error('Use one of --write, --check or --json.');
-const LIMIT = 5, COLLECTION = 'shared', OWNER = 'owner-demo';
+const LIMIT = 5;
 const GRID = Array.from({ length: 13 }, (_, i) => Math.round((0.2 + i * 0.05) * 100) / 100);
 const CATEGORIES = [['exact_id', 'Exact ID'], ['id_mention', 'ID in question'], ['keyword', 'Keyword'], ['paraphrase', 'Paraphrase'],
   ['cross_lingual', 'Italian → English'], ['correction', 'Corrected fact']];
@@ -39,45 +37,9 @@ if (!models.length) throw new Error('No evals/retrieval/vectors.*.json file.');
 const current = new Map(corpus.facts.map(f => [f.id, (f.history?.length ?? 0) + 1]));
 const isLeak = candidate => current.get(candidate.id) !== candidate.version;
 
-async function commit(db, owner, command, operation) {
-  const p = await proposeFact(db, writer(owner), command);
-  await approveProposal(db, { ...writer(owner), scopes: ['memory:approve'] }, { collection: COLLECTION, proposal_id: p.proposal_id, expected_digest: p.digest });
-  return commitProposal(db, writer(owner), { collection: COLLECTION, proposal_id: p.proposal_id }, operation);
-}
-
-/** Every fact goes through the normal propose → owner approval → commit path, then both derived indexes are built. */
-async function build(fixture) {
-  const db = await new LocalD1().init(), search = localSearch(fixture);
-  for (const fact of [...corpus.facts, ...corpus.excluded]) {
-    const owner = fact.state === 'foreign_owner' ? 'owner-other' : OWNER;
-    let version = 0;
-    for (const content of [...fact.history ?? [], fact.content]) {
-      await commit(db, owner, { collection: COLLECTION, request_id: `${fact.id}-${version}`, fact_id: fact.id, operation: 'put', expected_version: version,
-        content, source: 'fictional evaluation corpus', observed_at: '2020-01-01', valid_from: fact.state === 'future' ? '2999-01-01' : '2020-01-01',
-        ...(fact.state === 'expired' && { expires_at: '2021-01-01' }) }, 'put');
-      version++;
-    }
-    if (fact.state === 'deleted') await commit(db, owner, { collection: COLLECTION, request_id: `${fact.id}-delete`, fact_id: fact.id, operation: 'delete', expected_version: version }, 'delete');
-  }
-  for (let i = 0; ; i++) { const r = await runIndexJob(db, search); if (r.status === 'idle') break; if (r.status === 'retry_pending' || i > 500) throw new Error(`Indexing failed: ${JSON.stringify(r)}`); }
-  for (let i = 0; ; i++) { const r = await indexLexicalTick(db, { owner_id: OWNER, collections: [COLLECTION] }); if (r.status === 'idle') break; if (i > 500) throw new Error('Lexical indexing did not finish.'); }
-  return { db, search };
-}
-
-async function run(env, { mode, exactLookup = true, minSimilarity = 0, lexicalIndex = false, queries = corpus.queries }) {
-  const rows = [];
-  for (const q of queries) {
-    const r = await searchFacts(env.db, writer(), { collection: COLLECTION, query: q.query, mode, limit: LIMIT },
-      { embedding: env.search.embedding, vectors: env.search.vectors, minSimilarity, exactLookup, lexicalIndex });
-    rows.push({ id: q.id, split: q.split, category: q.category, relevant: q.relevant, method: r.method, degraded: r.degraded ?? false,
-      result_ids: r.candidates.map(c => c.id), results: r.candidates.map(c => ({ id: c.id, version: c.version })) });
-  }
-  return rows;
-}
-
 /** The derived D1 statistics must rank exactly like the canonical scan they replace. */
 async function sameWithDerivedIndex(env, options, rows) {
-  const indexed = await run(env, { ...options, lexicalIndex: true });
+  const indexed = await run(env, { ...options, lexicalIndex: true, queries: corpus.queries });
   const differs = indexed.find((r, i) => JSON.stringify(r.result_ids) !== JSON.stringify(rows[i].result_ids));
   if (differs) throw new Error(`Derived lexical index ranks ${differs.id} differently from the canonical scan.`);
 }
@@ -91,7 +53,7 @@ const measure = rows => ({
 
 const envs = [];
 try {
-  for (const m of models) envs.push(await build(m.fixture));
+  for (const m of models) envs.push(await build(m.fixture, corpus));
   const development = corpus.queries.filter(q => q.split === 'development'), configs = [];
   // Thresholds are chosen on development questions only; holdout questions are never used for a choice.
   for (const [i, m] of models.entries()) {
@@ -108,7 +70,7 @@ try {
   for (const c of configs) {
     const env = c.env ?? base;
     env.search.state.failAI = !!c.offline;
-    c.rows = await run(env, c.options);
+    c.rows = await run(env, { ...c.options, queries: corpus.queries });
     if (c.options.mode !== 'semantic' && !c.offline) await sameWithDerivedIndex(env, c.options, c.rows);
     env.search.state.failAI = false;
     // A fallback is only acceptable when it is explicit: every non-ID answer must say it is lexical and degraded.
@@ -140,8 +102,10 @@ try {
   else if (flags[0] === '--write') {
     await writeFile(new URL('results.json', here), json);
     for (const name of READMES) await writeFile(new URL(name, root), replaceBlock(await readFile(new URL(name, root), 'utf8'), table, name));
+    syncExperiment(true);
     console.log(table + `\nWrote evals/retrieval/results.json and ${READMES.join(', ')}.`);
   } else if (flags[0] === '--check') {
+    syncExperiment(false);
     const stale = [];
     if (await readFile(new URL('results.json', here), 'utf8').catch(() => '') !== json) stale.push('evals/retrieval/results.json');
     for (const name of READMES) { const text = await readFile(new URL(name, root), 'utf8'); if (replaceBlock(text, table, name) !== text) stale.push(name); }
