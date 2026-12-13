@@ -7,8 +7,7 @@ versions, approval digests and MCP tools as the cloud service.
 node bin/shared-memory.mjs --help
 ```
 
-Needs Node 22.13 or newer for `node:sqlite`. It was tested on 22.22.2 only; the package's `engines` field is the
-cloud project's pin. No `npm install` is needed: local mode imports nothing outside Node and this repository.
+Needs Node 22.13 or newer for `node:sqlite`. No `npm install` is needed: local mode imports nothing outside Node and this repository.
 
 Data lives in `~/.shared-memory-mcp/memory.db` (mode 0600, folder 0700). Use `--db PATH` or `SHARED_MEMORY_DB` for
 another file and `--collection NAME` for another collection (default `shared`).
@@ -40,7 +39,7 @@ node bin/shared-memory.mjs instructions >> /path/to/your/project/AGENTS.md
 
 1. The assistant calls `propose_fact`. Nothing is memory yet; the reply tells it to ask you to run `review`.
 2. `shared-memory review` shows each proposal: proposer, source, validity and the exact text; for a change, the current
-   text too. You approve, reject or skip. Approving saves it in the same step, bound to the digest you saw.
+   text too. You approve, edit in place (`[e]dit`), reject or skip. Approving (or saving an edited `put`) saves it in the same step, bound to the digest you saw.
 3. Any assistant reads it with `get_fact`, `list_facts` or `search_facts`.
 
 `review --all` prints every waiting proposal in full, then asks you to type `yes` to approve exactly those. A proposal
@@ -57,6 +56,7 @@ node bin/shared-memory.mjs import notes.md                    # proposals only; 
 node bin/shared-memory.mjs export --format markdown --out facts.md
 node bin/shared-memory.mjs export > backup.json              # full history, versions and purge tombstones
 node bin/shared-memory.mjs status
+node bin/shared-memory.mjs search "morning"
 ```
 
 `import` makes one proposal per bullet (or per section without bullets), prefixed with its heading, from a neutral ID
@@ -84,6 +84,18 @@ the SQLite file or run `shared-memory review` itself. Two things reduce accident
 
 If your assistants run commands as you and you need the guarantee to hold against them, use the cloud service: there
 the owner login is GitHub in a browser, a credential the assistant does not hold.
+
+## Move from local to cloud
+
+Start in two minutes with SQLite, then move your approved history to your own Cloudflare Worker if you later want mobile clients, ChatGPT or semantic search:
+
+1. Export the canonical collection JSON (or readable markdown for inspection):
+   ```sh
+   node bin/shared-memory.mjs export > local-export.json
+   node bin/shared-memory.mjs export --format markdown --out facts.md
+   ```
+2. Follow [deployment](deployment.md) (starting with `npm run init`) to set up your Worker and D1 database.
+3. Convert `local-export.json` into a verified recovery bundle with `pack --export local-export.json --output NEW_DIRECTORY` and restore it into a fresh collection following [offline recovery](recovery.md).
 
 ## Where it is tested
 

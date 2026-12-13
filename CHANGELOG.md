@@ -9,12 +9,13 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
 
 - `bin/shared-memory.mjs`, a command-line program over the unchanged ledger:
   - `serve`: MCP over stdio on one SQLite file. Several assistants, one process each, share the file (WAL, busy timeout).
-  - `review`: approve or reject in an interactive terminal. Shows the proposer, the source and the exact text, and a
+  - `review`: approve, edit in place (`[e]dit`), or reject in an interactive terminal. Shows the proposer, the source and the exact text, and a
     correction next to the current text. `review --all` prints every proposal in full, then approves only those.
   - `config <client>`: ready-to-paste setup for Claude Code, Claude Desktop, Cursor, Codex, OpenCode, Antigravity and
     generic JSON, with absolute paths and the stable Node path.
   - `instructions`: a block for `AGENTS.md` / `CLAUDE.md` on when to propose and what never to save.
-  - `import file.md` (markdown to proposals), `export --format markdown|json`, `facts`, `status`, `purge`.
+  - `import file.md` (markdown to proposals), `export --format markdown|json`, `facts`, `search`, `status`, `purge`.
+- `engines.node` widened to `>=22.13.0` and verified alongside Node 24 in Ubuntu CI.
 - The assistant's identity holds no approval scope, and the server has no approve, purge or export tool. `review` and
   `purge` refuse to run without a terminal. This does not stop a process that runs as you; see [local mode](docs/local.md).
 - Text from an assistant is stripped of terminal control and bidirectional-override characters before it is shown.

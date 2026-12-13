@@ -8,7 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openLocalDb } from '../../local/db.mjs';
 import { createLocalContext, handleLine } from '../../local/runtime.mjs';
-import { listPending, describe, approve, approveShown } from '../../local/review.mjs';
+import { listPending, describe, approve, approveShown, reviseAndApprove } from '../../local/review.mjs';
+import { MemoryError } from '../../src/memory/ledger.mjs';
 import { parseMarkdown, toMarkdown } from '../../local/markdown.mjs';
 import { importMarkdown } from '../../local/import.mjs';
 import { clientConfig, stableNodePath, CLIENTS } from '../../local/config.mjs';
@@ -152,4 +153,30 @@ test('the command line runs quietly: no Node notices on stderr, private export f
   assert.match(await readFile(out, 'utf8'), /Approved facts only; 0 in total/);
   if (process.platform !== 'win32') assert.equal((await stat(out)).mode & 0o777, 0o600);
   assert.equal(spawnSync(process.execPath, [CLI, 'review', '--all'], { env, input: 'yes\n', encoding: 'utf8' }).status, 2);
+
+  const cliDb = await openLocalDb(join(dir, 'cli.db'));
+  try { await approve(cliDb, (await listPending(cliDb))[0]); } finally { cliDb.close(); }
+  const found = run('search', 'command', 'line');
+  assert.equal(found.status, 0);
+  assert.equal(found.stderr, '');
+  assert.match(found.stdout, /fictional fact for the command line/);
+  assert.equal(run('search').status, 2);
+});
+
+test('editing a proposal during review saves the revised text and discards the original proposal', async () => {
+  await call('propose_fact', { collection: 'shared', fact_id: 'aurora.window', operation: 'put', expected_version: 0, content: 'Deploy in the morning.', source: 'fictional' });
+  assert.equal(await reviseAndApprove(db, (await listPending(db))[0], 'Deploy on Tuesday mornings only.'), 'edited and saved');
+  assert.equal((await listPending(db)).length, 0);
+  const v1 = await call('get_fact', { collection: 'shared', id: 'aurora.window' });
+  assert.equal(v1.version, 1);
+  assert.equal(v1.content, 'Deploy on Tuesday mornings only.');
+  assert.equal(v1.actor, 'connection:owner-edit');
+
+  await call('propose_fact', { collection: 'shared', fact_id: 'aurora.window', operation: 'put', expected_version: 1, content: 'Deploy afternoons.', source: 'fictional' });
+  assert.equal(await reviseAndApprove(db, (await listPending(db))[0], 'Deploy on Wednesday afternoons.'), 'edited and saved');
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'aurora.window' })).content, 'Deploy on Wednesday afternoons.');
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'aurora.window', version: 1 })).content, 'Deploy on Tuesday mornings only.');
+
+  await call('propose_fact', { collection: 'shared', fact_id: 'aurora.window', operation: 'delete', expected_version: 2 });
+  await assert.rejects(reviseAndApprove(db, (await listPending(db))[0], 'anything'), err => err instanceof MemoryError && err.code === 'INVALID_COMMAND');
 });

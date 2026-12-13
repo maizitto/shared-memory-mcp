@@ -1,7 +1,7 @@
 /** Owner review in a terminal: list what assistants proposed, show it exactly, approve by digest or reject. */
-import { approveAndWrite, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
+import { approveAndWrite, proposeFact, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
 import { discardProposal } from '../src/memory/retention.mjs';
-import { ownerPrincipal } from './runtime.mjs';
+import { ownerPrincipal, assistantPrincipal } from './runtime.mjs';
 
 /**
  * Proposal text comes from an assistant. Terminal control sequences could redraw the screen and show
@@ -61,6 +61,29 @@ export async function approve(db, proposal, principal = ownerPrincipal()) {
 export async function reject(db, proposal, principal = ownerPrincipal()) {
   try { await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }); return 'rejected'; }
   catch (error) { if (error instanceof MemoryError) return 'skipped (already decided)'; throw error; }
+}
+
+/** Re-propose a pending put with owner-edited text, approve it immediately, and discard the original proposal. */
+export async function reviseAndApprove(db, proposal, content, principal = ownerPrincipal()) {
+  if (proposal.command.operation !== 'put') throw new MemoryError('INVALID_COMMAND');
+  const created = await proposeFact(db, assistantPrincipal({ client: 'owner-edit', collections: [proposal.collection] }), {
+    collection: proposal.collection,
+    fact_id: proposal.command.fact_id,
+    operation: 'put',
+    expected_version: proposal.command.expected_version,
+    content,
+    source: proposal.command.source,
+    observed_at: proposal.command.observed_at,
+    valid_from: proposal.command.valid_from,
+    expires_at: proposal.command.expires_at
+  });
+  const result = await approveAndWrite(db, principal, {
+    collection: proposal.collection,
+    items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]
+  });
+  if (!result.written.includes(created.proposal_id)) return 'skipped (the fact changed meanwhile; review again)';
+  if (created.proposal_id !== proposal.id) await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }).catch(() => {});
+  return 'edited and saved';
 }
 
 /**

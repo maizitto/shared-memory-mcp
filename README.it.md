@@ -17,6 +17,8 @@ assistente ──propose_fact──▶  in attesa  ──tu revisioni──▶  
 altri assistenti ────────────────get_fact / search_facts───────────┘
 ```
 
+![Come funziona: proponi, approva nel terminale, leggi da un altro assistente](docs/demo.svg)
+
 ## Provalo in due minuti
 
 Nessun account, nessun cloud, nessuna chiave API, nessun `npm install`. Serve Node 22.13 o superiore e usa un solo file SQLite nella tua
@@ -77,7 +79,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
   gratuiti come punto di partenza). Nessun mio servizio in mezzo: non vedo i tuoi dati.
 - **Facile da portare dentro e fuori.** `import note.md` trasforma un file markdown in proposte (nulla viene salvato
   finché non approvi); `export --format markdown` scrive i fatti approvati in un file leggibile; `export` in JSON tiene
-  tutta la storia.
+  tutta la storia e si abbina al [ripristino offline](docs/recovery.md) se passi al cloud.
 - **Misurata, non dichiarata.** Sulle 54 domande inventate del progetto si confrontano ID esatto, BM25, embedding e un
   ibrido nella [tabella dei risultati](#valutazione-della-ricerca-v2), generata da `npm run eval` e controllata in CI.
 
@@ -86,9 +88,9 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `serve` | Server MCP su stdio; lo avvia l'assistente |
 | `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | Il blocco che insegna a un assistente quando proporre e cosa non salvare mai |
-| `review [--all]` | Approva o rifiuta le proposte, nel tuo terminale |
+| `review [--all]` | Approva, modifica o rifiuta le proposte, nel tuo terminale |
 | `import file.md` | Da markdown a proposte |
-| `facts`, `export`, `status` | Leggi cosa c'è, dove sta e quanto |
+| `facts`, `search`, `export`, `status` | Leggi, cerca, esporta e controlla cosa c'è |
 | `purge <id>` | Cancella un fatto per sempre |
 
 ## Locale o cloud

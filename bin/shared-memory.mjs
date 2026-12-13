@@ -28,7 +28,7 @@ const { parseArgs } = await import('node:util');
 const { openLocalDb, defaultDatabasePath, DEFAULT_COLLECTION } = await import('../local/db.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal } = await import('../local/runtime.mjs');
-const { listPending, describe, approve, reject, approveShown, sanitize } = await import('../local/review.mjs');
+const { listPending, describe, approve, reject, approveShown, reviseAndApprove, sanitize } = await import('../local/review.mjs');
 const { clientConfig, CLIENTS } = await import('../local/config.mjs');
 const { instructionsText } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
@@ -43,9 +43,10 @@ Commands
   serve                Run the MCP server on stdio (an assistant starts this)
   config <client>      Print ready-to-paste setup: ${CLIENTS.join(', ')}
   instructions         Print a block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
-  review [--all]       Approve or reject what assistants proposed (needs a terminal)
+  review [--all]       Approve, edit or reject what assistants proposed (needs a terminal)
   import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
   facts                List approved facts
+  search <query>       Find approved facts by ID or words (BM25)
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
   purge <fact-id>      Erase a fact for good (needs a terminal)
@@ -101,10 +102,19 @@ async function review() {
       console.log(`--- ${n}/${pending.length} ---`);
       console.log(describe(proposal), '\n');
       if (proposal.problem) { if (await ask(rl, '[r]eject, [s]kip, [q]uit > ') === 'r') console.log(await reject(db, proposal, owner())); continue; }
-      const answer = await ask(rl, '[a]pprove and save, [r]eject, [s]kip, [q]uit > ');
+      const canEdit = proposal.command.operation === 'put';
+      const answer = await ask(rl, canEdit ? '[a]pprove and save, [e]dit, [r]eject, [s]kip, [q]uit > ' : '[a]pprove and save, [r]eject, [s]kip, [q]uit > ');
       if (answer === 'q') break;
       if (answer === 'a') console.log(await approve(db, proposal, owner()));
-      else if (answer === 'r') console.log(await reject(db, proposal, owner()));
+      else if (answer === 'e' && canEdit) {
+        const edited = (await rl.question('New text (empty cancels) > ')).trim();
+        if (!edited) console.log('Edit cancelled.');
+        else {
+          console.log('\n  | ' + sanitize(edited));
+          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, owner()));
+          else console.log('Edit cancelled.');
+        }
+      } else if (answer === 'r') console.log(await reject(db, proposal, owner()));
       console.log();
     }
   } finally { rl.close(); db.close(); }
@@ -117,6 +127,21 @@ async function facts() {
     if (!list.length) console.log('No approved facts yet.');
     for (const fact of list) console.log(`${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
     if (has_more) console.log('More facts exist than shown. Use "export" for all of them.');
+  } finally { db.close(); }
+}
+
+async function search(terms) {
+  const query = terms.join(' ').trim();
+  if (!query) { console.error('Usage: shared-memory search <query>'); process.exit(2); }
+  const db = await openLocalDb(databasePath);
+  try {
+    const { searchFacts } = await import('../src/memory/indexer.mjs');
+    const { candidates } = await searchFacts(db, owner(), { collection, query, mode: 'lexical', limit: 10 }, {
+      defaultSearchMode: 'lexical', lexicalIndex: false,
+      embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+    });
+    if (!candidates.length) { console.log('No matching facts.'); return; }
+    for (const fact of candidates) console.log(`${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
   } finally { db.close(); }
 }
 
@@ -177,6 +202,7 @@ try {
     case 'review': await review(); break;
     case 'import': await importFile(rest[0]); break;
     case 'facts': await facts(); break;
+    case 'search': await search(rest); break;
     case 'export': await exportAll(); break;
     case 'status': await showStatus(); break;
     case 'purge': await purge(rest[0]); break;

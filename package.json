@@ -2,7 +2,28 @@
   "name": "shared-memory-mcp",
   "version": "0.5.0",
   "private": true,
-  "description": "Open-source personal memory for MCP assistants, running in your own Cloudflare account with free resources as a starting point.",
+  "description": "Shared memory for AI assistants over MCP: assistants propose facts, only you approve them. Runs locally on one SQLite file or in your own Cloudflare account.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/maizitto/shared-memory-mcp.git"
+  },
+  "homepage": "https://github.com/maizitto/shared-memory-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/maizitto/shared-memory-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-memory",
+    "shared-memory",
+    "sqlite",
+    "cloudflare-workers",
+    "d1",
+    "claude-code",
+    "opencode",
+    "cursor",
+    "codex"
+  ],
   "type": "module",
   "bin": {
     "shared-memory": "bin/shared-memory.mjs"
@@ -24,7 +45,7 @@
   ],
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.22.0 <23"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "test": "node scripts/test.mjs unit",

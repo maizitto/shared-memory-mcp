@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 356" width="820" height="356" role="img" aria-labelledby="title desc">
+  <title id="title">Shared Memory MCP walkthrough: propose, review, read</title>
+  <desc>Assistant A proposes a fact (pending). The owner reviews and approves or edits it in the terminal. Assistant B reads the approved fact.</desc>
+  <style>
+    .bg { fill: #0d1117; stroke: #30363d; stroke-width: 1; }
+    .bar { fill: #161b22; }
+    .divider { stroke: #21262d; stroke-width: 1; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; }
+    .label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+    .muted { fill: #8b949e; }
+    .text { fill: #e6edf3; }
+    .accent { fill: #79c0ff; }
+    .amber { fill: #d29922; }
+    .green { fill: #3fb950; }
+    .card { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+
+    .step1 { animation: show1 12s infinite; }
+    .step2 { animation: show2 12s infinite; }
+    .step3 { animation: show3 12s infinite; }
+    .cursor { animation: blink 1s step-end infinite; }
+
+    @keyframes show1 {
+      0%, 4% { opacity: 0.18; }
+      8%, 94% { opacity: 1; }
+      98%, 100% { opacity: 0.18; }
+    }
+    @keyframes show2 {
+      0%, 26% { opacity: 0.18; }
+      30%, 94% { opacity: 1; }
+      98%, 100% { opacity: 0.18; }
+    }
+    @keyframes show3 {
+      0%, 60% { opacity: 0.18; }
+      64%, 94% { opacity: 1; }
+      98%, 100% { opacity: 0.18; }
+    }
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .step1, .step2, .step3 { animation: none; opacity: 1; }
+      .cursor { animation: none; opacity: 1; }
+    }
+  </style>
+
+  <rect class="bg" x="0.5" y="0.5" width="819" height="355" rx="10" />
+  <rect class="bar" x="1" y="1" width="818" height="36" rx="9" />
+  <rect class="bar" x="1" y="24" width="818" height="13" />
+  <line class="divider" x1="1" y1="37" x2="819" y2="37" />
+
+  <circle cx="20" cy="19" r="5.5" fill="#ff5f56" />
+  <circle cx="38" cy="19" r="5.5" fill="#ffbd2e" />
+  <circle cx="56" cy="19" r="5.5" fill="#27c93f" />
+  <text class="mono muted" x="78" y="23">shared-memory-mcp — local SQLite · one rule: assistants propose, only you approve</text>
+
+  <!-- Step 1 -->
+  <g class="step1" transform="translate(20, 52)">
+    <rect class="card" x="0" y="0" width="780" height="72" rx="6" />
+    <text class="label accent" x="14" y="21">1. ASSISTANT A (claude-code)</text>
+    <text class="mono text" x="14" y="42">propose_fact("aurora.storage", "Use SQLite: one local file, no daemon.")</text>
+    <text class="mono amber" x="14" y="60">-&gt; status: "pending"  (not memory yet · run "shared-memory review" to approve)</text>
+  </g>
+
+  <!-- Step 2 -->
+  <g class="step2" transform="translate(20, 138)">
+    <rect class="card" x="0" y="0" width="780" height="114" rx="6" />
+    <text class="label amber" x="14" y="21">2. YOUR TERMINAL ($ shared-memory review)</text>
+    <text class="mono text" x="14" y="42">NEW FACT  aurora.storage  (collection shared) · proposed by connection:claude-code</text>
+    <text class="mono text" x="14" y="61">  | Use SQLite: one local file, no daemon.</text>
+    <text class="mono muted" x="14" y="80">digest 9f3c1e8b4a10</text>
+    <text class="mono text" x="14" y="100">[a]pprove and save, [e]dit, [r]eject, [s]kip, [q]uit &gt; a</text>
+    <text class="mono green" x="486" y="100">-&gt; saved (version 1)</text>
+    <rect class="cursor" x="467" y="88" width="7" height="14" fill="#3fb950" />
+  </g>
+
+  <!-- Step 3 -->
+  <g class="step3" transform="translate(20, 266)">
+    <rect class="card" x="0" y="0" width="780" height="72" rx="6" />
+    <text class="label green" x="14" y="21">3. ASSISTANT B (opencode)</text>
+    <text class="mono text" x="14" y="42">get_fact("aurora.storage")</text>
+    <text class="mono green" x="14" y="60">-&gt; v1 · "Use SQLite: one local file, no daemon."  (source: owner decision, actor: connection:claude-code)</text>
+  </g>
+</svg>
