@@ -80,7 +80,7 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | Command | What it does |
 | --- | --- |
 | `serve` | MCP server on stdio; an assistant starts it |
-| `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `json` |
+| `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | The block that teaches an assistant when to propose and what never to save |
 | `review [--all]` | Approve or reject proposals, in your terminal |
 | `import file.md` | Markdown to proposals |
@@ -95,7 +95,7 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | Search | exact ID and word search (BM25) | the same, plus optional embeddings (BGE-M3) |
 | Several devices, ChatGPT, remote clients | no | yes |
 | Who can approve | whoever can run a terminal as you | the GitHub account you configured, in a browser |
-| Verified with | a real MCP SDK client and two processes writing at once | OpenCode and ChatGPT; Claude planned |
+| Verified with | OpenCode 1.19.5 and Antigravity sharing one file, plus the MCP SDK client | OpenCode and ChatGPT; Claude planned |
 
 [Local mode in detail](docs/local.md) · `npm run init` writes the cloud configuration file for you
 (offline: it never contacts Cloudflare and never deploys).
@@ -108,8 +108,8 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
   stops accidents, not a determined process. If that matters to you, use the cloud mode, where approval is a GitHub
   login in your browser that the assistant does not hold.
 - **Local search is lexical.** It finds words and IDs, not paraphrases or other languages; those need embeddings.
-- **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text; some
-  clients follow it better than others, and I have not measured how reliably each one proposes.
+- **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
+  a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
 - **Experimental.** Local mode was tested on Node 22.22.2 on macOS (arm64) only; it has not run on CI or on other systems yet. The cloud mode was verified on fresh resources
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;

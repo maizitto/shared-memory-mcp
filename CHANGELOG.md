@@ -11,8 +11,8 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
   - `serve`: MCP over stdio on one SQLite file. Several assistants, one process each, share the file (WAL, busy timeout).
   - `review`: approve or reject in an interactive terminal. Shows the proposer, the source and the exact text, and a
     correction next to the current text. `review --all` prints every proposal in full, then approves only those.
-  - `config <client>`: ready-to-paste setup for Claude Code, Claude Desktop, Cursor, Codex and generic JSON, with
-    absolute paths and the stable Node path.
+  - `config <client>`: ready-to-paste setup for Claude Code, Claude Desktop, Cursor, Codex, OpenCode, Antigravity and
+    generic JSON, with absolute paths and the stable Node path.
   - `instructions`: a block for `AGENTS.md` / `CLAUDE.md` on when to propose and what never to save.
   - `import file.md` (markdown to proposals), `export --format markdown|json`, `facts`, `status`, `purge`.
 - The assistant's identity holds no approval scope, and the server has no approve, purge or export tool. `review` and

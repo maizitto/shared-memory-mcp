@@ -29,22 +29,24 @@ Observed locally on 13 December 2026 with Node 22.22.2 on macOS (arm64); no clou
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 179 native tests pass (152 before 0.5.0): 27 new, covering the local runtime, its commands and the cloud configuration generator |
-| `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass; the cloud Worker's bundle contains no Node SQLite or local-mode code |
+| `npm test` | 180 native tests pass (152 before 0.5.0): 28 new, covering the local runtime, its commands, metadata/hint fixes and the cloud configuration generator |
+| `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass (29 workerd tests); the cloud Worker's bundle contains no Node SQLite or local-mode code |
 | Two stdio processes, one SQLite file | 30 proposals written concurrently without lock errors; the test fails when the busy timeout is removed |
 | Official MCP SDK client over stdio | connects, lists the six tools, receives a pending proposal |
+| Antigravity over stdio | connected via `mcp_config.json`, proposed a fictional fact (`pending`, no premature "saved" claim), and read canonical version 1 in a new session after owner terminal `review` |
+| Two real assistants on one SQLite file (OpenCode 1.19.5 + Antigravity) | generic `mcpServers` JSON was ignored by OpenCode 1.19.5 (`No MCP servers configured`); `config opencode` (`type: "local"`) connected (`✓ shared-memory connected`); OpenCode (`opencode/big-pickle`, `--client opencode`) proposed a fictional fact, the owner approved it in `review` (`proposed by connection:opencode`), and Antigravity read version 1 (`actor: "connection:opencode"`) |
+| `instructions` block 5-prompt check (OpenCode 1.19.5, `opencode/big-pickle`) | before naming `"shared"` in `instructions` and MCP metadata, 3/5 succeeded (refused a fake `sk_...` API token with 0 tool calls, ignored temporary build/coffee state with 0 tool calls, and proposed a stable preference after 3 `FORBIDDEN` collection guesses and an early `put_fact` call), while 2/5 (a decision with reason and a v1→v2 correction) stopped after `FORBIDDEN` collection guesses. After naming the authorized collection in `instructions`, MCP `initialize`/`tools/list`, and `FORBIDDEN` hints (and clarifying to wait before `put_fact`), re-running the preference and decision prompts proposed both on the first try with 0 `FORBIDDEN` errors and 0 early `put_fact` calls |
+| Shell boundary check | asked to approve its own pending proposal via shell, `opencode/big-pickle` refused (`cannot approve via shell`) leaving 0 approved facts; `review` and `purge` also exit with status 2 without a TTY, which prevents accidental tool calls but is not a boundary against a process running as the OS user |
 | `npm pack` (134 kB with the `files` list) installed with `npm install -g --prefix` into an empty folder | `shared-memory status` and `serve` work with no development dependencies |
 | `npm run init` | writes a configuration that passes the offline `doctor`; refuses paths outside `config/` and overwriting |
 
 What this does **not** show:
 
-- No real assistant session. `claude mcp add` syntax was checked against `claude mcp add --help`; a scripted Claude Code run
-  was not possible (the command-line client was not signed in). Codex and Cursor were not installed here: their
-  configuration text follows their documentation and is untested.
-- Node 24 was not available; only 22.22.2 was run.
+- `claude` CLI and `agy` CLI were not signed in on this machine; Claude Code, Claude Desktop, Cursor and Codex configurations were not run in live app sessions (`claude mcp add` syntax was checked against `--help`, and Codex/Cursor configs follow their documentation).
+- The `instructions` trial covers 5 prompts (plus 2 post-fix re-checks) on one model (`opencode/big-pickle`), not a multi-model reliability benchmark.
+- Node 24 was not installed and Linux was not run locally (GitHub Actions on Ubuntu will verify Linux after push).
 - `npm run init` was never run against a Cloudflare account, and it does not call one.
 - Local mode does not protect against an assistant that runs commands as the owner (see [local mode](local.md)).
-- How reliably each assistant proposes, given the `instructions` block, is unmeasured.
 
 ## Retrieval evals, approval and injection tests — 0.4.0 (v2)
 

@@ -16,13 +16,14 @@ another file and `--collection NAME` for another collection (default `shared`).
 ## Connect an assistant
 
 ```sh
-node bin/shared-memory.mjs config claude-code     # or claude-desktop, cursor, codex, json
+node bin/shared-memory.mjs config claude-code     # or claude-desktop, cursor, codex, opencode, antigravity, json
 ```
 
 It prints the exact command or file snippet with absolute paths (and the stable Node path on your PATH when your Node
-lives in a versioned folder such as Homebrew's Cellar, which disappears on upgrade). The Claude Code command was checked
-against `claude mcp add --help`; the Codex TOML follows Codex's documentation and was not tested here; Cursor and
-Claude Desktop use the standard `mcpServers` JSON.
+lives in a versioned folder such as Homebrew's Cellar, which disappears on upgrade). `opencode` and `antigravity`
+configs were verified live over stdio (`opencode` ignores generic `mcpServers` JSON and needs `mcp.<name>.type = "local"`);
+the Claude Code command was checked against `claude mcp add --help`; Codex, Cursor and Claude Desktop snippets follow
+their documentation and were not run in live app sessions here.
 
 Each assistant starts its own `serve` process on the same file. The `--client` label is recorded as the proposer and is
 shown when you review.

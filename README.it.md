@@ -84,7 +84,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | Comando | Cosa fa |
 | --- | --- |
 | `serve` | Server MCP su stdio; lo avvia l'assistente |
-| `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `json` |
+| `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | Il blocco che insegna a un assistente quando proporre e cosa non salvare mai |
 | `review [--all]` | Approva o rifiuta le proposte, nel tuo terminale |
 | `import file.md` | Da markdown a proposte |
@@ -99,7 +99,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | Ricerca | ID esatto e parole (BM25) | la stessa, più embedding facoltativi (BGE-M3) |
 | Più dispositivi, ChatGPT, client remoti | no | sì |
 | Chi può approvare | chiunque possa usare un terminale come te | l'account GitHub configurato, in un browser |
-| Verificato con | un vero client MCP SDK e due processi che scrivono insieme | OpenCode e ChatGPT; Claude previsto |
+| Verificato con | OpenCode 1.19.5 e Antigravity sullo stesso file, più il client MCP SDK | OpenCode e ChatGPT; Claude previsto |
 
 [La modalità locale nel dettaglio](docs/local.md) · `npm run init` scrive per te il file di configurazione cloud
 (offline: non contatta Cloudflare e non pubblica nulla).
@@ -113,7 +113,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
   dove l'approvazione è un login GitHub nel browser che l'assistente non possiede.
 - **La ricerca locale è lessicale.** Trova parole e ID, non parafrasi né altre lingue: per quelle servono gli embedding.
 - **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
-  testo; alcuni client lo seguono meglio di altri, e non ho misurato quanto ciascuno proponga in modo affidabile.
+  testo; una prova da 5 richieste con OpenCode è riportata in [verifica](docs/verification.md), mentre l'affidabilità tra client e modelli diversi resta non misurata.
 - **Sperimentale.** La modalità locale è stata provata solo su Node 22.22.2, macOS (arm64): non è ancora passata da una CI né da altri sistemi. La modalità cloud è stata verificata su risorse
   nuove nell'account dell'autore con dati inventati e non ha una revisione indipendente. Nessun audit di sicurezza
   indipendente.
