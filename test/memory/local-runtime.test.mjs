@@ -110,7 +110,7 @@ test('review and purge refuse to run without a terminal', () => {
 });
 
 function server(client) {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, 'serve', '--db', path, '--client', client], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [CLI, 'serve', '--db', path, '--client', client], { stdio: ['pipe', 'pipe', 'pipe'] });
   const waiting = new Map(); let buffer = '', next = 0, stderr = '';
   child.stdout.on('data', chunk => {
     buffer += chunk;

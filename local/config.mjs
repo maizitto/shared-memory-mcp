@@ -1,0 +1,52 @@
+/** Ready-to-paste client configuration with resolved absolute paths. Nothing here touches a client's own settings. */
+import { fileURLToPath } from 'node:url';
+import { realpathSync, existsSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+
+export const CLIENTS = ['claude-code', 'claude-desktop', 'cursor', 'codex', 'json'];
+export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import.meta.url));
+
+const shellQuote = value => /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+const tomlString = value => JSON.stringify(value);
+
+/**
+ * Package managers install Node in a versioned folder (Homebrew: .../Cellar/node@22/22.22.2/bin/node) that
+ * disappears on upgrade. Prefer the stable entry on PATH when it is the same Node.
+ */
+export function stableNodePath(execPath = process.execPath, searchPath = process.env.PATH ?? '') {
+  let real; try { real = realpathSync(execPath); } catch { return execPath; }
+  for (const dir of searchPath.split(delimiter).filter(Boolean)) {
+    const candidate = join(dir, process.platform === 'win32' ? 'node.exe' : 'node');
+    try { if (existsSync(candidate) && realpathSync(candidate) === real) return candidate; } catch { /* next */ }
+  }
+  return execPath;
+}
+
+export function serverArgs({ binPath = BIN_PATH, client, database, collection }) {
+  const args = [binPath, 'serve', '--client', client];
+  if (database) args.push('--db', database);
+  if (collection) args.push('--collection', collection);
+  return args;
+}
+
+/** A GUI client starts with a minimal PATH, so the command is the absolute path of this Node. */
+export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_PATH, database, collection } = {}) {
+  if (!CLIENTS.includes(kind)) throw new Error(`Unknown client "${kind}". Choose one of: ${CLIENTS.join(', ')}.`);
+  const client = kind === 'json' ? 'my-assistant' : kind;
+  const args = serverArgs({ binPath, client, database, collection });
+  const json = JSON.stringify({ mcpServers: { 'shared-memory': { command: execPath, args } } }, null, 2);
+  switch (kind) {
+    case 'claude-code':
+      return { title: 'Claude Code (run once in a terminal; --scope user makes it available in every project)',
+        text: `claude mcp add --scope user shared-memory -- ${[execPath, ...args].map(shellQuote).join(' ')}` };
+    case 'claude-desktop':
+      return { title: 'Claude Desktop: add to claude_desktop_config.json (Settings > Developer > Edit Config), then restart', text: json };
+    case 'cursor':
+      return { title: 'Cursor: add to ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project)', text: json };
+    case 'codex':
+      return { title: 'Codex: add to ~/.codex/config.toml (written from Codex documentation, not tested here)',
+        text: `[mcp_servers.shared-memory]\ncommand = ${tomlString(execPath)}\nargs = [${args.map(tomlString).join(', ')}]` };
+    default:
+      return { title: 'Any client that starts MCP servers over stdio', text: json };
+  }
+}

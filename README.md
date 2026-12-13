@@ -1,29 +1,125 @@
-# Shared Memory MCP — shared context across AI assistants
+# Shared Memory MCP
 
-**A personal experiment with Cloudflare Workers, MCP and persistent memory for multiple clients. Code, explanations, a reusable prompt and runnable examples.**
+**Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md).
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.5.0
 
-Switching between assistants can mean explaining the same projects, preferences
-and decisions again. I built this project to keep that context in a common place
-that authorized clients can consult.
+You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
+ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
+and the built-in memories are private to each product.
 
-This repository contains the reusable core: a **Cloudflare Workers + D1** service,
-a local demo and a walkthrough for adapting it to your own account. Resources in
-the free plans are the starting point for personal use; semantic search is optional.
+This is one small memory they all use through MCP, with one rule that is the point of the project:
+**an assistant can propose a fact, but nothing becomes memory until you have seen the exact text and approved it.**
 
-This is a personal open-source project under Apache-2.0. Agent memory is an
-established area. The contribution here is an inspectable, reproducible case study,
-including its design choices and limits. See [related projects](docs/scope.md).
+```
+assistant ──propose_fact──▶  pending  ──you review──▶  approved fact (versioned, with its source)
+                                                              ▲
+other assistants ───────────────get_fact / search_facts───────┘
+```
 
-**Status:** experimental 0.4.0, the second public release (v2). The standalone
-memory core passed a bounded cloud rehearsal on new isolated resources in the
-existing owner's account, with fictional data, real GitHub owner approval and
-BGE-M3/Vectorize retrieval.
-Optional MCP OAuth is now included; see
-[verification](docs/verification.md) for its separate evidence and limits.
+## Try it in two minutes
 
-## What's new in v2
+No account, no cloud, no API key, no `npm install`. It needs Node 22 and uses one SQLite file in your home folder.
+
+```sh
+git clone https://github.com/maizitto/shared-memory-mcp.git
+cd shared-memory-mcp
+node bin/shared-memory.mjs config claude-code      # prints the one command that connects Claude Code
+node bin/shared-memory.mjs instructions            # prints a block to paste into your AGENTS.md / CLAUDE.md
+node bin/shared-memory.mjs review                  # later: approve what your assistants proposed
+```
+
+`config` also prints ready-to-paste setup for Claude Desktop, Cursor, Codex and any client that starts MCP servers over
+stdio, with the absolute paths already filled in. Several assistants share the same file; each is recorded as the
+proposer of what it suggests.
+
+What an assistant gets back when it proposes, and what you see when you review it (fictional data):
+
+```json
+{ "status": "pending",
+  "next_step": "Ask the owner to run \"shared-memory review\" in their own terminal and approve the proposal there." }
+```
+
+```
+3 proposal(s) waiting.
+
+--- 3/3 ---
+NEW FACT  aurora.pace  (collection shared)
+proposed by connection:claude-code on 2026-12-13T17:10:40.509Z
+source: assistant guess from last week, not confirmed
+valid from 2026-12-13T00:00:00.000Z
+
+text:
+  | Aurora project: easy runs are at 5:40 per km.
+
+digest ff22b1d78cc8
+
+[a]pprove and save, [r]eject, [s]kip, [q]uit >
+```
+
+The screen shows who proposed it, where it says it comes from, and the exact text. A correction shows the current
+text next to the proposed one. Approving binds the digest of what you saw, so a proposal that changed in between is
+refused. Review many at once with `review --all`: it prints every proposal in full first, and approves only those.
+
+## What you get
+
+- **A memory you can trust.** Approval is a separate step from proposing. Every fact has a source, a version and a
+  history; a correction must start from the version it changes. Text stored in memory is returned as data, never as
+  instructions, and the injection tests prove that a "fact" carrying orders stays a pending proposal.
+- **Cross-assistant.** Anything that speaks MCP can use it. Local mode runs over stdio (Claude Code, Claude Desktop, Cursor, Codex);
+  the cloud mode is a remote MCP server (tested with OpenCode and ChatGPT). The table below says what was verified where.
+- **Yours.** Local mode is one file on your disk. The cloud mode runs in your own Cloudflare account (Workers + D1, free
+  plans as a starting point). No service of mine sits in between; I never see your data.
+- **Easy in, easy out.** `import notes.md` turns a markdown file into proposals (nothing is saved until you approve);
+  `export --format markdown` writes your approved facts as a readable file; `export` as JSON keeps the full history.
+- **Measured, not claimed.** On the project's 54 fictional questions, exact ID, BM25, embeddings and a hybrid are
+  compared in the [results table](#retrieval-evals-v2), generated by `npm run eval` and checked in CI.
+
+| Command | What it does |
+| --- | --- |
+| `serve` | MCP server on stdio; an assistant starts it |
+| `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `json` |
+| `instructions` | The block that teaches an assistant when to propose and what never to save |
+| `review [--all]` | Approve or reject proposals, in your terminal |
+| `import file.md` | Markdown to proposals |
+| `facts`, `export`, `status` | Read what is stored, where, and how much |
+| `purge <id>` | Erase a fact for good |
+
+## Local or cloud
+
+| | Local | Cloud |
+| --- | --- | --- |
+| Setup | two minutes, no account | Cloudflare account, GitHub OAuth App, [deployment guide](docs/deployment.md) |
+| Search | exact ID and word search (BM25) | the same, plus optional embeddings (BGE-M3) |
+| Several devices, ChatGPT, remote clients | no | yes |
+| Who can approve | whoever can run a terminal as you | the GitHub account you configured, in a browser |
+| Verified with | a real MCP SDK client and two processes writing at once | OpenCode and ChatGPT; Claude planned |
+
+[Local mode in detail](docs/local.md) · `npm run init` writes the cloud configuration file for you
+(offline: it never contacts Cloudflare and never deploys).
+
+## Honest limits
+
+- **Local mode protects against assistants that only speak MCP.** They have no approve tool and no approval scope. It
+  does not protect against an assistant that also has a shell on your machine (Claude Code, Codex can run commands as
+  you): it could open the SQLite file or run `review`. `review` refuses to run without an interactive terminal, which
+  stops accidents, not a determined process. If that matters to you, use the cloud mode, where approval is a GitHub
+  login in your browser that the assistant does not hold.
+- **Local search is lexical.** It finds words and IDs, not paraphrases or other languages; those need embeddings.
+- **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text; some
+  clients follow it better than others, and I have not measured how reliably each one proposes.
+- **Experimental.** Tested on Node 22.22.2 (macOS arm64 and Linux CI). The cloud mode was verified on fresh resources
+  in the author's account with fictional data and has not been independently reviewed. No independent security audit.
+- Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
+  see [related projects](docs/scope.md).
+
+## What's new in 0.5.0
+
+Local mode (`bin/shared-memory.mjs`): SQLite file, stdio MCP server, terminal review. Commands `config`, `instructions`,
+`import`, `export --format markdown`, `status`, `review --all`. `npm run init` for the cloud configuration. See the
+[changelog](CHANGELOG.md).
+
+## What's new in v2 (0.4.0)
 
 - **Measured hybrid search.** Exact ID lookup, BM25 word search, embeddings and
   a hybrid of all three answer the same 54 fictional questions. The

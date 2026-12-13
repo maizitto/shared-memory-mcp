@@ -1,5 +1,5 @@
 /** Owner review in a terminal: list what assistants proposed, show it exactly, approve by digest or reject. */
-import { approveAndWrite, MemoryError } from '../src/memory/ledger.mjs';
+import { approveAndWrite, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
 import { discardProposal } from '../src/memory/retention.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 
@@ -61,4 +61,21 @@ export async function approve(db, proposal, principal = ownerPrincipal()) {
 export async function reject(db, proposal, principal = ownerPrincipal()) {
   try { await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }); return 'rejected'; }
   catch (error) { if (error instanceof MemoryError) return 'skipped (already decided)'; throw error; }
+}
+
+/**
+ * Approve a list of proposals the owner was just shown in full. Each item carries its own digest, so a proposal
+ * that changed after it was listed is skipped, never approved. Never pass proposals that were not displayed.
+ */
+export async function approveShown(db, shown, principal = ownerPrincipal()) {
+  const total = { written: [], approved_not_written: [], skipped: [] };
+  const byCollection = Map.groupBy(shown.filter(p => !p.problem), p => p.collection);
+  for (const [collection, list] of byCollection) {
+    for (let at = 0; at < list.length; at += MAX_BATCH_APPROVALS) {
+      const chunk = list.slice(at, at + MAX_BATCH_APPROVALS);
+      const result = await approveAndWrite(db, principal, { collection, items: chunk.map(p => ({ proposal_id: p.id, expected_digest: p.digest })) });
+      for (const key of Object.keys(total)) total[key].push(...result[key]);
+    }
+  }
+  return total;
 }

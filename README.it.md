@@ -1,25 +1,128 @@
-# Shared Memory MCP — una memoria comune tra assistenti AI
+# Shared Memory MCP
 
-**Il mio esperimento con Cloudflare Workers, MCP e una memoria personale da usare con più client. Codice, spiegazioni, prompt ed esempi per riprodurlo.**
+**Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-Passare da un assistente all'altro può significare spiegare di nuovo progetti,
-preferenze e decisioni già prese. Questo progetto nasce dal desiderio di tenere
-quel contesto in un posto comune, consultabile dai client autorizzati.
+[Read in English](README.md) · Apache-2.0 · sperimentale 0.5.0
 
-Ho raccolto qui il nucleo riutilizzabile della soluzione: un servizio su
-**Cloudflare Workers + D1**, una demo locale e un percorso per adattarlo al
-proprio account. Le risorse dei piani gratuiti sono il punto di partenza per
-l'uso personale; la ricerca semantica è facoltativa.
+Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
+ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
+altri, e le memorie integrate sono private di ciascun prodotto.
 
-È un progetto personale open source con licenza Apache-2.0.
-La memoria per agenti è un tema già esplorato: il contributo di questo repository
-è rendere ispezionabile e ripetibile un caso pratico, con le sue scelte e i suoi
-limiti. [Progetti affini e riferimenti](docs/scope.md) · [English README](README.md).
+Questa è una piccola memoria che usano tutti tramite MCP, con una regola che è il senso del progetto:
+**un assistente può proporre un fatto, ma nulla diventa memoria finché non hai visto il testo esatto e lo hai approvato.**
 
-**Stato:** sperimentale 0.4.0, seconda versione pubblica (v2). Il nucleo
-estratto ha superato una prova su un'installazione cloud nuova, con dati
-inventati, vera approvazione GitHub e ricerca BGE-M3/Vectorize. È incluso anche OAuth MCP facoltativo: nelle
-[verifiche](docs/verification.md) sono distinte le prove e i limiti di ogni parte.
+```
+assistente ──propose_fact──▶  in attesa  ──tu revisioni──▶  fatto approvato (versionato, con la fonte)
+                                                                   ▲
+altri assistenti ────────────────get_fact / search_facts───────────┘
+```
+
+## Provalo in due minuti
+
+Nessun account, nessun cloud, nessuna chiave API, nessun `npm install`. Serve Node 22 e usa un solo file SQLite nella tua
+cartella home.
+
+```sh
+git clone https://github.com/maizitto/shared-memory-mcp.git
+cd shared-memory-mcp
+node bin/shared-memory.mjs config claude-code      # stampa il comando che collega Claude Code
+node bin/shared-memory.mjs instructions            # stampa un blocco da incollare in AGENTS.md / CLAUDE.md
+node bin/shared-memory.mjs review                  # poi: approva ciò che gli assistenti hanno proposto
+```
+
+`config` stampa anche la configurazione pronta per Claude Desktop, Cursor, Codex e qualunque client che avvia server MCP
+su stdio, con i percorsi assoluti già inseriti. Più assistenti condividono lo stesso file; ognuno è registrato come
+autore di ciò che propone.
+
+Cosa riceve un assistente quando propone, e cosa vedi tu in revisione (dati inventati):
+
+```json
+{ "status": "pending",
+  "next_step": "Ask the owner to run \"shared-memory review\" in their own terminal and approve the proposal there." }
+```
+
+```
+3 proposal(s) waiting.
+
+--- 3/3 ---
+NEW FACT  aurora.pace  (collection shared)
+proposed by connection:claude-code on 2026-12-13T17:10:40.509Z
+source: assistant guess from last week, not confirmed
+valid from 2026-12-13T00:00:00.000Z
+
+text:
+  | Aurora project: easy runs are at 5:40 per km.
+
+digest ff22b1d78cc8
+
+[a]pprove and save, [r]eject, [s]kip, [q]uit >
+```
+
+La schermata mostra chi ha proposto, da dove dice di venire e il testo esatto. Una correzione mostra il testo attuale
+accanto a quello proposto. L'approvazione lega il digest di ciò che hai visto: una proposta cambiata nel frattempo viene
+rifiutata. Per molte proposte insieme c'è `review --all`: stampa prima ogni proposta per intero e approva solo quelle.
+L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
+
+## Cosa ottieni
+
+- **Una memoria di cui fidarti.** L'approvazione è un passo separato dalla proposta. Ogni fatto ha fonte, versione e
+  storia; una correzione deve partire dalla versione che modifica. Il testo in memoria viene restituito come dato, mai
+  come istruzione, e i test di injection verificano che un "fatto" con ordini dentro resti una proposta in attesa.
+- **Tra assistenti diversi.** Qualunque cosa parli MCP può usarla. La modalità locale usa stdio (Claude Code, Claude
+  Desktop, Cursor, Codex); quella cloud è un server MCP remoto (provato con OpenCode e ChatGPT). La tabella sotto dice
+  cosa è stato verificato dove.
+- **Tua.** La modalità locale è un file sul tuo disco. Quella cloud gira nel tuo account Cloudflare (Workers + D1, piani
+  gratuiti come punto di partenza). Nessun mio servizio in mezzo: non vedo i tuoi dati.
+- **Facile da portare dentro e fuori.** `import note.md` trasforma un file markdown in proposte (nulla viene salvato
+  finché non approvi); `export --format markdown` scrive i fatti approvati in un file leggibile; `export` in JSON tiene
+  tutta la storia.
+- **Misurata, non dichiarata.** Sulle 54 domande inventate del progetto si confrontano ID esatto, BM25, embedding e un
+  ibrido nella [tabella dei risultati](#valutazione-della-ricerca-v2), generata da `npm run eval` e controllata in CI.
+
+| Comando | Cosa fa |
+| --- | --- |
+| `serve` | Server MCP su stdio; lo avvia l'assistente |
+| `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `json` |
+| `instructions` | Il blocco che insegna a un assistente quando proporre e cosa non salvare mai |
+| `review [--all]` | Approva o rifiuta le proposte, nel tuo terminale |
+| `import file.md` | Da markdown a proposte |
+| `facts`, `export`, `status` | Leggi cosa c'è, dove sta e quanto |
+| `purge <id>` | Cancella un fatto per sempre |
+
+## Locale o cloud
+
+| | Locale | Cloud |
+| --- | --- | --- |
+| Avvio | due minuti, nessun account | account Cloudflare, GitHub OAuth App, [guida al deploy](docs/deployment.md) |
+| Ricerca | ID esatto e parole (BM25) | la stessa, più embedding facoltativi (BGE-M3) |
+| Più dispositivi, ChatGPT, client remoti | no | sì |
+| Chi può approvare | chiunque possa usare un terminale come te | l'account GitHub configurato, in un browser |
+| Verificato con | un vero client MCP SDK e due processi che scrivono insieme | OpenCode e ChatGPT; Claude previsto |
+
+[La modalità locale nel dettaglio](docs/local.md) · `npm run init` scrive per te il file di configurazione cloud
+(offline: non contatta Cloudflare e non pubblica nulla).
+
+## Limiti, senza giri di parole
+
+- **La modalità locale protegge dagli assistenti che parlano solo MCP.** Non hanno uno strumento né un permesso per
+  approvare. Non protegge da un assistente che ha anche una shell sul tuo computer (Claude Code e Codex possono eseguire
+  comandi come te): potrebbe aprire il file SQLite o lanciare `review`. `review` rifiuta di partire senza un terminale
+  interattivo, il che evita gli incidenti ma non ferma un processo determinato. Se per te conta, usa la modalità cloud,
+  dove l'approvazione è un login GitHub nel browser che l'assistente non possiede.
+- **La ricerca locale è lessicale.** Trova parole e ID, non parafrasi né altre lingue: per quelle servono gli embedding.
+- **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
+  testo; alcuni client lo seguono meglio di altri, e non ho misurato quanto ciascuno proponga in modo affidabile.
+- **Sperimentale.** Provata su Node 22.22.2 (macOS arm64 e CI Linux). La modalità cloud è stata verificata su risorse
+  nuove nell'account dell'autore con dati inventati e non ha una revisione indipendente. Nessun audit di sicurezza
+  indipendente.
+- La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
+  misure oneste; vedi [progetti affini](docs/scope.md).
+
+## Novità della 0.5.0
+
+Modalità locale (`bin/shared-memory.mjs`): file SQLite, server MCP su stdio, revisione da terminale. Comandi `config`,
+`instructions`, `import`, `export --format markdown`, `status`, `review --all`. `npm run init` per la configurazione
+cloud. Vedi il [changelog](CHANGELOG.md).
 
 Le guide, il prompt, gli esempi e l’interfaccia di revisione sono in inglese.
 Le fixture semantiche italiane restano abbinate ai loro embedding precalcolati.

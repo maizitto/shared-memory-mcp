@@ -19,6 +19,10 @@ not an additional deployment sequence.
 
 ## 2. Prepare your own configuration
 
+`npm run init -- --name my-memory --origin https://YOUR_HOST --github-owner-id N --github-client-id ID` writes
+`config/worker.local.json` from the template with random rate-limit namespaces and prints the commands that remain.
+It is offline: it never contacts Cloudflare, reads a secret or deploys. Editing the copy by hand, as below, is equivalent.
+
 Copy `config/wrangler.example.json` to `config/worker.local.json` (ignored by Git).
 Log into your own Cloudflare account with Wrangler, create a new D1 database and
 put its ID/name in the local configuration. Choose the instance's HTTPS hostname

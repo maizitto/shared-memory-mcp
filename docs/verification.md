@@ -23,6 +23,29 @@ The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/work
 checks the current public source. The dated development observations below are
 retained as historical evidence; they do not supersede this current client status.
 
+## Local mode and release tooling — 0.5.0
+
+Observed locally on 13 December 2026 with Node 22.22.2 on macOS (arm64); no cloud resource was created or changed.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 179 native tests pass (152 before 0.5.0): 27 new, covering the local runtime, its commands and the cloud configuration generator |
+| `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass; the cloud Worker's bundle contains no Node SQLite or local-mode code |
+| Two stdio processes, one SQLite file | 30 proposals written concurrently without lock errors; the test fails when the busy timeout is removed |
+| Official MCP SDK client over stdio | connects, lists the six tools, receives a pending proposal |
+| `npm pack` (134 kB with the `files` list) installed with `npm install -g --prefix` into an empty folder | `shared-memory status` and `serve` work with no development dependencies |
+| `npm run init` | writes a configuration that passes the offline `doctor`; refuses paths outside `config/` and overwriting |
+
+What this does **not** show:
+
+- No real assistant session. `claude mcp add` syntax was checked against `claude mcp add --help`; a scripted Claude Code run
+  was not possible (the command-line client was not signed in). Codex and Cursor were not installed here: their
+  configuration text follows their documentation and is untested.
+- Node 24 was not available; only 22.22.2 was run.
+- `npm run init` was never run against a Cloudflare account, and it does not call one.
+- Local mode does not protect against an assistant that runs commands as the owner (see [local mode](local.md)).
+- How reliably each assistant proposes, given the `instructions` block, is unmeasured.
+
 ## Retrieval evals, approval and injection tests — 0.4.0 (v2)
 
 Observed locally on 6 December 2026 with Node 22.22.2 on macOS (arm64), native

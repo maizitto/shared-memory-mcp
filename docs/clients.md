@@ -1,5 +1,8 @@
 # Connecting clients
 
+For [local mode](local.md) (stdio, no account) run `node bin/shared-memory.mjs config <client>`. The rest of this page
+is about the cloud service.
+
 Use `https://YOUR_HOST/memory/mcp`. It supports registered `pmm_` bearer tokens
 and optional OAuth. Choose the method supported by your application; both end
 at the same canonical ledger and separate owner-review process.

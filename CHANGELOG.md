@@ -1,0 +1,48 @@
+# Changelog
+
+Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
+[docs/verification.md](docs/verification.md).
+
+## 0.5.0 — 2026-12-13
+
+**Local mode: the memory on your computer in two minutes, no account.**
+
+- `bin/shared-memory.mjs`, a command-line program over the unchanged ledger:
+  - `serve`: MCP over stdio on one SQLite file. Several assistants, one process each, share the file (WAL, busy timeout).
+  - `review`: approve or reject in an interactive terminal. Shows the proposer, the source and the exact text, and a
+    correction next to the current text. `review --all` prints every proposal in full, then approves only those.
+  - `config <client>`: ready-to-paste setup for Claude Code, Claude Desktop, Cursor, Codex and generic JSON, with
+    absolute paths and the stable Node path.
+  - `instructions`: a block for `AGENTS.md` / `CLAUDE.md` on when to propose and what never to save.
+  - `import file.md` (markdown to proposals), `export --format markdown|json`, `facts`, `status`, `purge`.
+- The assistant's identity holds no approval scope, and the server has no approve, purge or export tool. `review` and
+  `purge` refuse to run without a terminal. This does not stop a process that runs as you; see [local mode](docs/local.md).
+- Text from an assistant is stripped of terminal control and bidirectional-override characters before it is shown.
+- `npm run init` writes `config/worker.local.json` for your own account and prints the remaining steps. Offline: it never
+  contacts Cloudflare, reads a secret or deploys.
+- `search_facts` locally defaults to `lexical`; `index_status` is `indexed` because nothing is waiting for an index.
+- `initialize` reports server version 0.5.0. The cloud Worker is unchanged apart from an optional `approvalHint` used
+  only by local mode.
+- README rewritten around the two-minute start, the honest limits and the local/cloud comparison, in English and Italian.
+
+## 0.4.0 (v2) — 2026-12-06, plus measurements to 2026-12-08
+
+- Measured hybrid search: exact ID, BM25, embeddings and hybrid on 54 fictional questions, `npm run eval`, checked in CI.
+- IDs inside questions; an `exact` search mode; a visible `degraded` fallback.
+- Prompt-injection and approval-flow tests end to end through MCP.
+- Two embedding models compared; BGE-M3 measured locally from its official ONNX export.
+- Wilson intervals and paired results; a frozen fictional v3 corpus with an owner-reviewed holdout of 40 questions and a
+  scale test with 500 synthetic distractors, reported with their limits.
+
+## 0.3.0
+
+Bearer tokens expire after 30 days, review sessions after 12 hours; OAuth consent with minimal scopes; an offline
+configuration check (`npm run doctor`); encrypted D1 backups; a repeatable search comparison.
+
+## 0.2.0
+
+Optional MCP OAuth for remote clients.
+
+## 0.1.0 — 2026-11-09
+
+Initial public release: Cloudflare Workers + D1 service, owner review, local demo.
