@@ -1,0 +1,47 @@
+/**
+ * Local MCP runtime: the same ledger and MCP boundary as the Worker, on a local SQLite file.
+ * The assistant principal can read and propose. It never holds memory:approve: approval is a
+ * separate step the owner performs with `shared-memory review`.
+ */
+import { handleMemoryMcp } from '../src/memory/mcp.mjs';
+import { DEFAULT_COLLECTION, LOCAL_OWNER } from './db.mjs';
+
+export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
+
+/** Assistant side. Scopes are fixed here and never taken from tool arguments. */
+export function assistantPrincipal({ client = 'stdio', collections = [DEFAULT_COLLECTION] } = {}) {
+  return { owner_id: LOCAL_OWNER, subject: `connection:${client}`, scopes: ['memory:read', 'memory:write'], collections: [...collections] };
+}
+
+/** Owner side, used only by the interactive review command. */
+export function ownerPrincipal({ collections = [DEFAULT_COLLECTION] } = {}) {
+  return { owner_id: LOCAL_OWNER, subject: 'local-owner:review', scopes: ['memory:read', 'memory:approve', 'memory:purge', 'memory:export'], collections: [...collections] };
+}
+
+/**
+ * Search is lexical (BM25 over the live facts, no index to build). The semantic channel needs embeddings
+ * and a vector index, which exist only in the Cloudflare deployment.
+ */
+export function createLocalContext(db, options = {}) {
+  return {
+    db,
+    principal: assistantPrincipal(options),
+    allowedOrigins: [],
+    approvalHint: APPROVAL_HINT,
+    defaultSearchMode: 'lexical',
+    lexicalIndex: false,
+    // No embeddings locally. A null fingerprint is what makes the lexical path report no pending facts.
+    embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+  };
+}
+
+/** One JSON-RPC message in, at most one out. Notifications (no id) produce no output. */
+export async function handleLine(line, context) {
+  let request;
+  try {
+    request = new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: line });
+  } catch { return null; }
+  const response = await handleMemoryMcp(request, context);
+  if (response.status === 202) return null;
+  return await response.text();
+}

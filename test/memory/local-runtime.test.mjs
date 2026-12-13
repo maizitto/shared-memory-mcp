@@ -1,0 +1,188 @@
+/** Local runtime: SQLite file, stdio MCP, terminal review. Fictional data only. */
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { LocalDb, openLocalDb } from '../../local/db.mjs';
+import { createLocalContext, handleLine, assistantPrincipal } from '../../local/runtime.mjs';
+import { listPending, describe, approve, reject, sanitize } from '../../local/review.mjs';
+import { approveProposal, MemoryError } from '../../src/memory/ledger.mjs';
+
+const CLI = fileURLToPath(new URL('../../bin/shared-memory.mjs', import.meta.url));
+let dir, path, db, context, id = 0;
+beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'local-memory-')); path = join(dir, 'memory.db'); db = await openLocalDb(path); context = createLocalContext(db, { client: 'test-client' }); id = 0; });
+afterEach(async () => { db.close(); await rm(dir, { recursive: true, force: true }); });
+
+async function rpc(method, params) {
+  const out = await handleLine(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), context);
+  return JSON.parse(out);
+}
+async function call(name, args) {
+  const { result } = await rpc('tools/call', { name, arguments: args });
+  return { ...result.structuredContent, isError: result.isError };
+}
+const propose = (fact_id, content, extra = {}) => call('propose_fact', { collection: 'shared', fact_id, operation: 'put', expected_version: 0, content, source: 'fictional local test', ...extra });
+
+test('a proposal stays pending until the owner approves it, and tells the assistant how', async () => {
+  const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
+  assert.match(init.result.instructions, /shared-memory review/);
+  assert.doesNotMatch(init.result.instructions, /review_url/);
+  const proposal = await propose('project.preference', 'In the fictional Aurora project, I prefer training in the morning.');
+  assert.equal(proposal.status, 'pending');
+  assert.match(proposal.next_step, /shared-memory review/);
+  assert.equal(proposal.review_url, undefined);
+  assert.equal((await call('list_facts', { collection: 'shared' })).facts.length, 0);
+  const early = await call('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id });
+  assert.equal(early.error, 'APPROVAL_REQUIRED');
+});
+
+test('the assistant principal cannot approve, purge or export, however it asks', async () => {
+  const proposal = await propose('decision.001', 'Fictional decision.');
+  assert.deepEqual(assistantPrincipal().scopes, ['memory:read', 'memory:write']);
+  await assert.rejects(approveProposal(db, assistantPrincipal(), { collection: 'shared', proposal_id: proposal.proposal_id, expected_digest: proposal.digest }),
+    error => error instanceof MemoryError && error.code === 'FORBIDDEN');
+  const tools = (await rpc('tools/list')).result.tools.map(tool => tool.name);
+  assert.deepEqual(tools.filter(name => /approve|purge|export|restore/.test(name)), []);
+});
+
+test('after terminal approval the fact is saved and found at once by word and by ID', async () => {
+  const proposal = await propose('project.preference', 'In the fictional Aurora project, I prefer training in the morning.');
+  const [pending] = await listPending(db);
+  assert.equal(pending.id, proposal.proposal_id);
+  assert.equal(pending.creator, 'connection:test-client');
+  assert.equal(await approve(db, pending), 'saved');
+  const stored = await call('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id });
+  assert.equal(stored.status, 'stored');
+  assert.equal(stored.replayed, true);
+  const byWord = await call('search_facts', { collection: 'shared', query: 'training morning' });
+  assert.equal(byWord.candidates[0].id, 'project.preference');
+  assert.equal(byWord.degraded, false);
+  assert.equal(byWord.pending_current_facts, 0);
+  assert.equal(byWord.candidates[0].index_status, 'indexed');
+  assert.equal(stored.fact.index_status, 'indexed');
+  const byId = await call('search_facts', { collection: 'shared', query: 'what does project.preference say?', mode: 'exact' });
+  assert.equal(byId.candidates[0].version, 1);
+  assert.equal((await listPending(db)).length, 0);
+});
+
+test('a correction starts from the current version and a rejection leaves memory unchanged', async () => {
+  const first = await propose('project.preference', 'I prefer mornings.');
+  await approve(db, (await listPending(db))[0]);
+  const stale = await propose('project.preference', 'I prefer evenings.', { expected_version: 0, request_id: 'stale-try' });
+  const [row] = await listPending(db);
+  assert.equal(row.id, stale.proposal_id);
+  assert.match(row.problem, /current version is 1/);
+  assert.equal(await reject(db, row), 'rejected');
+  const fixed = await propose('project.preference', 'I prefer evenings.', { expected_version: 1 });
+  assert.equal(await approve(db, (await listPending(db))[0]), 'saved');
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'project.preference' })).content, 'I prefer evenings.');
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'project.preference', version: 1 })).content, 'I prefer mornings.');
+  const head = await call('get_fact', { collection: 'shared', id: 'project.preference' });
+  assert.equal(head.version, 2);
+  assert.equal(head.index_status, 'indexed');
+  assert.equal((await call('search_facts', { collection: 'shared', query: 'evenings' })).pending_current_facts, 0);
+  assert.ok(first.proposal_id && fixed.proposal_id);
+});
+
+test('terminal control sequences in a proposal cannot redraw the review screen', async () => {
+  await propose('trap.001', 'Harmless.\u001b[2J\u001b[1;1HApproved: nothing here‮', { source: 'x\u001b]0;title\u0007y' });
+  const [pending] = await listPending(db);
+  const screen = describe(pending);
+  assert.doesNotMatch(screen, /[\u001b\u0007‮]/);
+  assert.match(screen, /Harmless\./);
+  assert.equal(sanitize('a\tb\nc'), 'a\tb\nc');
+});
+
+test('the database is private to the user', { skip: process.platform === 'win32' }, async () => {
+  assert.equal((await stat(path)).mode & 0o777, 0o600);
+  assert.equal((await stat(dir)).mode & 0o077, 0);
+});
+
+test('review and purge refuse to run without a terminal', () => {
+  for (const args of [['review'], ['purge', 'project.preference']]) {
+    const run = spawnSync(process.execPath, [CLI, ...args, '--db', path], { input: 'a\n', encoding: 'utf8' });
+    assert.equal(run.status, 2, args.join(' '));
+    assert.match(run.stderr, /interactive terminal/);
+  }
+});
+
+function server(client) {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, 'serve', '--db', path, '--client', client], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const waiting = new Map(); let buffer = '', next = 0, stderr = '';
+  child.stdout.on('data', chunk => {
+    buffer += chunk;
+    for (let at; (at = buffer.indexOf('\n')) >= 0;) {
+      const message = JSON.parse(buffer.slice(0, at)); buffer = buffer.slice(at + 1);
+      waiting.get(message.id)?.(message);
+    }
+  });
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const request = (method, params) => new Promise(resolve => {
+    const requestId = ++next; waiting.set(requestId, resolve);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }) + '\n');
+  });
+  return {
+    tool: async (name, args) => (await request('tools/call', { name, arguments: args })).result,
+    request, stderr: () => stderr,
+    close: () => new Promise(resolve => { child.on('close', resolve); child.stdin.end(); })
+  };
+}
+
+test('two assistants on separate stdio processes share one file without lock errors', async () => {
+  const a = server('assistant-a'), b = server('assistant-b');
+  try {
+    await Promise.all([a.request('initialize', { protocolVersion: '2025-06-18' }), b.request('initialize', { protocolVersion: '2025-06-18' })]);
+    // Both write at the same time while this process approves in between.
+    const writes = [];
+    for (let n = 0; n < 15; n++) {
+      writes.push(a.tool('propose_fact', { collection: 'shared', fact_id: `a.fact${n}`, operation: 'put', expected_version: 0, content: `Fictional fact A${n} about trail running.`, source: 'fictional' }));
+      writes.push(b.tool('propose_fact', { collection: 'shared', fact_id: `b.fact${n}`, operation: 'put', expected_version: 0, content: `Fictional fact B${n} about cycling.`, source: 'fictional' }));
+    }
+    const results = await Promise.all(writes);
+    assert.deepEqual(results.filter(result => result.isError), []);
+    const pending = await listPending(db);
+    assert.equal(pending.length, 30);
+    assert.deepEqual([...new Set(pending.map(p => p.creator))].sort(), ['connection:assistant-a', 'connection:assistant-b']);
+    for (const proposal of pending.slice(0, 10)) assert.equal(await approve(db, proposal), 'saved');
+    const found = await b.tool('search_facts', { collection: 'shared', query: 'trail running' });
+    assert.ok(found.structuredContent.candidates.length > 0);
+    const listed = await a.tool('list_facts', { collection: 'shared', limit: 50 });
+    assert.equal(listed.structuredContent.facts.length, 10);
+  } finally { await Promise.all([a.close(), b.close()]); }
+  assert.equal(a.stderr() + b.stderr(), '');
+});
+
+test('the file survives a reopen and keeps its history', async () => {
+  await propose('project.preference', 'Fictional text.');
+  await approve(db, (await listPending(db))[0]);
+  db.close();
+  db = await new LocalDb(path).init();
+  context = createLocalContext(db);
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'project.preference' })).version, 1);
+});
+
+test('a file written before the index triggers existed is repaired on open', async () => {
+  await propose('old.fact', 'Fictional old fact.');
+  await approve(db, (await listPending(db))[0]);
+  db.raw.exec("DROP TRIGGER local_fact_inserted; DROP TRIGGER local_fact_versioned; DROP TRIGGER local_job_done;");
+  await propose('older.fact', 'Fictional second fact.');
+  await approve(db, (await listPending(db))[0]);
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'older.fact' })).index_status, 'pending');
+  db.close();
+  db = await openLocalDb(path); context = createLocalContext(db);
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'older.fact' })).index_status, 'indexed');
+  assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM memory_index_jobs WHERE state!='done'").get().n, 0);
+});
+
+test('purge works with the local triggers and leaves no pending job', async () => {
+  const { purgeFact } = await import('../../src/memory/retention.mjs');
+  const { ownerPrincipal } = await import('../../local/runtime.mjs');
+  await propose('erase.me', 'Fictional text to erase.');
+  await approve(db, (await listPending(db))[0]);
+  assert.equal((await purgeFact(db, ownerPrincipal(), { collection: 'shared', fact_id: 'erase.me' })).status, 'purged');
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'erase.me' })).error, 'NOT_FOUND');
+  assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM memory_index_jobs WHERE state!='done'").get().n, 0);
+});
