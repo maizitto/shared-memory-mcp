@@ -34,15 +34,8 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
 - Wilson intervals and paired results; a frozen fictional v3 corpus with an owner-reviewed holdout of 40 questions and a
   scale test with 500 synthetic distractors, reported with their limits.
 
-## 0.3.0
+## 0.3.0 — 2026-11-09, initial public release
 
-Bearer tokens expire after 30 days, review sessions after 12 hours; OAuth consent with minimal scopes; an offline
-configuration check (`npm run doctor`); encrypted D1 backups; a repeatable search comparison.
-
-## 0.2.0
-
-Optional MCP OAuth for remote clients.
-
-## 0.1.0 — 2026-11-09
-
-Initial public release: Cloudflare Workers + D1 service, owner review, local demo.
+Cloudflare Workers + D1 service with owner review, a local demo, optional MCP OAuth for remote clients, bearer tokens that
+expire after 30 days, review sessions of 12 hours, OAuth consent with minimal scopes, an offline configuration check
+(`npm run doctor`), encrypted D1 backups and a repeatable search comparison.

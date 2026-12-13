@@ -3,6 +3,15 @@
  * shared-memory: local runtime for the shared-memory MCP service.
  * Run "shared-memory --help" for the commands.
  */
+// node:sqlite needs Node 22.13 or newer. Say so plainly instead of crashing with a stack trace.
+{
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) {
+    console.error(`shared-memory needs Node 22.13 or newer (this is ${process.versions.node}). Install a current Node from nodejs.org.`);
+    process.exit(1);
+  }
+}
+
 // Node prints an experimental-feature notice for node:sqlite. Hide only that one, before anything imports it:
 // assistants start this program and show its stderr.
 const emitWarning = process.emitWarning;

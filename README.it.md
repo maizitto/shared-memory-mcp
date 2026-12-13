@@ -19,7 +19,7 @@ altri assistenti ────────────────get_fact / sear
 
 ## Provalo in due minuti
 
-Nessun account, nessun cloud, nessuna chiave API, nessun `npm install`. Serve Node 22 e usa un solo file SQLite nella tua
+Nessun account, nessun cloud, nessuna chiave API, nessun `npm install`. Serve Node 22.13 o superiore e usa un solo file SQLite nella tua
 cartella home.
 
 ```sh
@@ -34,7 +34,7 @@ node bin/shared-memory.mjs review                  # poi: approva ciò che gli a
 su stdio, con i percorsi assoluti già inseriti. Più assistenti condividono lo stesso file; ognuno è registrato come
 autore di ciò che propone.
 
-Cosa riceve un assistente quando propone, e cosa vedi tu in revisione (dati inventati):
+Cosa riceve un assistente quando propone, e cosa vedi tu in revisione (dati inventati; la schermata è un estratto, la terza di tre proposte in attesa):
 
 ```json
 { "status": "pending",
@@ -43,6 +43,8 @@ Cosa riceve un assistente quando propone, e cosa vedi tu in revisione (dati inve
 
 ```
 3 proposal(s) waiting.
+
+…
 
 --- 3/3 ---
 NEW FACT  aurora.pace  (collection shared)
@@ -112,7 +114,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 - **La ricerca locale è lessicale.** Trova parole e ID, non parafrasi né altre lingue: per quelle servono gli embedding.
 - **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
   testo; alcuni client lo seguono meglio di altri, e non ho misurato quanto ciascuno proponga in modo affidabile.
-- **Sperimentale.** Provata su Node 22.22.2 (macOS arm64 e CI Linux). La modalità cloud è stata verificata su risorse
+- **Sperimentale.** La modalità locale è stata provata solo su Node 22.22.2, macOS (arm64): non è ancora passata da una CI né da altri sistemi. La modalità cloud è stata verificata su risorse
   nuove nell'account dell'autore con dati inventati e non ha una revisione indipendente. Nessun audit di sicurezza
   indipendente.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
@@ -167,6 +169,7 @@ Guida, prompt riusabile e tre esempi eseguibili restano invariati.
 
 | Se vuoi… | Apri |
 | --- | --- |
+| Usarla con i tuoi assistenti, sul tuo computer, in due minuti | [Provalo in due minuti](#provalo-in-due-minuti) e [modalità locale](docs/local.md) |
 | Capire il risultato senza installare nulla | [I tre esempi](examples/README.md) e [l'output registrato](examples/sample-output.json) |
 | Vederli funzionare sul tuo computer | [Riproduzione passo per passo](REPRODUCE.md) |
 | Farti accompagnare da un assistente di programmazione | [Prompt da copiare](PROMPT.md) |
@@ -249,7 +252,7 @@ Un'altra applicazione può leggere quel fatto usando i propri permessi. Una
 ricerca può aiutare a trovarlo, ma il testo restituito viene verificato contro
 la versione corrente del database.
 
-## Provalo sul tuo computer
+## Esegui le demo e i test
 
 Servono **Node 22.22.x** e npm. Non servono account Cloudflare, chiavi API o dati
 personali per la demo. L'API SQLite di questa versione Node emette un avviso

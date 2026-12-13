@@ -19,7 +19,7 @@ other assistants ───────────────get_fact / search_
 
 ## Try it in two minutes
 
-No account, no cloud, no API key, no `npm install`. It needs Node 22 and uses one SQLite file in your home folder.
+No account, no cloud, no API key, no `npm install`. It needs Node 22.13 or newer and uses one SQLite file in your home folder.
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
@@ -33,7 +33,7 @@ node bin/shared-memory.mjs review                  # later: approve what your as
 stdio, with the absolute paths already filled in. Several assistants share the same file; each is recorded as the
 proposer of what it suggests.
 
-What an assistant gets back when it proposes, and what you see when you review it (fictional data):
+What an assistant gets back when it proposes, and what you see when you review it (fictional data; the screen is an excerpt, the third of three waiting proposals):
 
 ```json
 { "status": "pending",
@@ -42,6 +42,8 @@ What an assistant gets back when it proposes, and what you see when you review i
 
 ```
 3 proposal(s) waiting.
+
+…
 
 --- 3/3 ---
 NEW FACT  aurora.pace  (collection shared)
@@ -108,7 +110,7 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - **Local search is lexical.** It finds words and IDs, not paraphrases or other languages; those need embeddings.
 - **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text; some
   clients follow it better than others, and I have not measured how reliably each one proposes.
-- **Experimental.** Tested on Node 22.22.2 (macOS arm64 and Linux CI). The cloud mode was verified on fresh resources
+- **Experimental.** Local mode was tested on Node 22.22.2 on macOS (arm64) only; it has not run on CI or on other systems yet. The cloud mode was verified on fresh resources
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
@@ -150,6 +152,7 @@ The guide, the reusable prompt and the three runnable examples are unchanged.
 
 | If you want to… | Open |
 | --- | --- |
+| Use it with your assistants, on your computer, in two minutes | [Try it in two minutes](#try-it-in-two-minutes) and [local mode](docs/local.md) |
 | Understand the result without installing anything | [Three examples](examples/README.md) and [recorded output](examples/sample-output.json) |
 | Run the examples on your computer | [Step-by-step reproduction](REPRODUCE.md) |
 | Use a coding assistant to explore and adapt the project | [Copyable prompt](PROMPT.md) |
@@ -229,7 +232,7 @@ content; saving updates the ledger, receipt and indexing job in one transaction.
 Another application can read that fact within its permissions. Search helps find
 it, and the returned text is checked against the database's current version.
 
-## Try it locally
+## Run the demos and tests
 
 You need **Node 22.22.x** and npm. The demo needs no Cloudflare account, API keys
 or personal data. This Node version's SQLite API emits an experimental warning;
