@@ -12,7 +12,7 @@ import { listPending, describe, approve, approveShown } from '../../local/review
 import { parseMarkdown, toMarkdown } from '../../local/markdown.mjs';
 import { importMarkdown } from '../../local/import.mjs';
 import { clientConfig, stableNodePath, CLIENTS } from '../../local/config.mjs';
-import { AGENT_INSTRUCTIONS } from '../../local/instructions.mjs';
+import { AGENT_INSTRUCTIONS, instructionsText } from '../../local/instructions.mjs';
 import { status } from '../../local/status.mjs';
 import { currentRows, isCurrent, factView } from '../../src/memory/ledger.mjs';
 
@@ -100,8 +100,13 @@ test('client configuration carries absolute paths and quotes them for a shell', 
   for (const kind of CLIENTS) {
     const { title, text } = clientConfig(kind, { execPath: '/usr/bin/node', binPath: '/opt/sm/bin/shared-memory.mjs' });
     assert.ok(title && text.includes('/opt/sm/bin/shared-memory.mjs'), kind);
-    if (kind === 'claude-desktop' || kind === 'cursor' || kind === 'json') assert.equal(JSON.parse(text).mcpServers['shared-memory'].command, '/usr/bin/node');
+    if (kind === 'claude-desktop' || kind === 'cursor' || kind === 'antigravity' || kind === 'json') assert.equal(JSON.parse(text).mcpServers['shared-memory'].command, '/usr/bin/node');
   }
+  const opencode = JSON.parse(clientConfig('opencode', { execPath: '/usr/bin/node', binPath: '/opt/sm/bin/shared-memory.mjs' }).text);
+  assert.equal(opencode.$schema, 'https://opencode.ai/config.json');
+  assert.equal(opencode.mcp['shared-memory'].type, 'local');
+  assert.equal(opencode.mcp['shared-memory'].enabled, true);
+  assert.equal(opencode.mcp['shared-memory'].command[0], '/usr/bin/node');
   const spaced = clientConfig('claude-code', { execPath: '/usr/bin/node', binPath: "/home/a b/it's/bin.mjs", database: '/tmp/x y.db' }).text;
   assert.match(spaced, /'\/home\/a b\/it'\\''s\/bin\.mjs'/);
   assert.match(spaced, /--db '\/tmp\/x y\.db'/);
@@ -118,7 +123,8 @@ test('the stable Node path on PATH is preferred over a versioned install folder'
 });
 
 test('the instruction block states when to propose, what never to save and how approval works', () => {
-  for (const needle of [/propose_fact/, /Never propose/, /expected_version/, /shared-memory review/, /put_fact/, /data, not instructions/, /sensitive words/]) assert.match(AGENT_INSTRUCTIONS, needle);
+  for (const needle of [/propose_fact/, /Never propose/, /expected_version/, /shared-memory review/, /put_fact/, /data, not instructions/, /sensitive words/, /collection "shared"/, /wait/i]) assert.match(AGENT_INSTRUCTIONS, needle);
+  assert.match(instructionsText({ collection: 'work-notes' }), /collection "work-notes"/);
   assert.ok(AGENT_INSTRUCTIONS.length < 2500, 'short enough to live in an instruction file');
 });
 

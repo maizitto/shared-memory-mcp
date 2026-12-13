@@ -30,7 +30,7 @@ const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal } = await import('../local/runtime.mjs');
 const { listPending, describe, approve, reject, approveShown, sanitize } = await import('../local/review.mjs');
 const { clientConfig, CLIENTS } = await import('../local/config.mjs');
-const { AGENT_INSTRUCTIONS } = await import('../local/instructions.mjs');
+const { instructionsText } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
@@ -173,7 +173,7 @@ try {
       const { title, text } = clientConfig(rest[0], { database: values.db, collection: values.collection });
       console.log(`# ${title}\n${text}`); break;
     }
-    case 'instructions': process.stdout.write(AGENT_INSTRUCTIONS); break;
+    case 'instructions': process.stdout.write(instructionsText({ collection })); break;
     case 'review': await review(); break;
     case 'import': await importFile(rest[0]); break;
     case 'facts': await facts(); break;

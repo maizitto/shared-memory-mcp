@@ -39,6 +39,31 @@ test('a proposal stays pending until the owner approves it, and tells the assist
   assert.equal(early.error, 'APPROVAL_REQUIRED');
 });
 
+test('local MCP metadata and hints name the authorized collection and omit cloud review_url/D1 wording', async () => {
+  const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
+  assert.match(init.result.instructions, /Authorized collection\(s\): shared/);
+  assert.match(init.result.instructions, /Wait for the owner to approve before calling put_fact/);
+  assert.doesNotMatch(init.result.instructions, /\bD1\b|review_url/);
+
+  const tools = (await rpc('tools/list')).result.tools;
+  const proposeTool = tools.find(tool => tool.name === 'propose_fact');
+  assert.match(proposeTool.description, /shared-memory review/);
+  assert.doesNotMatch(proposeTool.description, /review_url/);
+  assert.match(proposeTool.inputSchema.properties.collection.description, /"shared"/);
+  for (const tool of tools) assert.doesNotMatch(tool.description, /\bD1\b/, tool.name);
+
+  const wrongCollection = await call('list_facts', { collection: 'default' });
+  assert.equal(wrongCollection.isError, true);
+  assert.equal(wrongCollection.error, 'FORBIDDEN');
+  assert.match(wrongCollection.hint, /Authorized collection\(s\): shared/);
+
+  const proposal = await propose('project.hint', 'Fictional hint check.');
+  const early = await call('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id });
+  assert.equal(early.error, 'APPROVAL_REQUIRED');
+  assert.match(early.hint, /shared-memory review/);
+  assert.doesNotMatch(early.hint, /review_url/);
+});
+
 test('the assistant principal cannot approve, purge or export, however it asks', async () => {
   const proposal = await propose('decision.001', 'Fictional decision.');
   assert.deepEqual(assistantPrincipal().scopes, ['memory:read', 'memory:write']);

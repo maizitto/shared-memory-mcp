@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync, existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
-export const CLIENTS = ['claude-code', 'claude-desktop', 'cursor', 'codex', 'json'];
+export const CLIENTS = ['claude-code', 'claude-desktop', 'cursor', 'codex', 'opencode', 'antigravity', 'json'];
 export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import.meta.url));
 
 const shellQuote = value => /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
@@ -46,6 +46,11 @@ export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_
     case 'codex':
       return { title: 'Codex: add to ~/.codex/config.toml (written from Codex documentation, not tested here)',
         text: `[mcp_servers.shared-memory]\ncommand = ${tomlString(execPath)}\nargs = [${args.map(tomlString).join(', ')}]` };
+    case 'opencode':
+      return { title: 'OpenCode: add to opencode.json (one project) or ~/.config/opencode/opencode.json (all projects)',
+        text: JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { 'shared-memory': { type: 'local', command: [execPath, ...args], enabled: true } } }, null, 2) };
+    case 'antigravity':
+      return { title: 'Antigravity: add to ~/.gemini/config/mcp_config.json', text: json };
     default:
       return { title: 'Any client that starts MCP servers over stdio', text: json };
   }
