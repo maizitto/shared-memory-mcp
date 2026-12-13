@@ -113,7 +113,7 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - **Local search is lexical.** It finds words and IDs, not paraphrases or other languages; those need embeddings.
 - **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
   a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
-- **Experimental.** Local mode was tested on Node 22.22.2 on macOS (arm64) only; it has not run on CI or on other systems yet. The cloud mode was verified on fresh resources
+- **Experimental.** Tested on macOS (arm64, Node 22.22.2) and Ubuntu CI (Node 22.22.2 and 24.x); Windows is untested. The cloud mode was verified on fresh resources
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).

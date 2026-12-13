@@ -29,8 +29,9 @@ Observed locally on 13 December 2026 with Node 22.22.2 on macOS (arm64); no clou
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 180 native tests pass (152 before 0.5.0): 28 new, covering the local runtime, its commands, metadata/hint fixes and the cloud configuration generator |
+| `npm test` | 181 native tests pass (152 before 0.5.0): 29 new, covering the local runtime, its commands (`review` edit, `search`), metadata/hint fixes and the cloud configuration generator |
 | `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass (29 workerd tests); the cloud Worker's bundle contains no Node SQLite or local-mode code |
+| [Ubuntu CI (Node 22.22.2 & 24.x)](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml) | both matrix jobs pass on `ubuntu-latest`: clean install, 181 native tests, 29 workerd tests, demos, retrieval evals, dry-run build and package checks |
 | Two stdio processes, one SQLite file | 30 proposals written concurrently without lock errors; the test fails when the busy timeout is removed |
 | Official MCP SDK client over stdio | connects, lists the six tools, receives a pending proposal |
 | Antigravity over stdio | connected via `mcp_config.json`, proposed a fictional fact (`pending`, no premature "saved" claim), and read canonical version 1 in a new session after owner terminal `review` |
@@ -44,7 +45,7 @@ What this does **not** show:
 
 - `claude` CLI and `agy` CLI were not signed in on this machine; Claude Code, Claude Desktop, Cursor and Codex configurations were not run in live app sessions (`claude mcp add` syntax was checked against `--help`, and Codex/Cursor configs follow their documentation).
 - The `instructions` trial covers 5 prompts (plus 2 post-fix re-checks) on one model (`opencode/big-pickle`), not a multi-model reliability benchmark.
-- Node 24 was not installed and Linux was not run locally (GitHub Actions on Ubuntu will verify Linux after push).
+- Node 24 was not installed locally, and only Ubuntu Linux (`22.22.2` and `24.x` in CI) plus macOS arm64 (`22.22.2`) were tested; Windows has not been run.
 - `npm run init` was never run against a Cloudflare account, and it does not call one.
 - Local mode does not protect against an assistant that runs commands as the owner (see [local mode](local.md)).
 

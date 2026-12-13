@@ -116,7 +116,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 - **La ricerca locale è lessicale.** Trova parole e ID, non parafrasi né altre lingue: per quelle servono gli embedding.
 - **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
   testo; una prova da 5 richieste con OpenCode è riportata in [verifica](docs/verification.md), mentre l'affidabilità tra client e modelli diversi resta non misurata.
-- **Sperimentale.** La modalità locale è stata provata solo su Node 22.22.2, macOS (arm64): non è ancora passata da una CI né da altri sistemi. La modalità cloud è stata verificata su risorse
+- **Sperimentale.** Provata su macOS (arm64, Node 22.22.2) e nella CI su Ubuntu (Node 22.22.2 e 24.x); Windows non è stato provato. La modalità cloud è stata verificata su risorse
   nuove nell'account dell'autore con dati inventati e non ha una revisione indipendente. Nessun audit di sicurezza
   indipendente.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
