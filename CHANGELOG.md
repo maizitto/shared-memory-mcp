@@ -3,6 +3,26 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## 0.6.0 — 2026-12-14
+
+**Zero runtime dependencies, MCP resources & prompts, local web review, multi-collection support, and optional Ollama hybrid search.**
+
+- **Zero runtime npm dependencies**: moved `@cloudflare/workers-oauth-provider` into `devDependencies` (local mode has no runtime dependencies at all).
+- **Fixed `docs/demo.svg`**: widened viewBox to `860` so right-edge text never clips.
+- **MCP Resources and Prompts** (local and cloud):
+  - `resources/list` (`memory://<collection>` in Markdown), `resources/templates/list` (`memory://<collection>/<fact_id>` in JSON), and `resources/read`.
+  - `prompts/list` and `prompts/get` for `memory-context` (optional `collection`, optional `topic`) and `propose-memory` (required `note`, optional `collection`).
+- **Multi-collection local setups & 7-day proposal TTL**:
+  - `--collection shared,project` (up to 8 collections) in `serve`, `config`, `instructions`, and automatic collection discovery across `review`, `status`, `facts`, and `search`.
+  - Local proposals now remain valid for 7 days (cloud stays 24 hours unless overridden).
+- **Owner CLI upgrades & ephemeral local web review**:
+  - `set <id> <text>` (`--source`, terminal-only) and `history <id>` (all recorded versions in order).
+  - `[e]dit` in `review` opens `$VISUAL` / `$EDITOR` for multi-line editing when set, with terminal prompt fallback.
+  - `review --web` (`--no-open`) starts an ephemeral `127.0.0.1` browser review UI with single-use bootstrap token, `HttpOnly; SameSite=Strict` cookie, dynamic SHA-256 CSP hash, and `Origin` + CSRF protection.
+- **Optional local semantic and hybrid search via Ollama**:
+  - `--ollama <model>`, `--ollama-host <url>` (loopback-only by default; `--allow-remote-ollama` opt-in), and `shared-memory reindex`.
+  - Stores chunked embeddings in `local_memory_vectors` inside the same SQLite file, reuses canonical retrieval/versioning, and degrades cleanly to BM25 (`degraded: true`) when Ollama is offline.
+
 ## 0.5.0 — 2026-12-13
 
 **Local mode: the memory on your computer in two minutes, no account.**

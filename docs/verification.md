@@ -23,6 +23,23 @@ The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/work
 checks the current public source. The dated development observations below are
 retained as historical evidence; they do not supersede this current client status.
 
+## 0.6.0 — Local web review, MCP resources/prompts, multi-collection and optional Ollama embeddings
+
+Observed locally on 14 December 2026 with Node 22.22.2 on macOS (arm64); no cloud resource was created or changed, and `0.6.0` is prepared on branch `0.6.0`.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 192 native tests pass (181 before 0.6.0): 11 new, covering zero-runtime dependency / SVG width checks, MCP resources & prompts (including official stdio SDK client), multi-collection auto-discovery & 7-day local TTL, `set` / `history` & `$EDITOR` editing, ephemeral `127.0.0.1` web review, and optional Ollama hybrid retrieval / offline degradation |
+| `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass (29 workerd tests); Worker dry-run bundle (`416.91 KiB` / `94.56 KiB` gzip) contains no Node SQLite or local-mode code |
+| Local web review (`review --web`) | verified over a real loopback HTTP server on `127.0.0.1:0` with single-use bootstrap token, `HttpOnly; SameSite=Strict` cookie, dynamic SHA-256 CSP hash, `Origin` + `timingSafeEqual` CSRF checks, single/multi-line edit, reject, approve-all, and multi-collection filtering |
+| Optional local Ollama search (`--ollama`, `reindex`) | verified across `local_memory_vectors`, `/api/embed` + 404 `/api/embeddings` fallback, Italian paraphrase hybrid retrieval, v1→v2 & purge vector cleanup, and automatic BM25 fallback when Ollama is offline using committed precomputed fixture vectors over simulated loopback HTTP |
+
+What this does **not** show:
+
+- No live Ollama daemon was started during these tests; vector responses came from precomputed committed vectors (`fixtures/embeddings/second-brain.json`) over an injected loopback mock.
+- Multi-collection and `review --web` flows were exercised in unit and loopback HTTP tests rather than new multi-hour manual assistant sessions.
+- Push to GitHub and Ubuntu CI (`ubuntu-latest`, Node 22/24) have not run on branch `0.6.0` yet.
+
 ## Local mode and release tooling — 0.5.0
 
 Observed locally on 13 December 2026 with Node 22.22.2 on macOS (arm64); no cloud resource was created or changed.

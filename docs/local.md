@@ -7,10 +7,10 @@ versions, approval digests and MCP tools as the cloud service.
 node bin/shared-memory.mjs --help
 ```
 
-Needs Node 22.13 or newer for `node:sqlite`. No `npm install` is needed: local mode imports nothing outside Node and this repository.
+Needs Node 22.13 or newer for `node:sqlite`. Zero runtime npm dependencies: local mode imports nothing outside Node and this repository.
 
 Data lives in `~/.shared-memory-mcp/memory.db` (mode 0600, folder 0700). Use `--db PATH` or `SHARED_MEMORY_DB` for
-another file and `--collection NAME` for another collection (default `shared`).
+another file and `--collection NAME` (or comma-separated names like `--collection shared,project`, up to 8) for other collections (default `shared`). When `--collection` is omitted, `review`, `status`, `facts`, and `search` automatically discover every collection that already has facts or waiting proposals in the file.
 
 ## Connect an assistant
 
@@ -39,15 +39,37 @@ node bin/shared-memory.mjs instructions >> /path/to/your/project/AGENTS.md
 
 1. The assistant calls `propose_fact`. Nothing is memory yet; the reply tells it to ask you to run `review`.
 2. `shared-memory review` shows each proposal: proposer, source, validity and the exact text; for a change, the current
-   text too. You approve, edit in place (`[e]dit`), reject or skip. Approving (or saving an edited `put`) saves it in the same step, bound to the digest you saw.
-3. Any assistant reads it with `get_fact`, `list_facts` or `search_facts`.
+   text too. You approve, edit (`[e]dit` opens `$VISUAL` / `$EDITOR` for multi-line edits when set, or prompts in the terminal), reject or skip. Approving (or saving an edited `put`) saves it in the same step, bound to the digest you saw.
+3. Any assistant reads it with `get_fact`, `list_facts`, `search_facts`, or the MCP resources (`memory://<collection>` and `memory://<collection>/<fact_id>`).
+
+For an ephemeral browser UI on your machine, run `shared-memory review --web` (add `--no-open` to print the loopback URL without launching a browser). It binds strictly to `127.0.0.1` on an ephemeral port with a single-use bootstrap link, an `HttpOnly; SameSite=Strict` cookie, a dynamic CSP hash, and `Origin` + CSRF checks on every action, and shuts down when you close the page.
 
 `review --all` prints every waiting proposal in full, then asks you to type `yes` to approve exactly those. A proposal
-that cannot be applied (it starts from an outdated version) is shown but never approved in bulk. Proposals expire after
-24 hours.
+that cannot be applied (it starts from an outdated version) is shown but never approved in bulk. Local proposals expire after
+7 days (168 hours), giving you time to batch review across sessions or large markdown imports.
+
+You can also write or inspect facts directly from your terminal:
+
+```sh
+node bin/shared-memory.mjs set project.timezone "Europe/Rome (CET)" --source "owner terminal"
+node bin/shared-memory.mjs history project.timezone
+```
+
+`set` requires an interactive terminal and creates a versioned, source-tagged fact (or updates an existing one to the next version). `history` prints every saved version in chronological order.
 
 Text from an assistant is shown with control and bidirectional-override characters replaced, so it cannot redraw the
 screen or reorder what you read.
+
+## MCP Resources and Prompts
+
+Besides the six core tools (`propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`, `search_facts`), the MCP server exposes:
+
+- **Resources (`resources/list`, `resources/read`):**
+  - `memory://<collection>` returns a Markdown view of all current approved facts in that collection.
+  - `memory://<collection>/<fact_id>` (via `resources/templates/list`) returns the canonical JSON of one fact.
+- **Prompts (`prompts/list`, `prompts/get`):**
+  - `memory-context` (optional `collection`, optional `topic`) injects approved facts inside `<shared_memory_data>` with an untrusted-data boundary.
+  - `propose-memory` (required `note`, optional `collection`) guides an assistant to check for existing versions and skip secrets before calling `propose_fact`.
 
 ## Bring notes in, take facts out
 
@@ -67,9 +89,17 @@ the backup.
 
 ## Search
 
-Local search is exact ID plus word search (BM25) over the live facts. There is no semantic channel: it needs embeddings
-and a vector index, which exist only in the Cloudflare deployment. `search_facts` defaults to `lexical` locally and
-reports no degradation, because nothing is missing from what local mode promises.
+Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required.
+
+If you run [Ollama](https://ollama.com) locally, you can opt into local semantic and hybrid (RRF) search with zero npm dependencies:
+
+```sh
+node bin/shared-memory.mjs config claude-code --ollama bge-m3
+node bin/shared-memory.mjs reindex --ollama bge-m3
+node bin/shared-memory.mjs search "what is the preferred schedule?" --ollama bge-m3
+```
+
+Embeddings are stored locally in the same SQLite database (`local_memory_vectors`), defaulting to loopback Ollama (`http://127.0.0.1:11434`, configurable with `--ollama-host`; non-loopback hosts require `--allow-remote-ollama`). When Ollama is enabled and reachable, `search_facts` runs in `hybrid` mode and automatically indexes new approved facts on demand; if Ollama is stopped, queries degrade cleanly to BM25 (`method: "lexical"`, `degraded: true`) while exact lookups and proposals keep working.
 
 ## What this does and does not protect
 
@@ -99,12 +129,7 @@ Start in two minutes with SQLite, then move your approved history to your own Cl
 
 ## Where it is tested
 
-`test/memory/local-runtime.test.mjs` and `test/memory/local-tools.test.mjs`: the approval flow through the MCP boundary,
-the assistant's missing approval scope, proposals carrying terminal escape sequences and injection-shaped text, file
-permissions, refusal without a terminal, bulk approval limited to what was shown (including chunking past 60), import
-idempotence, markdown export, configuration output, a quiet command line, and two assistant processes writing the same
-file at once (the test fails if the busy timeout is removed). `test/memory/init.test.mjs` covers the cloud configuration
-generator, including a path-traversal case it caught in its own first version.
+`test/memory/local-runtime.test.mjs`, `test/memory/local-tools.test.mjs`, `test/memory/local-web-review.test.mjs`, and `test/memory/local-ollama.test.mjs`: the approval flow through the MCP boundary (including resources and prompts over the official stdio client), multi-collection configuration and auto-discovery, 7-day local proposal TTL, owner `set`/`history`, `$EDITOR` multi-line edits, ephemeral `127.0.0.1` web review with CSRF/Origin/CSP protections, optional Ollama hybrid retrieval and offline degradation with real precomputed fixture vectors over mocked HTTP, file permissions, terminal refusal, and concurrent stdio writers. `test/memory/init.test.mjs` covers the cloud configuration generator, including a path-traversal case it caught in its own first version.
 
 Checked with the official MCP SDK client over stdio. See [verification](verification.md) for what has and has not been
 tried with real assistants.

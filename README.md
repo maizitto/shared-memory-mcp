@@ -2,7 +2,7 @@
 
 **Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.5.0
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.6.0 · 0 runtime npm dependencies
 
 You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
 ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
@@ -85,20 +85,21 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `serve` | MCP server on stdio; an assistant starts it |
 | `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | The block that teaches an assistant when to propose and what never to save |
-| `review [--all]` | Approve, edit or reject proposals, in your terminal |
-| `import file.md` | Markdown to proposals |
-| `facts`, `search`, `export`, `status` | Read, search, back up and check what is stored |
+| `review [--all \| --web]` | Approve, edit (`$EDITOR` / multi-line) or reject proposals in your terminal or a local `127.0.0.1` browser UI |
+| `set <id> <text>` / `history <id>` | Write an owner-approved fact directly or inspect every saved version of a fact |
+| `import file.md` | Markdown to proposals (7-day expiry in local mode) |
+| `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
 | `purge <id>` | Erase a fact for good |
 
 ## Local or cloud
 
 | | Local | Cloud |
 | --- | --- | --- |
-| Setup | two minutes, no account | Cloudflare account, GitHub OAuth App, [deployment guide](docs/deployment.md) |
-| Search | exact ID and word search (BM25) | the same, plus optional embeddings (BGE-M3) |
+| Setup | two minutes, no account, `--collection a,b` for multiple scopes | Cloudflare account, GitHub OAuth App, [deployment guide](docs/deployment.md) |
+| Search | exact ID and BM25, plus optional local embeddings via Ollama (`--ollama`) | the same, plus optional embeddings (BGE-M3) |
 | Several devices, ChatGPT, remote clients | no | yes |
-| Who can approve | whoever can run a terminal as you | the GitHub account you configured, in a browser |
-| Verified with | OpenCode 1.19.5 and Antigravity sharing one file, plus the MCP SDK client | OpenCode and ChatGPT; Claude planned |
+| Who can approve | whoever can run a terminal as you (`review` or `review --web`) | the GitHub account you configured, in a browser |
+| Verified with | OpenCode 1.19.5 and Antigravity sharing one file, plus the MCP SDK client (tools, resources & prompts) | OpenCode and ChatGPT; Claude planned |
 
 [Local mode in detail](docs/local.md) · `npm run init` writes the cloud configuration file for you
 (offline: it never contacts Cloudflare and never deploys).
@@ -110,13 +111,21 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
   you): it could open the SQLite file or run `review`. `review` refuses to run without an interactive terminal, which
   stops accidents, not a determined process. If that matters to you, use the cloud mode, where approval is a GitHub
   login in your browser that the assistant does not hold.
-- **Local search is lexical.** It finds words and IDs, not paraphrases or other languages; those need embeddings.
+- **Local search is lexical out of the box.** It finds words (BM25) and IDs by default; paraphrases and cross-language queries need embeddings, either via optional local [Ollama](docs/local.md#search) (`--ollama bge-m3`) or in the cloud mode.
 - **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
   a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
 - **Experimental.** Tested on macOS (arm64, Node 22.22.2) and Ubuntu CI (Node 22.22.2 and 24.x); Windows is untested. The cloud mode was verified on fresh resources
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
+
+## What's new in 0.6.0
+
+- **Zero runtime npm dependencies** (`@cloudflare/workers-oauth-provider` moved to `devDependencies`) and wider [`docs/demo.svg`](docs/demo.svg).
+- **MCP Resources and Prompts**: `memory://<collection>`, `memory://<collection>/<fact_id>`, `memory-context`, and `propose-memory` (available in both local and cloud modes).
+- **Multi-collection local setup & 7-day expiry**: pass `--collection shared,project` (up to 8 collections), auto-discover existing collections in `review`/`status`/`facts`/`search`, and keep local proposals pending for 7 days.
+- **Owner CLI upgrades & local web review**: `set <id> <text>`, `history <id>`, `$VISUAL`/`$EDITOR` multi-line editing in `review`, and ephemeral `review --web` on `127.0.0.1` (`--no-open`).
+- **Optional local semantic search via Ollama**: opt in with `--ollama <model>` and `reindex` (SQLite vector store + automatic BM25 fallback when Ollama is offline).
 
 ## What's new in 0.5.0
 

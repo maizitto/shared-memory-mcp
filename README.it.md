@@ -2,7 +2,7 @@
 
 **Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-[Read in English](README.md) · Apache-2.0 · sperimentale 0.5.0
+[Read in English](README.md) · Apache-2.0 · sperimentale 0.6.0 · 0 dipendenze npm a runtime
 
 Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
 ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
@@ -88,20 +88,21 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `serve` | Server MCP su stdio; lo avvia l'assistente |
 | `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | Il blocco che insegna a un assistente quando proporre e cosa non salvare mai |
-| `review [--all]` | Approva, modifica o rifiuta le proposte, nel tuo terminale |
-| `import file.md` | Da markdown a proposte |
-| `facts`, `search`, `export`, `status` | Leggi, cerca, esporta e controlla cosa c'è |
+| `review [--all \| --web]` | Approva, modifica (`$EDITOR` / multi-riga) o rifiuta le proposte dal terminale o da una pagina locale su `127.0.0.1` |
+| `set <id> <text>` / `history <id>` | Salva direttamente un fatto approvato o leggi tutte le versioni salvate di un fatto |
+| `import file.md` | Da markdown a proposte (scadenza a 7 giorni in modalità locale) |
+| `facts`, `search`, `reindex`, `export`, `status` | Leggi, cerca (BM25 o ibrida con `--ollama <model>`), indicizza localmente, esporta e controlla cosa c'è |
 | `purge <id>` | Cancella un fatto per sempre |
 
 ## Locale o cloud
 
 | | Locale | Cloud |
 | --- | --- | --- |
-| Avvio | due minuti, nessun account | account Cloudflare, GitHub OAuth App, [guida al deploy](docs/deployment.md) |
-| Ricerca | ID esatto e parole (BM25) | la stessa, più embedding facoltativi (BGE-M3) |
+| Avvio | due minuti, nessun account, `--collection a,b` per più raccolte | account Cloudflare, GitHub OAuth App, [guida al deploy](docs/deployment.md) |
+| Ricerca | ID esatto e BM25, più embedding locali facoltativi con Ollama (`--ollama`) | la stessa, più embedding facoltativi (BGE-M3) |
 | Più dispositivi, ChatGPT, client remoti | no | sì |
-| Chi può approvare | chiunque possa usare un terminale come te | l'account GitHub configurato, in un browser |
-| Verificato con | OpenCode 1.19.5 e Antigravity sullo stesso file, più il client MCP SDK | OpenCode e ChatGPT; Claude previsto |
+| Chi può approvare | chiunque possa usare un terminale come te (`review` o `review --web`) | l'account GitHub configurato, in un browser |
+| Verificato con | OpenCode 1.19.5 e Antigravity sullo stesso file, più il client MCP SDK (strumenti, risorse e prompt) | OpenCode e ChatGPT; Claude previsto |
 
 [La modalità locale nel dettaglio](docs/local.md) · `npm run init` scrive per te il file di configurazione cloud
 (offline: non contatta Cloudflare e non pubblica nulla).
@@ -113,7 +114,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
   comandi come te): potrebbe aprire il file SQLite o lanciare `review`. `review` rifiuta di partire senza un terminale
   interattivo, il che evita gli incidenti ma non ferma un processo determinato. Se per te conta, usa la modalità cloud,
   dove l'approvazione è un login GitHub nel browser che l'assistente non possiede.
-- **La ricerca locale è lessicale.** Trova parole e ID, non parafrasi né altre lingue: per quelle servono gli embedding.
+- **La ricerca locale di default è lessicale.** Trova parole (BM25) e ID senza modelli; per parafrasi e altre lingue servono gli embedding, opzionali in locale con [Ollama](docs/local.md#search) (`--ollama bge-m3`) oppure nella modalità cloud.
 - **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
   testo; una prova da 5 richieste con OpenCode è riportata in [verifica](docs/verification.md), mentre l'affidabilità tra client e modelli diversi resta non misurata.
 - **Sperimentale.** Provata su macOS (arm64, Node 22.22.2) e nella CI su Ubuntu (Node 22.22.2 e 24.x); Windows non è stato provato. La modalità cloud è stata verificata su risorse
@@ -121,6 +122,14 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
   indipendente.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
   misure oneste; vedi [progetti affini](docs/scope.md).
+
+## Novità della 0.6.0
+
+- **Zero dipendenze npm a runtime** (`@cloudflare/workers-oauth-provider` spostato in `devDependencies`) e diagramma [`docs/demo.svg`](docs/demo.svg) allargato.
+- **Risorse e Prompt MCP**: `memory://<collection>`, `memory://<collection>/<fact_id>`, `memory-context` e `propose-memory` (disponibili sia in locale sia in cloud).
+- **Più raccolte in locale e scadenza a 7 giorni**: `--collection shared,project` (fino a 8 raccolte), scoperta automatica in `review`/`status`/`facts`/`search` e proposte locali valide per 7 giorni.
+- **Nuovi comandi CLI e revisione web locale**: `set <id> <text>`, `history <id>`, modifica multi-riga con `$VISUAL`/`$EDITOR` in `review` e interfaccia locale effimera `review --web` su `127.0.0.1` (`--no-open`).
+- **Ricerca semantica locale facoltativa via Ollama**: `--ollama <model>` e `reindex` (vettori su SQLite + ripiego automatico su BM25 quando Ollama non è attivo).
 
 ## Novità della 0.5.0
 
