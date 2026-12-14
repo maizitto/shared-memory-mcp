@@ -23,21 +23,26 @@ export function stableNodePath(execPath = process.execPath, searchPath = process
   return execPath;
 }
 
-export function serverArgs({ binPath = BIN_PATH, client, database, collection }) {
+export function serverArgs({ binPath = BIN_PATH, client, database, collection, ollama, ollamaHost, allowRemoteOllama }) {
   const args = [binPath, 'serve', '--client', client];
   if (database) args.push('--db', database);
   if (collection) {
     const cols = parseCollections(collection);
     if (cols.length > 1 || cols[0] !== DEFAULT_COLLECTION) args.push('--collection', cols.join(','));
   }
+  if (ollama) {
+    args.push('--ollama', String(ollama).trim());
+    if (ollamaHost) args.push('--ollama-host', String(ollamaHost).trim());
+    if (allowRemoteOllama) args.push('--allow-remote-ollama');
+  }
   return args;
 }
 
 /** A GUI client starts with a minimal PATH, so the command is the absolute path of this Node. */
-export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_PATH, database, collection } = {}) {
+export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_PATH, database, collection, ollama, ollamaHost, allowRemoteOllama } = {}) {
   if (!CLIENTS.includes(kind)) throw new Error(`Unknown client "${kind}". Choose one of: ${CLIENTS.join(', ')}.`);
   const client = kind === 'json' ? 'my-assistant' : kind;
-  const args = serverArgs({ binPath, client, database, collection });
+  const args = serverArgs({ binPath, client, database, collection, ollama, ollamaHost, allowRemoteOllama });
   const json = JSON.stringify({ mcpServers: { 'shared-memory': { command: execPath, args } } }, null, 2);
   switch (kind) {
     case 'claude-code':

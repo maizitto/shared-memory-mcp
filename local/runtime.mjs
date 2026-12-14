@@ -5,6 +5,7 @@
  */
 import { handleMemoryMcp } from '../src/memory/mcp.mjs';
 import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections } from './db.mjs';
+import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } from './ollama.mjs';
 
 export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
 export const LOCAL_PROPOSAL_TTL_MS = 7 * 86400000;
@@ -20,13 +21,36 @@ export function ownerPrincipal({ collections = [DEFAULT_COLLECTION] } = {}) {
 }
 
 /**
- * Search is lexical (BM25 over the live facts, no index to build). The semantic channel needs embeddings
- * and a vector index, which exist only in the Cloudflare deployment.
+ * Search is lexical (BM25 over the live facts, no index to build) by default.
+ * When `ollamaModel` is given, local semantic + hybrid search runs via Ollama over SQLite vectors.
  */
 export function createLocalContext(db, options = {}) {
+  const cols = parseCollections(options.collections);
+  if (options.ollamaModel || options.embedding?.fingerprint) {
+    const embedding = options.embedding ?? ollamaEmbeddingProvider({
+      model: options.ollamaModel,
+      host: options.ollamaHost,
+      allowRemote: options.allowRemoteOllama,
+      fetchImpl: options.fetchImpl
+    });
+    const vectors = options.vectors ?? sqliteVectorStore(db);
+    return {
+      db,
+      principal: assistantPrincipal({ client: options.client, collections: cols }),
+      allowedOrigins: [],
+      approvalHint: APPROVAL_HINT,
+      proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
+      defaultSearchMode: options.defaultSearchMode ?? 'hybrid',
+      minSimilarity: options.minSimilarity ?? 0.35,
+      semanticCollections: cols,
+      lexicalIndex: false,
+      embedding,
+      vectors
+    };
+  }
   return {
     db,
-    principal: assistantPrincipal(options),
+    principal: assistantPrincipal({ client: options.client, collections: cols }),
     allowedOrigins: [],
     approvalHint: APPROVAL_HINT,
     proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
@@ -39,6 +63,24 @@ export function createLocalContext(db, options = {}) {
 
 /** One JSON-RPC message in, at most one out. Notifications (no id) produce no output. */
 export async function handleLine(line, context) {
+  if (context.embedding?.fingerprint && context.vectors) {
+    try {
+      const parsed = JSON.parse(line);
+      const isHybridSearch = parsed?.method === 'tools/call'
+        && parsed?.params?.name === 'search_facts'
+        && !['lexical', 'exact'].includes(parsed?.params?.arguments?.mode);
+      const isTopicPrompt = parsed?.method === 'prompts/get'
+        && parsed?.params?.name === 'memory-context'
+        && String(parsed?.params?.arguments?.topic ?? '').trim().length >= 2;
+      if (isHybridSearch || isTopicPrompt) {
+        await syncLocalEmbeddings(context.db, {
+          embedding: context.embedding,
+          vectors: context.vectors,
+          collections: context.principal.collections
+        }).catch(() => {});
+      }
+    } catch { /* invalid JSON is handled by handleMemoryMcp below */ }
+  }
   let request;
   try {
     request = new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: line });

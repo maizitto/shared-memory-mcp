@@ -34,6 +34,7 @@ const { instructionsText } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
+const { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } = await import('../local/ollama.mjs');
 const { listFacts, currentRows, isCurrent, factView } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
 
@@ -49,7 +50,8 @@ Commands
   history <id>         Show every saved version of a fact
   import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
   facts                List approved facts
-  search <query>       Find approved facts by ID or words (BM25)
+  search <query>       Find approved facts by ID or words (hybrid semantic + BM25 with --ollama)
+  reindex              Build or refresh local vector embeddings via Ollama
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
   purge <fact-id>      Erase a fact for good (needs a terminal)
@@ -59,6 +61,9 @@ Options
   --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
   --client <label>     Name recorded as the proposer when serving
   --source <text>      Source label for "set" (default "owner terminal")
+  --ollama <model>     Local Ollama embedding model for hybrid search / reindex (loopback by default)
+  --ollama-host <url>  Ollama base URL (default http://127.0.0.1:11434)
+  --allow-remote-ollama Allow non-loopback Ollama host URL
   --web                Use the local browser review UI with "review"
   --no-open            Print the local review URL without opening a browser
 `;
@@ -67,7 +72,8 @@ let parsed;
 try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
-    source: { type: 'string' }, all: { type: 'boolean' }, web: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    source: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
+    all: { type: 'boolean' }, web: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
 const { values, positionals } = parsed;
@@ -76,6 +82,9 @@ const databasePath = values.db ?? defaultDatabasePath();
 const explicitCollections = values.collection ? parseCollections(values.collection) : null;
 const collections = explicitCollections ?? [DEFAULT_COLLECTION];
 const collection = collections[0];
+const ollamaModel = values.ollama ?? process.env.SHARED_MEMORY_OLLAMA_MODEL ?? null;
+const ollamaHost = values['ollama-host'] ?? process.env.SHARED_MEMORY_OLLAMA_HOST;
+const allowRemoteOllama = Boolean(values['allow-remote-ollama']);
 const owner = (cols = collections) => ownerPrincipal({ collections: cols });
 const singleCollection = () => {
   if (collections.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
@@ -196,20 +205,49 @@ async function search(terms) {
     const { searchFacts } = await import('../src/memory/indexer.mjs');
     const cols = explicitCollections ?? await discoverCollections(db);
     const active = owner(cols);
+    const useOllama = Boolean(ollamaModel);
+    const embedding = useOllama
+      ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama })
+      : { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } };
+    const vectors = useOllama ? sqliteVectorStore(db) : undefined;
+    if (useOllama) await syncLocalEmbeddings(db, { embedding, vectors, collections: cols }).catch(() => {});
     const hits = [];
+    let degraded = false;
     for (const col of cols) {
-      const { candidates } = await searchFacts(db, active, { collection: col, query, mode: 'lexical', limit: 10 }, {
-        defaultSearchMode: 'lexical', lexicalIndex: false,
-        embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+      const res = await searchFacts(db, active, { collection: col, query, mode: useOllama ? 'hybrid' : 'lexical', limit: 10 }, {
+        defaultSearchMode: useOllama ? 'hybrid' : 'lexical',
+        minSimilarity: useOllama ? 0.35 : 0,
+        semanticCollections: useOllama ? cols : undefined,
+        lexicalIndex: false,
+        embedding,
+        vectors
       });
-      hits.push(...candidates);
+      if (res.degraded) degraded = true;
+      hits.push(...res.candidates);
     }
+    if (degraded) console.error('(Ollama unavailable: showing lexical BM25 matches)');
     if (!hits.length) { console.log('No matching facts.'); return; }
     const multi = cols.length > 1;
     for (const fact of hits.slice(0, 10)) {
       const tag = multi ? `[${sanitize(fact.collection)}] ` : '';
       console.log(`${tag}${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
     }
+  } finally { db.close(); }
+}
+
+async function reindex() {
+  if (!ollamaModel) { console.error('Usage: shared-memory reindex --ollama <model>'); process.exit(2); }
+  const embedding = ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama });
+  const db = await openLocalDb(databasePath);
+  try {
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const vectors = sqliteVectorStore(db);
+    const res = await syncLocalEmbeddings(db, { embedding, vectors, collections: cols });
+    if (res.status === 'retry_pending') {
+      console.error(`Ollama unavailable (${res.error_code ?? 'EMBEDDING_UNAVAILABLE'}): ${res.indexed} indexed before error.`);
+      process.exit(1);
+    }
+    console.log(`Indexed ${res.indexed} fact(s) across ${cols.join(', ')} with ${embedding.fingerprint}.`);
   } finally { db.close(); }
 }
 
@@ -221,7 +259,9 @@ async function purge(id) {
   try {
     const answer = await ask(rl, `Erase "${sanitize(id)}" and all its versions for good? Type the fact ID to confirm > `);
     if (answer !== id.toLowerCase()) { console.log('Cancelled.'); return; }
-    console.log(JSON.stringify(await purgeFact(db, owner([col]), { collection: col, fact_id: id })));
+    const res = await purgeFact(db, owner([col]), { collection: col, fact_id: id });
+    await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind('local-owner', col, id).run();
+    console.log(JSON.stringify(res));
   } finally { rl.close(); db.close(); }
 }
 
@@ -267,10 +307,16 @@ async function showStatus() {
 try {
   if (values.help || !command) { console.log(USAGE); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
-    case 'serve': await serveStdio({ databasePath, client: values.client, collections }); break;
+    case 'serve': await serveStdio({ databasePath, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama }); break;
     case 'config': {
       if (!rest[0]) { console.error(`Usage: shared-memory config <${CLIENTS.join('|')}>`); process.exit(2); }
-      const { title, text } = clientConfig(rest[0], { database: values.db, collection: values.collection });
+      const { title, text } = clientConfig(rest[0], {
+        database: values.db,
+        collection: values.collection,
+        ollama: values.ollama,
+        ollamaHost: values['ollama-host'],
+        allowRemoteOllama
+      });
       console.log(`# ${title}\n${text}`); break;
     }
     case 'instructions': process.stdout.write(instructionsText({ collections })); break;
@@ -280,6 +326,7 @@ try {
     case 'import': await importFile(rest[0]); break;
     case 'facts': await facts(); break;
     case 'search': await search(rest); break;
+    case 'reindex': await reindex(); break;
     case 'export': await exportAll(); break;
     case 'status': await showStatus(); break;
     case 'purge': await purge(rest[0]); break;

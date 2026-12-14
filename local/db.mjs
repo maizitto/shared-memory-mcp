@@ -22,11 +22,27 @@ const LOCAL_SCHEMA = [
  UPDATE memory_facts SET indexed_version=NEW.version WHERE owner_id=NEW.owner_id AND collection_id=NEW.collection_id AND id=NEW.id;
 END`,
   `CREATE TRIGGER IF NOT EXISTS local_fact_versioned AFTER UPDATE OF version ON memory_facts BEGIN
- UPDATE memory_facts SET indexed_version=NEW.version WHERE owner_id=NEW.owner_id AND collection_id=NEW.collection_id AND id=NEW.id;
+ UPDATE memory_facts SET indexed_version=NEW.version,indexed_fingerprint=NULL WHERE owner_id=NEW.owner_id AND collection_id=NEW.collection_id AND id=NEW.id;
 END`,
   `CREATE TRIGGER IF NOT EXISTS local_job_done AFTER INSERT ON memory_index_jobs BEGIN
  UPDATE memory_index_jobs SET state='done' WHERE rowid=NEW.rowid;
 END`
+];
+
+const LOCAL_VECTOR_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS local_memory_vectors (
+ id TEXT PRIMARY KEY,
+ namespace TEXT NOT NULL,
+ owner_id TEXT NOT NULL,
+ collection_id TEXT NOT NULL,
+ fact_id TEXT NOT NULL,
+ version INTEGER NOT NULL,
+ chunk INTEGER NOT NULL,
+ embedding_version TEXT NOT NULL,
+ dimensions INTEGER NOT NULL,
+ values_json TEXT NOT NULL
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_local_memory_vectors_ns ON local_memory_vectors(namespace, embedding_version)`
 ];
 
 export const DEFAULT_COLLECTION = 'shared';
@@ -110,7 +126,7 @@ export class LocalDb {
   }
 
   async init() {
-    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...LOCAL_SCHEMA]) await this.prepare(sql).run();
+    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...LOCAL_SCHEMA, ...LOCAL_VECTOR_SCHEMA]) await this.prepare(sql).run();
     // Files written before these triggers existed.
     await this.prepare("UPDATE memory_facts SET indexed_version=version WHERE indexed_version!=version").run();
     await this.prepare("UPDATE memory_index_jobs SET state='done' WHERE state!='done'").run();
