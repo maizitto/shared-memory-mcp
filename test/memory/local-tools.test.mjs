@@ -180,3 +180,11 @@ test('editing a proposal during review saves the revised text and discards the o
   await call('propose_fact', { collection: 'shared', fact_id: 'aurora.window', operation: 'delete', expected_version: 2 });
   await assert.rejects(reviseAndApprove(db, (await listPending(db))[0], 'anything'), err => err instanceof MemoryError && err.code === 'INVALID_COMMAND');
 });
+
+test('package metadata advertises 0.6.0 with zero runtime dependencies', async () => {
+  const pkg = JSON.parse(await readFile(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8'));
+  assert.equal(pkg.version, '0.6.0');
+  assert.equal(pkg.dependencies, undefined);
+  const init = JSON.parse(await handleLine(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }), context));
+  assert.equal(init.result.serverInfo.version, '0.6.0');
+});
