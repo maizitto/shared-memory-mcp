@@ -4,8 +4,8 @@
  * separate step the owner performs with `shared-memory review`.
  */
 import { handleMemoryMcp } from '../src/memory/mcp.mjs';
-import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections } from './db.mjs';
-import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } from './ollama.mjs';
+import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, parseOwnerCollections } from './db.mjs';
+import { ollamaEmbeddingProvider, sqliteVectorStore } from './ollama.mjs';
 
 export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
 export const LOCAL_PROPOSAL_TTL_MS = 7 * 86400000;
@@ -17,7 +17,7 @@ export function assistantPrincipal({ client = 'stdio', collections = [DEFAULT_CO
 
 /** Owner side, used only by the interactive review command. */
 export function ownerPrincipal({ collections = [DEFAULT_COLLECTION] } = {}) {
-  return { owner_id: LOCAL_OWNER, subject: 'local-owner:review', scopes: ['memory:read', 'memory:approve', 'memory:purge', 'memory:export'], collections: parseCollections(collections) };
+  return { owner_id: LOCAL_OWNER, subject: 'local-owner:review', scopes: ['memory:read', 'memory:approve', 'memory:purge', 'memory:export'], collections: parseOwnerCollections(collections) };
 }
 
 /**
@@ -33,7 +33,7 @@ export function createLocalContext(db, options = {}) {
       allowRemote: options.allowRemoteOllama,
       fetchImpl: options.fetchImpl
     });
-    const vectors = options.vectors ?? sqliteVectorStore(db);
+    const vectors = options.vectors ?? sqliteVectorStore(db, { embedding });
     return {
       db,
       principal: assistantPrincipal({ client: options.client, collections: cols }),
@@ -63,24 +63,6 @@ export function createLocalContext(db, options = {}) {
 
 /** One JSON-RPC message in, at most one out. Notifications (no id) produce no output. */
 export async function handleLine(line, context) {
-  if (context.embedding?.fingerprint && context.vectors) {
-    try {
-      const parsed = JSON.parse(line);
-      const isHybridSearch = parsed?.method === 'tools/call'
-        && parsed?.params?.name === 'search_facts'
-        && !['lexical', 'exact'].includes(parsed?.params?.arguments?.mode);
-      const isTopicPrompt = parsed?.method === 'prompts/get'
-        && parsed?.params?.name === 'memory-context'
-        && String(parsed?.params?.arguments?.topic ?? '').trim().length >= 2;
-      if (isHybridSearch || isTopicPrompt) {
-        await syncLocalEmbeddings(context.db, {
-          embedding: context.embedding,
-          vectors: context.vectors,
-          collections: context.principal.collections
-        }).catch(() => {});
-      }
-    } catch { /* invalid JSON is handled by handleMemoryMcp below */ }
-  }
   let request;
   try {
     request = new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: line });

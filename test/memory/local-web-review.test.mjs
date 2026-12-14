@@ -74,7 +74,7 @@ test('local web review requires single-use boot token, enforces CSP/Origin/CSRF,
 
   const editRes = await app(new Request(`${ORIGIN}/edit`, {
     method: 'POST', headers: { cookie, origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
-    body: form({ csrf, collection: 'aurora', proposal_id: p2.proposal_id, content: 'Line A\nLine B' })
+    body: form({ csrf, collection: 'aurora', proposal_id: p2.proposal_id, expected_digest: p2.digest, content: 'Line A\nLine B' })
   }));
   assert.equal(editRes.status, 303);
   const saved = await call('get_fact', { collection: 'aurora', id: 'aurora.db' });
@@ -101,4 +101,50 @@ test('local web review requires single-use boot token, enforces CSP/Origin/CSRF,
   }));
   assert.equal(closeRes.status, 200);
   assert.equal(closed, true);
+});
+
+async function openReview() {
+  const response = await app(new Request(ORIGIN + '/open/' + app.bootToken));
+  const cookie = response.headers.get('set-cookie').split(';')[0];
+  const html = await (await app(new Request(ORIGIN + '/', { headers: { cookie } }))).text();
+  const post = async (path, fields, items = []) => {
+    const body = new URLSearchParams({ csrf: hiddenVal(html, 'csrf'), collection: 'shared', ...fields });
+    for (const item of items) body.append('item', item.proposal_id + ':' + item.digest);
+    const res = await app(new Request(ORIGIN + path, { method: 'POST', headers: { cookie, origin: ORIGIN }, body }));
+    assert.equal(res.status, 303);
+    return new URL(res.headers.get('location'), ORIGIN).searchParams.get('msg');
+  };
+  return { html, post };
+}
+
+test('web review shows validity and keeps invalid edits pending until a valid digest-bound edit', async () => {
+  const p = await call('propose_fact', {
+    collection: 'shared', fact_id: 'web.dates', operation: 'put', expected_version: 0,
+    content: 'Draft', source: 'fixture', valid_from: '2020-03-10', expires_at: '2099-12-01'
+  });
+  const { html, post } = await openReview();
+  assert.match(html, /Valid from.*2020-03-10.*Valid until.*2099-12-01/);
+  assert.ok(html.includes(new Date(p.expires_at_ms).toISOString()));
+  assert.match(html, /action="\/edit".*expected_digest.*maxlength="8000"/);
+  const fields = { proposal_id: p.proposal_id, expected_digest: p.digest };
+  for (const content of ['x'.repeat(8001), 'a\0b', '   ']) {
+    assert.match(await post('/edit', { ...fields, content }), /8000/);
+  }
+  assert.match(await post('/edit', { ...fields, expected_digest: 'wrong', content: 'Edited' }), /digest/);
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'web.dates' })).error, 'NOT_FOUND');
+  const content = 'x'.repeat(7998) + '\r\ny';
+  assert.match(await post('/edit', { ...fields, content }), /edited and saved/);
+  const fact = await call('get_fact', { collection: 'shared', id: 'web.dates' });
+  assert.equal(fact.content, content.replace('\r\n', '\n'));
+  assert.equal(fact.expires_at, p.command.expires_at);
+});
+
+test('bulk web review reports conflicting and stale proposals as separate outcomes', async () => {
+  const proposal = { collection: 'shared', fact_id: 'web.same', operation: 'put', expected_version: 0, source: 'fixture' };
+  const items = [];
+  for (const content of ['First', 'Second', 'Rejected']) items.push(await call('propose_fact', { ...proposal, content }));
+  const { post } = await openReview();
+  await post('/reject', { proposal_id: items[2].proposal_id });
+  assert.equal(await post('/approve-all', {}, items), 'Saved 1, approved but not written 1, skipped 1.');
+  assert.equal((await call('get_fact', { collection: 'shared', id: 'web.same' })).version, 1);
 });

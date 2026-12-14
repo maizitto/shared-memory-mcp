@@ -1,12 +1,12 @@
 /** One screen about the local memory file. Read-only. */
 import { statSync } from 'node:fs';
-import { DEFAULT_COLLECTION, parseCollections } from './db.mjs';
+import { DEFAULT_COLLECTION, parseOwnerCollections } from './db.mjs';
 import { listPending } from './review.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { currentRows, isCurrent } from '../src/memory/ledger.mjs';
 
 export async function status(db, collectionOrList = DEFAULT_COLLECTION) {
-  const cols = parseCollections(collectionOrList);
+  const cols = parseOwnerCollections(collectionOrList);
   const owner = ownerPrincipal({ collections: cols });
   const perCol = [];
   let totalFacts = 0;

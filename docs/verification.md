@@ -29,10 +29,12 @@ Observed locally on 14 December 2026 with Node 22.22.2 on macOS (arm64); no clou
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 192 native tests pass (181 before 0.6.0): 11 new, covering zero-runtime dependency / SVG width checks, MCP resources & prompts (including official stdio SDK client), multi-collection auto-discovery & 7-day local TTL, `set` / `history` & `$EDITOR` editing, ephemeral `127.0.0.1` web review, and optional Ollama hybrid retrieval / offline degradation |
-| `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass (29 workerd tests); Worker dry-run bundle (`416.91 KiB` / `94.56 KiB` gzip) contains no Node SQLite or local-mode code |
+| `npm test` | 202 native tests pass (181 before 0.6.0): 21 new, covering zero-runtime dependency / SVG width checks, MCP resources & prompts (including official stdio SDK client), multi-collection auto-discovery & 7-day local TTL, `set` / `history` & `$EDITOR` editing, ephemeral `127.0.0.1` web review, and optional Ollama hybrid retrieval / offline degradation |
+| `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build`, `check` | pass (29 workerd tests); Worker dry-run bundle (`417.50 KiB` / `94.77 KiB` gzip) contains no Node SQLite or local-mode code |
 | Local web review (`review --web`) | verified over a real loopback HTTP server on `127.0.0.1:0` with single-use bootstrap token, `HttpOnly; SameSite=Strict` cookie, dynamic SHA-256 CSP hash, `Origin` + `timingSafeEqual` CSRF checks, single/multi-line edit, reject, approve-all, and multi-collection filtering |
 | Optional local Ollama search (`--ollama`, `reindex`) | verified across `local_memory_vectors`, `/api/embed` + 404 `/api/embeddings` fallback, Italian paraphrase hybrid retrieval, v1→v2 & purge vector cleanup, and automatic BM25 fallback when Ollama is offline using committed precomputed fixture vectors over simulated loopback HTTP |
+
+The regression tests cover owner discovery across nine collections, cross-collection exact IDs, CLI request keys, concurrent indexing, changes in the model digest and vector width, and context serialization. A separate loopback HTTP check rejected an oversized form and an 8,001-character edit, then saved a valid correction in the same session. The version guard was exercised with simulated Node versions. The actual runtime was Node 22.22.2.
 
 What this does **not** show:
 

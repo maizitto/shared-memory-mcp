@@ -3,10 +3,10 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { escapeHtml as esc } from '../src/platform/html.mjs';
-import { currentRows, isCurrent, factView } from '../src/memory/ledger.mjs';
-import { parseCollections } from './db.mjs';
+import { currentRows, isCurrent, factView, MAX_CONTENT } from '../src/memory/ledger.mjs';
+import { parseOwnerCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
-import { listPending, approve, reject, approveShown, reviseAndApprove } from './review.mjs';
+import { listPending, approve, reject, approveShown, reviseAndApprove, sanitize } from './review.mjs';
 
 export const LOCAL_STYLE = `:root{--paper:#fff;--wash:#f6f6f5;--ink:#0a0a0a;--ink-2:#333;--muted:#555;--line:#e4e4e4;--accent:#ff7300;--accent-ink:#b34f00;--accent-soft:#fff1e5;--radius:16px}
 *{box-sizing:border-box}
@@ -67,13 +67,16 @@ function renderPage({ collections, pending, facts, csrf, message }) {
   const cards = pending.map(p => {
     const c = p.command, put = c.operation === 'put';
     const badge = p.problem ? '<span class="status-pill pill-blocked">cannot apply</span>' : '<span class="status-pill pill-pending">pending</span>';
-    const meta = `<dl class="meta"><div><dt>Collection</dt><dd>${esc(p.collection)}</dd></div><div><dt>Proposed by</dt><dd>${esc(p.creator)}</dd></div><div><dt>Version</dt><dd>from v${esc(c.expected_version)}</dd></div>${put ? `<div><dt>Source</dt><dd>${esc(c.source)}</dd></div>` : ''}<div><dt>Digest</dt><dd class="mono">${esc(p.digest.slice(0, 12))}</dd></div></dl>`;
+    const validity = put
+      ? `<div><dt>Valid from</dt><dd>${esc(c.valid_from)}</dd></div><div><dt>Valid until</dt><dd>${esc(c.expires_at ?? 'No expiry')}</dd></div>`
+      : '';
+    const meta = `<dl class="meta"><div><dt>Collection</dt><dd>${esc(p.collection)}</dd></div><div><dt>Proposed by</dt><dd>${esc(sanitize(p.creator))}</dd></div><div><dt>Version</dt><dd>from v${esc(c.expected_version)}</dd></div>${put ? `<div><dt>Source</dt><dd>${esc(sanitize(c.source))}</dd></div>` : ''}${validity}<div><dt>Review by</dt><dd>${new Date(p.expires_at_ms).toISOString()}</dd></div><div><dt>Digest</dt><dd class="mono">${esc(p.digest.slice(0, 12))}</dd></div></dl>`;
     const body = put
       ? (p.current
-        ? `<div class="diff"><div><div class="eyebrow">Current (v${esc(c.expected_version)})</div><pre>${esc(p.current.content)}</pre></div><div><div class="eyebrow">Proposed</div><pre>${esc(c.content)}</pre></div></div>`
-        : `<div class="eyebrow">Proposed text</div><pre>${esc(c.content)}</pre>`)
-      : (p.current ? `<div class="eyebrow">Will mark deleted (v${esc(c.expected_version)})</div><pre>${esc(p.current.content)}</pre>` : '');
-    const editBox = put && !p.problem ? `<details><summary>Edit text before saving</summary><form method="post" action="/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<textarea name="content" rows="5">${esc(c.content)}</textarea><div class="actions"><button class="button-dark">Save edited fact</button></div></form></details>` : '';
+        ? `<div class="diff"><div><div class="eyebrow">Current (v${esc(c.expected_version)})</div><pre>${esc(sanitize(p.current.content))}</pre></div><div><div class="eyebrow">Proposed</div><pre>${esc(sanitize(c.content))}</pre></div></div>`
+        : `<div class="eyebrow">Proposed text</div><pre>${esc(sanitize(c.content))}</pre>`)
+      : (p.current ? `<div class="eyebrow">Will mark deleted (v${esc(c.expected_version)})</div><pre>${esc(sanitize(p.current.content))}</pre>` : '');
+    const editBox = put && !p.problem ? `<details><summary>Edit text before saving</summary><form method="post" action="/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<textarea name="content" rows="5" maxlength="${MAX_CONTENT}" required>${esc(sanitize(c.content))}</textarea><div class="actions"><button class="button-dark">Save edited fact</button></div></form></details>` : '';
     const controls = p.problem
       ? `<p class="mono">${esc(p.problem)}</p><div class="actions"><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>`
       : `<div class="actions"><form method="post" action="/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button-dark">Approve and save</button></form><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>${editBox}`;
@@ -86,7 +89,7 @@ function renderPage({ collections, pending, facts, csrf, message }) {
     return `<form method="post" action="/approve-all">${hidden({ csrf, collection: col })}${items}<button class="button-outline">Approve all ${esc(Math.min(list.length, 60))} in ${esc(col)}</button></form>`;
   }).join('');
 
-  const stored = facts.map(f => `<article class="panel"><div class="panel-head"><h3>${esc(f.collection)} / ${esc(f.id)}</h3><span class="status-pill pill-current">v${esc(f.version)} · ${esc(f.actor)}</span></div><pre>${esc(f.content)}</pre><div class="eyebrow">source: ${esc(f.source)}</div></article>`).join('');
+  const stored = facts.map(f => `<article class="panel"><div class="panel-head"><h3>${esc(f.collection)} / ${esc(f.id)}</h3><span class="status-pill pill-current">v${esc(f.version)} · ${esc(sanitize(f.actor))}</span></div><pre>${esc(sanitize(f.content))}</pre><div class="eyebrow">source: ${esc(sanitize(f.source))}</div></article>`).join('');
 
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shared Memory — Local Review</title><style>${LOCAL_STYLE}</style>
@@ -110,7 +113,7 @@ function renderPage({ collections, pending, facts, csrf, message }) {
 
 /** Pure Request -> Response handler for local web review (testable without opening sockets). */
 export function createLocalReviewApp(db, { origin, collections, onClose } = {}) {
-  const cols = parseCollections(collections);
+  const cols = parseOwnerCollections(collections);
   const principal = ownerPrincipal({ collections: cols });
   const bootToken = randomBytes(24).toString('base64url');
   const sessionToken = randomBytes(24).toString('base64url');
@@ -153,13 +156,18 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
 
     if (url.pathname === '/approve') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
-      if (!p || !safeEq(p.digest, body.get('expected_digest'))) return redirectMsg('Proposal no longer available or digest changed.');
+      if (!p || p.problem || !safeEq(p.digest, body.get('expected_digest'))) return redirectMsg('Proposal no longer available or digest changed.');
       return redirectMsg(await approve(db, p, principal));
     }
     if (url.pathname === '/edit') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
-      const content = String(body.get('content') ?? '').trim();
-      if (!p || !content) return redirectMsg('Proposal missing or edited text empty.');
+      if (!p || p.problem || p.command.operation !== 'put' || !safeEq(p.digest, body.get('expected_digest'))) {
+        return redirectMsg('Proposal no longer available or digest changed.');
+      }
+      const content = (body.get('content') ?? '').replace(/\r\n?/g, '\n').trim();
+      if (!content || content.includes('\0') || content.length > MAX_CONTENT) {
+        return redirectMsg('Enter 1 to ' + MAX_CONTENT + ' characters without null bytes. The proposal is unchanged.');
+      }
       return redirectMsg(await reviseAndApprove(db, p, content, principal));
     }
     if (url.pathname === '/reject') {
@@ -172,7 +180,8 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
       const items = new Set(body.getAll('item'));
       const matched = pending.filter(p => p.collection === col && !p.problem && items.has(`${p.id}:${p.digest}`));
       const out = await approveShown(db, matched, principal);
-      return redirectMsg(`Saved ${out.written.length}, skipped ${out.skipped.length}.`);
+      const skipped = items.size - matched.length + out.skipped.length;
+      return redirectMsg(`Saved ${out.written.length}, approved but not written ${out.approved_not_written.length}, skipped ${skipped}.`);
     }
     if (url.pathname === '/close') {
       onClose?.();
@@ -196,20 +205,42 @@ export async function startLocalWebReview(db, { collections, openBrowser = true 
   };
   const resetIdle = () => { clearTimeout(timer); timer = setTimeout(shutdown, 15 * 60 * 1000); };
 
-  server = createServer(async (req, res) => {
-    resetIdle();
+  async function respond(req, res) {
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
+    let size = 0;
+    for await (const chunk of req) {
+      // Allow for URL encoding of the full text plus form metadata.
+      size += chunk.length;
+      if (size > 96 * 1024) {
+        res.writeHead(413, HEADERS);
+        res.end('Form too large.');
+        return;
+      }
+      chunks.push(chunk);
+    }
     const body = chunks.length ? Buffer.concat(chunks) : undefined;
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
     const request = new Request(`${app.origin}${req.url}`, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : body });
     const response = await app(request);
+    if (response.ok || response.status === 303) resetIdle();
+    const bytes = Buffer.from(await response.arrayBuffer());
     res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
-    res.end(Buffer.from(await response.arrayBuffer()));
+    res.end(bytes);
+  }
+
+  server = createServer((req, res) => {
+    respond(req, res).catch(() => {
+      if (res.destroyed || res.writableEnded) return;
+      if (!res.headersSent) res.writeHead(500, HEADERS);
+      res.end('Review could not finish. Refresh to check the current status before retrying.');
+    });
   });
 
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const { port } = server.address();
   const origin = `http://127.0.0.1:${port}`;
   app = createLocalReviewApp(db, { origin, collections, onClose: () => setTimeout(shutdown, 50) });
@@ -221,7 +252,9 @@ export async function startLocalWebReview(db, { collections, openBrowser = true 
   if (openBrowser) {
     const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
     const args = process.platform === 'win32' ? ['/c', 'start', '', openUrl] : [openUrl];
-    try { spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref(); } catch { /* ignore headless */ }
+    const browser = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    browser.once('error', () => console.error('Open the printed link manually.'));
+    browser.unref();
   }
   const onSig = () => shutdown();
   process.once('SIGINT', onSig);

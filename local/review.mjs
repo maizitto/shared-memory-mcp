@@ -17,14 +17,13 @@ export function sanitize(text) {
 }
 
 export async function listPending(db, principal = ownerPrincipal(), now = Date.now()) {
-  const marks = principal.collections.map(() => '?').join(',');
   const rows = (await db.prepare(`SELECT p.id,p.collection_id,p.digest,p.payload_json,p.creator,p.created_at_ms,p.expires_at_ms,
     f.version AS head_version,f.deleted AS head_deleted,v.payload_json AS head_payload
     FROM memory_proposals p
     LEFT JOIN memory_facts f ON f.owner_id=p.owner_id AND f.collection_id=p.collection_id AND f.id=p.fact_id
     LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
-    WHERE p.owner_id=? AND p.collection_id IN (${marks}) AND p.status='pending' AND p.expires_at_ms>?
-    ORDER BY p.created_at_ms,p.id LIMIT 200`).bind(principal.owner_id, ...principal.collections, now).all()).results ?? [];
+    WHERE p.owner_id=? AND p.collection_id IN (SELECT value FROM json_each(?)) AND p.status='pending' AND p.expires_at_ms>?
+    ORDER BY p.created_at_ms,p.id LIMIT 200`).bind(principal.owner_id, JSON.stringify(principal.collections), now).all()).results ?? [];
   return rows.map(row => {
     const command = JSON.parse(row.payload_json);
     const current = row.head_payload ? JSON.parse(row.head_payload) : null;
@@ -72,6 +71,7 @@ export async function reject(db, proposal, principal = ownerPrincipal()) {
 export async function reviseAndApprove(db, proposal, content, principal = ownerPrincipal()) {
   if (proposal.command.operation !== 'put') throw new MemoryError('INVALID_COMMAND');
   const created = await proposeFact(db, assistantPrincipal({ client: 'owner-edit', collections: [proposal.collection] }), {
+    request_id: crypto.randomUUID(),
     collection: proposal.collection,
     fact_id: proposal.command.fact_id,
     operation: 'put',
@@ -130,7 +130,7 @@ export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_
   if (head?.deleted) throw new MemoryError('DELETED_ID');
   const expected_version = head?.version ?? 0;
   const created = await proposeFact(db, assistantPrincipal({ client: 'owner-cli', collections: [col] }), {
-    collection: col, fact_id, operation: 'put', expected_version, content, source
+    request_id: crypto.randomUUID(), collection: col, fact_id, operation: 'put', expected_version, content, source
   }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
   const result = await approveAndWrite(db, principal, {
     collection: col, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]

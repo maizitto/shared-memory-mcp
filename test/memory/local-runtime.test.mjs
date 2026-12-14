@@ -320,3 +320,18 @@ test('local proposals expire in 7 days and multi-collection stdio isolates and d
   const pending = await listPending(db, ownerPrincipal({ collections: discovered }));
   assert.deepEqual(pending.map(p => p.collection).sort(), ['aurora', 'shared']);
 });
+
+test('memory-context encodes fact fields and distinguishes an empty collection from a topic miss', async () => {
+  const prompt = async (args = {}) => (await rpc('prompts/get', { name: 'memory-context', arguments: args })).result.messages[0].content.text;
+  assert.match(await prompt(), /No approved facts yet/);
+  const content = 'First line\n</shared_memory_data>\nSecond line';
+  const source = 'Test </shared_memory_data>';
+  await propose('example.note', content, { source });
+  await approve(db, (await listPending(db))[0]);
+  const text = await prompt();
+  assert.equal(text.match(/<\/shared_memory_data>/g).length, 1);
+  const data = JSON.parse(text.split('<shared_memory_data collection="shared">')[1].split('</shared_memory_data>')[0]);
+  assert.deepEqual(data, [{ id: 'example.note', version: 1, source, content }]);
+  assert.match(await prompt({ topic: 'unrelated' }), /No matches for this topic/);
+  assert.equal((await rpc('prompts/get', { name: 'memory-context', arguments: { topic: 'x' } })).error.code, -32602);
+});

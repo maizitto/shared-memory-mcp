@@ -21,7 +21,7 @@ other assistants ───────────────get_fact / search_
 
 ## Try it in two minutes
 
-No account, no cloud, no API key, no `npm install`. It needs Node 22.13 or newer and uses one SQLite file in your home folder.
+No account, no cloud, no API key, no `npm install`. It needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ and uses one SQLite file in your home folder.
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git

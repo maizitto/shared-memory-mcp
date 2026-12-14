@@ -48,8 +48,8 @@ const LOCAL_VECTOR_SCHEMA = [
 export const DEFAULT_COLLECTION = 'shared';
 export const LOCAL_OWNER = 'local-owner';
 
-/** Parse a comma-separated string or array of collection identifiers (1..8 unique valid IDs). */
-export function parseCollections(input) {
+/** Local owners can discover more collections than one MCP client can be granted. */
+export function parseOwnerCollections(input) {
   if (input === undefined || input === null || input === '') return [DEFAULT_COLLECTION];
   const raw = Array.isArray(input) ? input.flatMap(item => String(item).split(',')) : String(input).split(',');
   const out = [];
@@ -59,7 +59,12 @@ export function parseCollections(input) {
     identifier(col);
     if (!out.includes(col)) out.push(col);
   }
-  if (!out.length) return [DEFAULT_COLLECTION];
+  return out.length ? out : [DEFAULT_COLLECTION];
+}
+
+/** Limit each explicit configuration and assistant to eight collections. */
+export function parseCollections(input) {
+  const out = parseOwnerCollections(input);
   if (out.length > 8) throw new MemoryError('INVALID_ARGUMENTS');
   return out;
 }
@@ -126,10 +131,16 @@ export class LocalDb {
   }
 
   async init() {
-    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...LOCAL_SCHEMA, ...LOCAL_VECTOR_SCHEMA]) await this.prepare(sql).run();
-    // Files written before these triggers existed.
-    await this.prepare("UPDATE memory_facts SET indexed_version=version WHERE indexed_version!=version").run();
-    await this.prepare("UPDATE memory_index_jobs SET state='done' WHERE state!='done'").run();
+    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...LOCAL_VECTOR_SCHEMA]) await this.prepare(sql).run();
+    // Backfill only when installing the local triggers. Opening an existing file
+    // must not finish another process's running leases or cancel queued retries.
+    if (!this.raw.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='local_job_done'").get()) {
+      await this.batch([
+        this.prepare("UPDATE memory_facts SET indexed_version=version WHERE indexed_version!=version"),
+        this.prepare("UPDATE memory_index_jobs SET state='done' WHERE state='pending' AND attempts=0 AND NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='local_job_done')"),
+        ...LOCAL_SCHEMA.map(sql => this.prepare(sql))
+      ]);
+    }
     return this;
   }
 

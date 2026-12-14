@@ -224,3 +224,57 @@ test('setFactDirect, factHistory and multi-line $EDITOR editing work cleanly on 
   const edited = await editWithEditor('Original text', { editor: `${process.execPath} ${scriptPath}` });
   assert.equal(edited, 'Line one\nLine two');
 });
+
+test('direct owner commands do not collide with or approve a matching assistant proposal', async () => {
+  const args = { collection: 'shared', fact_id: 'owner.match', content: 'Shared text' };
+  const proposal = await call('propose_fact', { ...args, source: 'assistant', operation: 'put', expected_version: 0 });
+  assert.equal((await setFactDirect(db, args)).version, 1);
+  const fact = await call('get_fact', { collection: 'shared', id: args.fact_id });
+  assert.equal(fact.source, 'owner terminal');
+  assert.equal(fact.actor, 'connection:owner-cli');
+  const [pending] = await listPending(db);
+  assert.equal(pending.id, proposal.proposal_id);
+  assert.ok(pending.problem);
+});
+
+test('owner discovery spans nine collections while assistant grants remain limited and exact IDs win across collections', async () => {
+  const { discoverCollections } = await import('../../local/db.mjs');
+  const { ownerPrincipal } = await import('../../local/runtime.mjs');
+  const { createLocalReviewApp } = await import('../../local/web-review.mjs');
+  for (let i = 0; i < 10; i++) await setFactDirect(db, { fact_id: 'entry.' + i, content: 'Aurora special' });
+  for (let i = 0; i < 7; i++) await setFactDirect(db, { collection: 'group' + i, fact_id: 'other', content: 'Fictional' });
+  await setFactDirect(db, { collection: 'work', fact_id: 'aurora.special', content: 'Correct result' });
+  await importMarkdown(db, '- Another example', { collection: 'work' });
+  const cols = await discoverCollections(db);
+  assert.equal(cols.length, 9);
+  assert.throws(() => createLocalContext(db, { collections: cols }), { code: 'INVALID_ARGUMENTS' });
+  assert.equal((await listPending(db, ownerPrincipal({ collections: cols })))[0].collection, 'work');
+  const origin = 'http://127.0.0.1:32123';
+  const review = createLocalReviewApp(db, { origin, collections: cols });
+  const boot = await review(new Request(origin + '/open/' + review.bootToken));
+  const cookie = boot.headers.get('set-cookie').split(';')[0];
+  const html = await (await review(new Request(origin + '/', { headers: { cookie } }))).text();
+  assert.match(html, /Another example/);
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, [CLI, '--db', path, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  assert.match(run('status'), /facts +18 of 1800/);
+  assert.match(run('facts'), /\[work\] aurora.special/);
+  for (const q of ['aurora.special', 'What is aurora.special?']) {
+    assert.match(run('search', q), /^\[work\] aurora\.special/);
+  }
+  assert.doesNotMatch(run('search', 'aurora.special', '--collection', 'shared'), /Correct result/);
+});
+
+test('CLI and package require the Node releases with StatementSync.columns()', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.engines.node, '^22.16.0 || >=23.11.0');
+  for (const version of ['22.15.0', '23.10.0', '22.16.0', '23.11.0', '24.0.0']) {
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e',
+      'Object.defineProperty(process.versions,"node",{value:' + JSON.stringify(version) + '}); await import(' + JSON.stringify(new URL('../../bin/shared-memory.mjs', import.meta.url).href) + ');',
+      CLI, '--help'], { encoding: 'utf8' });
+    assert.equal(result.status, ['22.15.0', '23.10.0'].includes(version) ? 1 : 0, result.stderr);
+  }
+});

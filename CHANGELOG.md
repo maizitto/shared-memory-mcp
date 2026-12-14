@@ -23,6 +23,11 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
   - `--ollama <model>`, `--ollama-host <url>` (loopback-only by default; `--allow-remote-ollama` opt-in), and `shared-memory reindex`.
   - Stores chunked embeddings in `local_memory_vectors` inside the same SQLite file, reuses canonical retrieval/versioning, and degrades cleanly to BM25 (`degraded: true`) when Ollama is offline.
 
+- Local SQLite requires Node 22.16+ on 22.x, 23.11+ on 23.x, or 24+. The CLI checks this before opening the database.
+- Exact ID matches take priority across collections. Owner commands discover collections beyond the eight allowed in a single client grant.
+- Review shows validity dates, validates edits and reports approvals that could not be saved. Owner writes use independent request IDs.
+- Concurrent clients preserve active indexing jobs. Ollama requests reject redirects and time out after 10 seconds. Search refreshes vectors when their width or the reported model digest changes.
+
 ## 0.5.0 — 2026-12-13
 
 **Local mode: the memory on your computer in two minutes, no account.**

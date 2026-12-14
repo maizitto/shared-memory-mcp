@@ -21,7 +21,7 @@ altri assistenti ────────────────get_fact / sear
 
 ## Provalo in due minuti
 
-Nessun account, nessun cloud, nessuna chiave API, nessun `npm install`. Serve Node 22.13 o superiore e usa un solo file SQLite nella tua
+Nessun account, nessun cloud, nessuna chiave API, nessun `npm install`. Serve Node 22 dalla 22.16, Node 23 dalla 23.11 oppure Node 24 o superiore e usa un solo file SQLite nella tua
 cartella home.
 
 ```sh

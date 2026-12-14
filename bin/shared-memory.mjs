@@ -3,11 +3,11 @@
  * shared-memory: local runtime for the shared-memory MCP service.
  * Run "shared-memory --help" for the commands.
  */
-// node:sqlite needs Node 22.13 or newer. Say so plainly instead of crashing with a stack trace.
+// The SQLite adapter uses StatementSync.columns(). Say so plainly instead of crashing with a stack trace.
 {
   const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major < 22 || (major === 22 && minor < 13)) {
-    console.error(`shared-memory needs Node 22.13 or newer (this is ${process.versions.node}). Install a current Node from nodejs.org.`);
+  if (major < 22 || (major === 22 && minor < 16) || (major === 23 && minor < 11)) {
+    console.error(`shared-memory needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ (this is ${process.versions.node}). Install a current Node from nodejs.org.`);
     process.exit(1);
   }
 }
@@ -35,7 +35,7 @@ const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
 const { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } = await import('../local/ollama.mjs');
-const { listFacts, currentRows, isCurrent, factView } = await import('../src/memory/ledger.mjs');
+const { getFact, listFacts, currentRows, isCurrent, factView } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
 
 const USAGE = `shared-memory: memory your assistants can read and propose to, and only you can approve.
@@ -209,8 +209,7 @@ async function search(terms) {
     const embedding = useOllama
       ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama })
       : { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } };
-    const vectors = useOllama ? sqliteVectorStore(db) : undefined;
-    if (useOllama) await syncLocalEmbeddings(db, { embedding, vectors, collections: cols }).catch(() => {});
+    const vectors = useOllama ? sqliteVectorStore(db, { embedding }) : undefined;
     const hits = [];
     let degraded = false;
     for (const col of cols) {
@@ -223,15 +222,30 @@ async function search(terms) {
         vectors
       });
       if (res.degraded) degraded = true;
-      hits.push(...res.candidates);
+      res.candidates.forEach((fact, rank) => {
+        hits.push({ fact, rank, exact: fact.retrieval.channels.includes('exact_id') });
+      });
     }
-    if (degraded) console.error('(Ollama unavailable: showing lexical BM25 matches)');
-    if (!hits.length) { console.log('No matching facts.'); return; }
+    if (degraded) console.error('Semantic search unavailable for one or more collections. Using BM25 for those collections.');
     const multi = cols.length > 1;
-    for (const fact of hits.slice(0, 10)) {
+    // BM25 scores are collection-specific. Interleave by rank, with exact IDs first.
+    hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.rank - b.rank);
+    let shown = 0;
+    for (const { fact: candidate } of hits) {
+      // A later collection's Ollama request can outlive a correction or purge.
+      let fact;
+      try {
+        fact = await getFact(db, active, { collection: candidate.collection, id: candidate.id });
+      } catch (error) {
+        if (['NOT_FOUND', 'NOT_CURRENT'].includes(error.code)) continue;
+        throw error;
+      }
+      if (fact.version !== candidate.version) continue;
       const tag = multi ? `[${sanitize(fact.collection)}] ` : '';
       console.log(`${tag}${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
+      if (++shown === 10) break;
     }
+    if (!shown) console.log('No matching facts.');
   } finally { db.close(); }
 }
 
@@ -242,12 +256,17 @@ async function reindex() {
   try {
     const cols = explicitCollections ?? await discoverCollections(db);
     const vectors = sqliteVectorStore(db);
-    const res = await syncLocalEmbeddings(db, { embedding, vectors, collections: cols });
-    if (res.status === 'retry_pending') {
-      console.error(`Ollama unavailable (${res.error_code ?? 'EMBEDDING_UNAVAILABLE'}): ${res.indexed} indexed before error.`);
-      process.exit(1);
+    let indexed = 0;
+    for (const col of cols) {
+      const res = await syncLocalEmbeddings(db, { embedding, vectors, collections: [col], force: true });
+      indexed += res.indexed;
+      if (res.status !== 'ok') {
+        console.error(`Indexing incomplete in ${sanitize(col)} (${res.error_code ?? 'RETRY_PENDING'}). Indexed ${indexed} fact(s).`);
+        process.exitCode = 1;
+        return;
+      }
     }
-    console.log(`Indexed ${res.indexed} fact(s) across ${cols.join(', ')} with ${embedding.fingerprint}.`);
+    console.log(`Indexed ${indexed} fact(s) across ${cols.join(', ')} with ${sanitize(embedding.fingerprint)}.`);
   } finally { db.close(); }
 }
 
