@@ -25,7 +25,7 @@ const { createInterface } = await import('node:readline/promises');
 const { readFile, writeFile } = await import('node:fs/promises');
 const { basename } = await import('node:path');
 const { parseArgs } = await import('node:util');
-const { openLocalDb, defaultDatabasePath, DEFAULT_COLLECTION } = await import('../local/db.mjs');
+const { openLocalDb, defaultDatabasePath, DEFAULT_COLLECTION, parseCollections, discoverCollections } = await import('../local/db.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal } = await import('../local/runtime.mjs');
 const { listPending, describe, approve, reject, approveShown, reviseAndApprove, sanitize } = await import('../local/review.mjs');
@@ -53,7 +53,7 @@ Commands
 
 Options
   --db <path>          SQLite file (default ${defaultDatabasePath()})
-  --collection <name>  Collection (default ${DEFAULT_COLLECTION})
+  --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
   --client <label>     Name recorded as the proposer when serving
 `;
 
@@ -67,8 +67,14 @@ try {
 const { values, positionals } = parsed;
 const [command, ...rest] = positionals;
 const databasePath = values.db ?? defaultDatabasePath();
-const collection = values.collection ?? DEFAULT_COLLECTION;
-const owner = () => ownerPrincipal({ collections: [collection] });
+const explicitCollections = values.collection ? parseCollections(values.collection) : null;
+const collections = explicitCollections ?? [DEFAULT_COLLECTION];
+const collection = collections[0];
+const owner = (cols = collections) => ownerPrincipal({ collections: cols });
+const singleCollection = () => {
+  if (collections.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
+  return collections[0];
+};
 
 function requireTerminal(action) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -84,7 +90,8 @@ async function review() {
   requireTerminal('Review');
   const db = await openLocalDb(databasePath), rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const pending = await listPending(db, owner());
+    const active = owner(explicitCollections ?? await discoverCollections(db));
+    const pending = await listPending(db, active);
     if (!pending.length) { console.log('Nothing to review.'); return; }
     console.log(`${pending.length} proposal(s) waiting.\n`);
     if (values.all) {
@@ -92,7 +99,7 @@ async function review() {
       pending.forEach((proposal, i) => { console.log(`--- ${i + 1}/${pending.length} ---`); console.log(describe(proposal), '\n'); });
       const ready = pending.filter(p => !p.problem);
       if (!ready.length) { console.log('None of them can be applied.'); return; }
-      if (await ask(rl, `Approve and save the ${ready.length} shown above? Type yes > `) === 'yes') console.log(report(await approveShown(db, ready, owner())));
+      if (await ask(rl, `Approve and save the ${ready.length} shown above? Type yes > `) === 'yes') console.log(report(await approveShown(db, ready, active)));
       else console.log('Nothing approved.');
       return;
     }
@@ -101,20 +108,20 @@ async function review() {
       n++;
       console.log(`--- ${n}/${pending.length} ---`);
       console.log(describe(proposal), '\n');
-      if (proposal.problem) { if (await ask(rl, '[r]eject, [s]kip, [q]uit > ') === 'r') console.log(await reject(db, proposal, owner())); continue; }
+      if (proposal.problem) { if (await ask(rl, '[r]eject, [s]kip, [q]uit > ') === 'r') console.log(await reject(db, proposal, active)); continue; }
       const canEdit = proposal.command.operation === 'put';
       const answer = await ask(rl, canEdit ? '[a]pprove and save, [e]dit, [r]eject, [s]kip, [q]uit > ' : '[a]pprove and save, [r]eject, [s]kip, [q]uit > ');
       if (answer === 'q') break;
-      if (answer === 'a') console.log(await approve(db, proposal, owner()));
+      if (answer === 'a') console.log(await approve(db, proposal, active));
       else if (answer === 'e' && canEdit) {
         const edited = (await rl.question('New text (empty cancels) > ')).trim();
         if (!edited) console.log('Edit cancelled.');
         else {
           console.log('\n  | ' + sanitize(edited));
-          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, owner()));
+          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active));
           else console.log('Edit cancelled.');
         }
-      } else if (answer === 'r') console.log(await reject(db, proposal, owner()));
+      } else if (answer === 'r') console.log(await reject(db, proposal, active));
       console.log();
     }
   } finally { rl.close(); db.close(); }
@@ -123,10 +130,19 @@ async function review() {
 async function facts() {
   const db = await openLocalDb(databasePath);
   try {
-    const { facts: list, has_more } = await listFacts(db, owner(), { collection, limit: 50 });
-    if (!list.length) console.log('No approved facts yet.');
-    for (const fact of list) console.log(`${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
-    if (has_more) console.log('More facts exist than shown. Use "export" for all of them.');
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const active = owner(cols);
+    let shown = 0;
+    for (const col of cols) {
+      const { facts: list, has_more } = await listFacts(db, active, { collection: col, limit: 50 });
+      const tag = cols.length > 1 ? `[${sanitize(col)}] ` : '';
+      for (const fact of list) {
+        shown++;
+        console.log(`${tag}${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
+      }
+      if (has_more) console.log(`More facts exist in ${sanitize(col)} than shown. Use "export --collection ${sanitize(col)}" for all of them.`);
+    }
+    if (!shown) console.log('No approved facts yet.');
   } finally { db.close(); }
 }
 
@@ -136,34 +152,46 @@ async function search(terms) {
   const db = await openLocalDb(databasePath);
   try {
     const { searchFacts } = await import('../src/memory/indexer.mjs');
-    const { candidates } = await searchFacts(db, owner(), { collection, query, mode: 'lexical', limit: 10 }, {
-      defaultSearchMode: 'lexical', lexicalIndex: false,
-      embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
-    });
-    if (!candidates.length) { console.log('No matching facts.'); return; }
-    for (const fact of candidates) console.log(`${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const active = owner(cols);
+    const hits = [];
+    for (const col of cols) {
+      const { candidates } = await searchFacts(db, active, { collection: col, query, mode: 'lexical', limit: 10 }, {
+        defaultSearchMode: 'lexical', lexicalIndex: false,
+        embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+      });
+      hits.push(...candidates);
+    }
+    if (!hits.length) { console.log('No matching facts.'); return; }
+    const multi = cols.length > 1;
+    for (const fact of hits.slice(0, 10)) {
+      const tag = multi ? `[${sanitize(fact.collection)}] ` : '';
+      console.log(`${tag}${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
+    }
   } finally { db.close(); }
 }
 
 async function purge(id) {
   if (!id) { console.error('Usage: shared-memory purge <fact-id>'); process.exit(2); }
   requireTerminal('Purge');
+  const col = singleCollection();
   const db = await openLocalDb(databasePath), rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const answer = await ask(rl, `Erase "${sanitize(id)}" and all its versions for good? Type the fact ID to confirm > `);
     if (answer !== id.toLowerCase()) { console.log('Cancelled.'); return; }
-    console.log(JSON.stringify(await purgeFact(db, owner(), { collection, fact_id: id })));
+    console.log(JSON.stringify(await purgeFact(db, owner([col]), { collection: col, fact_id: id })));
   } finally { rl.close(); db.close(); }
 }
 
 async function exportAll() {
   const format = values.format ?? 'json';
   if (!['json', 'markdown'].includes(format)) { console.error('--format is json or markdown'); process.exit(2); }
+  const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
     const text = format === 'json'
-      ? JSON.stringify(await exportCollection(db, owner(), { collection }), null, 2)
-      : toMarkdown({ collection, facts: (await currentRows(db, 'local-owner', collection)).filter(row => isCurrent(row)).map(factView) });
+      ? JSON.stringify(await exportCollection(db, owner([col]), { collection: col }), null, 2)
+      : toMarkdown({ collection: col, facts: (await currentRows(db, 'local-owner', col)).filter(row => isCurrent(row)).map(factView) });
     if (values.out) { await writeFile(values.out, text + '\n', { mode: 0o600 }); console.error(`Wrote ${values.out}`); }
     else console.log(text);
   } finally { db.close(); }
@@ -171,20 +199,25 @@ async function exportAll() {
 
 async function importFile(file) {
   if (!file) { console.error('Usage: shared-memory import <file.md>'); process.exit(2); }
+  const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
-    const result = await importMarkdown(db, await readFile(file, 'utf8'), { name: basename(file), collection });
+    const result = await importMarkdown(db, await readFile(file, 'utf8'), { name: basename(file), collection: col });
     console.log(`${result.proposed} proposal(s) created, ${result.already_known} already known.`);
     for (const skip of result.skipped) console.log(`skipped${skip.line ? ` line ${skip.line}` : ''}: ${skip.reason}`);
-    if (result.proposed) console.log('Nothing is saved yet. Run "shared-memory review" within 24 hours to approve or reject them.');
+    if (result.proposed) console.log('Nothing is saved yet. Run "shared-memory review" within 7 days to approve or reject them.');
   } finally { db.close(); }
 }
 
 async function showStatus() {
   const db = await openLocalDb(databasePath);
   try {
-    const s = await status(db, collection);
-    console.log(`database      ${s.database}${s.bytes === null ? '' : ` (${s.bytes} bytes)`}\ncollection    ${s.collection}\nfacts         ${s.facts} of ${s.capacity}\n`
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const s = await status(db, cols);
+    const colLine = s.collections.length > 1
+      ? `collections   ${s.collections.map(c => `${c.collection} (${c.facts}/${c.capacity})`).join(', ')}`
+      : `collection    ${s.collection}`;
+    console.log(`database      ${s.database}${s.bytes === null ? '' : ` (${s.bytes} bytes)`}\n${colLine}\nfacts         ${s.facts} of ${s.capacity}\n`
       + `waiting       ${s.pending_proposals} proposal(s)${s.pending_blocked ? `, ${s.pending_blocked} that cannot be applied` : ''}${s.oldest_pending_expires_at ? `, the oldest expires ${s.oldest_pending_expires_at}` : ''}\nnode          ${s.node}`);
   } finally { db.close(); }
 }
@@ -192,13 +225,13 @@ async function showStatus() {
 try {
   if (values.help || !command) { console.log(USAGE); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
-    case 'serve': await serveStdio({ databasePath, client: values.client, collections: [collection] }); break;
+    case 'serve': await serveStdio({ databasePath, client: values.client, collections }); break;
     case 'config': {
       if (!rest[0]) { console.error(`Usage: shared-memory config <${CLIENTS.join('|')}>`); process.exit(2); }
       const { title, text } = clientConfig(rest[0], { database: values.db, collection: values.collection });
       console.log(`# ${title}\n${text}`); break;
     }
-    case 'instructions': process.stdout.write(instructionsText({ collection })); break;
+    case 'instructions': process.stdout.write(instructionsText({ collections })); break;
     case 'review': await review(); break;
     case 'import': await importFile(rest[0]); break;
     case 'facts': await facts(); break;

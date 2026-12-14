@@ -22,9 +22,9 @@ export const TOOLS=[
  {name:'list_facts',description:'Read current approved facts from D1. At most 50 returned; has_more signals truncation. The prototype caps each collection at 200 non-deleted IDs.',inputSchema:object({collection,limit:{type:'integer',minimum:1,maximum:50}},['collection']),annotations:{readOnlyHint:true}},
  {name:'search_facts',description:'Find candidates, then use get_fact. Exact IDs win, including IDs mentioned in a question (e.g. "what does decision.002 say?"); mode exact uses only IDs. Lexical uses normalized words (BM25). Hybrid combines exact IDs, lexical and semantic results, reporting degradation if semantic search is unavailable. D1 excludes stale/deleted versions. Empty results are not proof of absence.',inputSchema:object({collection,query:str,mode:{enum:SEARCH_MODES},limit:{type:'integer',minimum:1,maximum:10}},['collection','query']),annotations:{readOnlyHint:true}},
 ];
-export async function callMemoryTool(name,args,{db,principal,embedding,vectors,reviewUrl,approvalHint,minSimilarity,defaultSearchMode,semanticCollections,lexicalIndex}) {
+export async function callMemoryTool(name,args,{db,principal,embedding,vectors,reviewUrl,approvalHint,proposalTtlMs,minSimilarity,defaultSearchMode,semanticCollections,lexicalIndex}) {
  switch(name){case 'propose_fact':{
-  const p=await proposeFact(db,principal,args);
+  const p=await proposeFact(db,principal,args,proposalTtlMs!==undefined?{proposalTtlMs}:undefined);
   // Local runtime: the owner approves in a terminal, so there is no URL to show.
   if(approvalHint&&p.status==='pending')return {...p,next_step:approvalHint};
   // A direct link for the owner: opening it shows this proposal; approving it saves it.

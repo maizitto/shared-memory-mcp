@@ -1,10 +1,16 @@
+import { DEFAULT_COLLECTION, parseCollections } from './db.mjs';
+
 /** Text for an assistant's own instruction file (AGENTS.md, CLAUDE.md, a project prompt). */
-export function instructionsText({ collection = 'shared' } = {}) {
+export function instructionsText({ collection = DEFAULT_COLLECTION, collections } = {}) {
+  const cols = collections ? parseCollections(collections) : parseCollections(collection);
+  const collectionRule = cols.length === 1
+    ? `Use collection "${cols[0]}" unless the owner gave you another collection name.`
+    : `Authorized collections: ${cols.map(c => `"${c}"`).join(', ')}. Use "${cols[0]}" for cross-project preferences and the project collection for project-specific facts.`;
   return `## Shared memory
 
 You have a shared memory (MCP server "shared-memory") that the owner reviews. Use it so decisions and
 preferences survive between sessions and between assistants.
-Use collection "${collection}" unless the owner gave you another collection name.
+${collectionRule}
 
 Before advising on a project, look for what is already known: search_facts with a few words, or list_facts.
 Cite the fact id, version and source when you rely on one.

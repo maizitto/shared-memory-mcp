@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import { realpathSync, existsSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { DEFAULT_COLLECTION, parseCollections } from './db.mjs';
 
 export const CLIENTS = ['claude-code', 'claude-desktop', 'cursor', 'codex', 'opencode', 'antigravity', 'json'];
 export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import.meta.url));
@@ -25,7 +26,10 @@ export function stableNodePath(execPath = process.execPath, searchPath = process
 export function serverArgs({ binPath = BIN_PATH, client, database, collection }) {
   const args = [binPath, 'serve', '--client', client];
   if (database) args.push('--db', database);
-  if (collection) args.push('--collection', collection);
+  if (collection) {
+    const cols = parseCollections(collection);
+    if (cols.length > 1 || cols[0] !== DEFAULT_COLLECTION) args.push('--collection', cols.join(','));
+  }
   return args;
 }
 

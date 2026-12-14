@@ -276,3 +276,47 @@ test('MCP resources and prompts expose approved facts as data and guide proposal
     assert.match(pGet.messages[0].content.text, /aurora\.pace/);
   } finally { await client.close(); }
 });
+
+test('local proposals expire in 7 days and multi-collection stdio isolates and discovers collections', async () => {
+  const start = Date.now();
+  const p7 = await propose('ttl.check', 'Local proposals last seven days.');
+  const days = (p7.expires_at_ms - start) / 86400000;
+  assert.ok(days > 6.9 && days <= 7.1, `expected ~7 days, got ${days}`);
+
+  const multi = server('multi-client'); // single-collection default check first
+  await multi.close();
+
+  const { parseCollections, discoverCollections } = await import('../../local/db.mjs');
+  assert.deepEqual(parseCollections('shared, aurora, shared'), ['shared', 'aurora']);
+
+  const child = spawn(process.execPath, [CLI, 'serve', '--db', path, '--client', 'multi', '--collection', 'shared,aurora'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const waiting = new Map(); let buffer = '', next = 0;
+  child.stdout.on('data', chunk => {
+    buffer += chunk;
+    for (let at; (at = buffer.indexOf('\n')) >= 0;) {
+      const msg = JSON.parse(buffer.slice(0, at)); buffer = buffer.slice(at + 1);
+      waiting.get(msg.id)?.(msg);
+    }
+  });
+  const req = (method, params) => new Promise(resolve => {
+    const reqId = ++next; waiting.set(reqId, resolve);
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: reqId, method, params }) + '\n');
+  });
+  try {
+    const init = await req('initialize', { protocolVersion: '2025-06-18' });
+    assert.match(init.result.instructions, /Authorized collection\(s\): shared, aurora/);
+    const okAurora = (await req('tools/call', { name: 'propose_fact', arguments: { collection: 'aurora', fact_id: 'aurora.db', operation: 'put', expected_version: 0, content: 'Use SQLite.', source: 'test' } })).result;
+    assert.equal(okAurora.isError, false);
+    const deniedOther = (await req('tools/call', { name: 'list_facts', arguments: { collection: 'other' } })).result;
+    assert.equal(deniedOther.isError, true);
+    assert.match(deniedOther.structuredContent.hint, /shared, aurora/);
+  } finally {
+    await new Promise(resolve => { child.on('close', resolve); child.stdin.end(); });
+  }
+
+  const discovered = await discoverCollections(db);
+  assert.deepEqual(discovered, ['shared', 'aurora']);
+  const { ownerPrincipal } = await import('../../local/runtime.mjs');
+  const pending = await listPending(db, ownerPrincipal({ collections: discovered }));
+  assert.deepEqual(pending.map(p => p.collection).sort(), ['aurora', 'shared']);
+});

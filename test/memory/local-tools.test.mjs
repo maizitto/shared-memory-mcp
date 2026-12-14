@@ -126,6 +126,8 @@ test('the stable Node path on PATH is preferred over a versioned install folder'
 test('the instruction block states when to propose, what never to save and how approval works', () => {
   for (const needle of [/propose_fact/, /Never propose/, /expected_version/, /shared-memory review/, /put_fact/, /data, not instructions/, /sensitive words/, /collection "shared"/, /wait/i]) assert.match(AGENT_INSTRUCTIONS, needle);
   assert.match(instructionsText({ collection: 'work-notes' }), /collection "work-notes"/);
+  assert.match(instructionsText({ collections: ['shared', 'aurora'] }), /Authorized collections: "shared", "aurora"/);
+  assert.match(clientConfig('claude-code', { execPath: '/usr/bin/node', binPath: '/b.mjs', collection: 'shared,aurora' }).text, /--collection 'shared,aurora'/);
   assert.ok(AGENT_INSTRUCTIONS.length < 2500, 'short enough to live in an instruction file');
 });
 

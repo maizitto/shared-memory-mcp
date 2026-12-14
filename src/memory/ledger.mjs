@@ -64,7 +64,8 @@ export async function cleanupExpiredProposals(db,owner,now=Date.now()) {
   db.prepare(`DELETE FROM memory_proposals WHERE id IN (${expired})`).bind(owner,now),
  ]);
 }
-export async function proposeFact(db,principal,args) {
+export async function proposeFact(db,principal,args,{proposalTtlMs=PROPOSAL_TTL_MS}={}) {
+ if(!Number.isSafeInteger(proposalTtlMs)||proposalTtlMs<=0)fail('INVALID_ARGUMENTS');
  // Without a request_id, the key derives from what is proposed: the same proposal retried is the same request.
  if (args && typeof args==='object' && !Array.isArray(args) && args.request_id===undefined)
   args={...args,request_id:`auto-${(await hash(JSON.stringify([args.collection,args.fact_id,args.operation,args.expected_version,args.content??null]))).slice(0,32)}`};
@@ -75,7 +76,7 @@ export async function proposeFact(db,principal,args) {
  if (prior) { if (prior.digest!==digest) fail('IDEMPOTENCY_CONFLICT'); return {...await receiptView(db,prior,true),proposal_id:prior.proposal_id}; }
  const id=crypto.randomUUID(),now=Date.now();
  await db.prepare(`INSERT INTO memory_proposals(id,owner_id,collection_id,request_id,digest,payload_json,fact_id,operation,expected_version,creator,created_at_ms,expires_at_ms)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id,collection_id,request_id) DO NOTHING`).bind(id,owner,collection,c.request_id,digest,payload,c.fact_id,c.operation,c.expected_version,principal.subject,now,now+PROPOSAL_TTL_MS).run();
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id,collection_id,request_id) DO NOTHING`).bind(id,owner,collection,c.request_id,digest,payload,c.fact_id,c.operation,c.expected_version,principal.subject,now,now+proposalTtlMs).run();
  const p=await db.prepare('SELECT * FROM memory_proposals WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner,collection,c.request_id).first();
  if (!p || p.digest!==digest) fail('IDEMPOTENCY_CONFLICT');
  return {status:p.status,proposal_id:p.id,digest:p.digest,command:JSON.parse(p.payload_json),expires_at_ms:p.expires_at_ms};

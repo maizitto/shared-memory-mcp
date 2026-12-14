@@ -4,18 +4,19 @@
  * separate step the owner performs with `shared-memory review`.
  */
 import { handleMemoryMcp } from '../src/memory/mcp.mjs';
-import { DEFAULT_COLLECTION, LOCAL_OWNER } from './db.mjs';
+import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections } from './db.mjs';
 
 export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
+export const LOCAL_PROPOSAL_TTL_MS = 7 * 86400000;
 
 /** Assistant side. Scopes are fixed here and never taken from tool arguments. */
 export function assistantPrincipal({ client = 'stdio', collections = [DEFAULT_COLLECTION] } = {}) {
-  return { owner_id: LOCAL_OWNER, subject: `connection:${client}`, scopes: ['memory:read', 'memory:write'], collections: [...collections] };
+  return { owner_id: LOCAL_OWNER, subject: `connection:${client}`, scopes: ['memory:read', 'memory:write'], collections: parseCollections(collections) };
 }
 
 /** Owner side, used only by the interactive review command. */
 export function ownerPrincipal({ collections = [DEFAULT_COLLECTION] } = {}) {
-  return { owner_id: LOCAL_OWNER, subject: 'local-owner:review', scopes: ['memory:read', 'memory:approve', 'memory:purge', 'memory:export'], collections: [...collections] };
+  return { owner_id: LOCAL_OWNER, subject: 'local-owner:review', scopes: ['memory:read', 'memory:approve', 'memory:purge', 'memory:export'], collections: parseCollections(collections) };
 }
 
 /**
@@ -28,6 +29,7 @@ export function createLocalContext(db, options = {}) {
     principal: assistantPrincipal(options),
     allowedOrigins: [],
     approvalHint: APPROVAL_HINT,
+    proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
     defaultSearchMode: 'lexical',
     lexicalIndex: false,
     // No embeddings locally. A null fingerprint is what makes the lexical path report no pending facts.

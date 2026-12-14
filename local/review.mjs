@@ -1,7 +1,7 @@
 /** Owner review in a terminal: list what assistants proposed, show it exactly, approve by digest or reject. */
 import { approveAndWrite, proposeFact, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
 import { discardProposal } from '../src/memory/retention.mjs';
-import { ownerPrincipal, assistantPrincipal } from './runtime.mjs';
+import { ownerPrincipal, assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
 
 /**
  * Proposal text comes from an assistant. Terminal control sequences could redraw the screen and show
@@ -76,7 +76,7 @@ export async function reviseAndApprove(db, proposal, content, principal = ownerP
     observed_at: proposal.command.observed_at,
     valid_from: proposal.command.valid_from,
     expires_at: proposal.command.expires_at
-  });
+  }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
   const result = await approveAndWrite(db, principal, {
     collection: proposal.collection,
     items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]

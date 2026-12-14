@@ -1,7 +1,7 @@
 /** Import markdown as proposals. Nothing becomes memory until the owner approves it. */
 import { proposeFact } from '../src/memory/ledger.mjs';
 import { parseMarkdown } from './markdown.mjs';
-import { assistantPrincipal } from './runtime.mjs';
+import { assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
 import { DEFAULT_COLLECTION } from './db.mjs';
 
 export async function importMarkdown(db, text, { name = 'file', collection = DEFAULT_COLLECTION } = {}) {
@@ -11,7 +11,7 @@ export async function importMarkdown(db, text, { name = 'file', collection = DEF
   const proposals = [];
   for (const item of items) {
     const result = await proposeFact(db, principal, { collection, fact_id: item.fact_id, operation: 'put', expected_version: 0,
-      content: item.content, source: item.source });
+      content: item.content, source: item.source }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
     proposals.push({ fact_id: item.fact_id, status: result.status ?? 'stored', proposal_id: result.proposal_id });
   }
   return { proposed: proposals.filter(p => p.status === 'pending').length, already_known: proposals.filter(p => p.status !== 'pending').length, skipped };

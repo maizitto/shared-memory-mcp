@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { SCHEMA } from '../src/memory/schema.mjs';
 import { LEXICAL_SCHEMA } from '../src/memory/lexical-schema.mjs';
 import { RETENTION_SCHEMA } from '../src/memory/retention.mjs';
+import { identifier, MemoryError } from '../src/memory/ledger.mjs';
 
 /**
  * Local search reads the live facts, so there is no derived index to wait for. These triggers mark each committed
@@ -30,6 +31,33 @@ END`
 
 export const DEFAULT_COLLECTION = 'shared';
 export const LOCAL_OWNER = 'local-owner';
+
+/** Parse a comma-separated string or array of collection identifiers (1..8 unique valid IDs). */
+export function parseCollections(input) {
+  if (input === undefined || input === null || input === '') return [DEFAULT_COLLECTION];
+  const raw = Array.isArray(input) ? input.flatMap(item => String(item).split(',')) : String(input).split(',');
+  const out = [];
+  for (const part of raw) {
+    const col = part.trim();
+    if (!col) continue;
+    identifier(col);
+    if (!out.includes(col)) out.push(col);
+  }
+  if (!out.length) return [DEFAULT_COLLECTION];
+  if (out.length > 8) throw new MemoryError('INVALID_ARGUMENTS');
+  return out;
+}
+
+/** Return all collections with stored facts or pending proposals in this database ("shared" first when present). */
+export async function discoverCollections(db, owner = LOCAL_OWNER, now = Date.now()) {
+  const rows = (await db.prepare(`SELECT DISTINCT collection_id FROM (
+    SELECT collection_id FROM memory_facts WHERE owner_id=? AND deleted=0
+    UNION
+    SELECT collection_id FROM memory_proposals WHERE owner_id=? AND status='pending' AND expires_at_ms>?
+  )`).bind(owner, owner, now).all()).results ?? [];
+  const cols = rows.map(r => r.collection_id).filter(Boolean).sort((a, b) => a === DEFAULT_COLLECTION ? -1 : b === DEFAULT_COLLECTION ? 1 : a.localeCompare(b));
+  return cols.length ? cols : [DEFAULT_COLLECTION];
+}
 
 export function defaultDatabasePath(env = process.env) {
   if (env.SHARED_MEMORY_DB) return env.SHARED_MEMORY_DB;
