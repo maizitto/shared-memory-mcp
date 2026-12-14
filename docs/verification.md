@@ -23,6 +23,21 @@ The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/work
 checks the current public source. The dated development observations below are
 retained as historical evidence; they do not supersede this current client status.
 
+## 0.7.0 — Living Memory
+
+Observed locally on 14 December 2026 with Node 22.22.2 on macOS (arm64). Native SQLite and local workerd/D1 only; no deployment, no cloud observation, no live model inference.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 222 native tests pass, including `living.test.mjs` (feed, cursors, purge, doctor read-only, suggestions, budget) and the living eval check |
+| `npm run test:workerd` | 30 workerd tests pass, including `get_memory_changes` through the real runtime |
+| `npm run demo`, `npm run demo:scenarios` | pass |
+| `npm run eval -- --check` | retrieval results and README tables match; labels untouched |
+| `npm run eval:living -- --check` | matches [the documented table](living-memory.md); invariants hold (budget respected, text verbatim, no deleted text) |
+| `npm run build`, `npm run check` | pass (dry-run bundle; public bundle boundary, links, fixtures, schema) |
+
+Not run: Ubuntu CI, Node 24, a live deployment, Windows.
+
 ## 0.6.0 — Local web review, MCP resources/prompts, multi-collection and optional Ollama embeddings
 
 Observed locally on 14 December 2026 with Node 22.22.2 on macOS (arm64); no cloud resource was created or changed, and `0.6.0` is prepared on branch `0.6.0`.

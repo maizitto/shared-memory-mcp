@@ -210,5 +210,5 @@ test('official MCP SDK discovers, registers, completes PKCE and lists tools thro
   const cb=await browser.go('/oauth/github/callback?'+new URLSearchParams({code:'fictional-sdk-login',state:new URL(location(up)).searchParams.get('state')}));assert.equal(cb.status,302,cb.body);
   const code=new URL(location(cb)).searchParams.get('code');assert.equal(await auth(provider,{serverUrl:new URL(RESOURCE),authorizationCode:code,fetchFn:proxy}),'AUTHORIZED');
   const client=new Client({name:'oauth-sdk-client',version:'0.1.0'});
-  try{await client.connect(new StreamableHTTPClientTransport(new URL(RESOURCE),{authProvider:provider,fetch:proxy}));assert.equal((await client.listTools()).tools.length,6);}finally{await client.close();}
+  try{await client.connect(new StreamableHTTPClientTransport(new URL(RESOURCE),{authProvider:provider,fetch:proxy}));assert.equal((await client.listTools()).tools.length,7);}finally{await client.close();}
 });

@@ -2,7 +2,7 @@
 
 **Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.6.0 · 0 runtime npm dependencies
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.7.0 · 0 runtime npm dependencies
 
 You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
 ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
@@ -89,6 +89,7 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `set <id> <text>` / `history <id>` | Write an owner-approved fact directly or inspect every saved version of a fact |
 | `import file.md` | Markdown to proposals (7-day expiry in local mode) |
 | `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
+| `doctor`, `changes`, `context` | [Living memory](docs/living-memory.md): read-only health check (duplicates, conflicts, stale), incremental changes, a context block within an estimated token budget |
 | `purge <id>` | Erase a fact for good |
 
 ## Local or cloud
@@ -118,6 +119,15 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
+
+## What's new in 0.7.0
+
+- **Living memory**, local and cloud, no schema change and still zero runtime dependencies. [Details and limits](docs/living-memory.md).
+- `shared-memory doctor`: read-only report of exact/near duplicates, possible conflicts, expired, expiring and stale facts (lexical hints; nothing is changed).
+- `changes --since` and the MCP tool `get_memory_changes`: incremental feed with per-collection cursors; deleted and purged facts return no text.
+- Smart proposals: `propose_fact` may return advisory `suggestions` (duplicates, possible conflicts). The proposal stays pending; only the owner approves.
+- `context --topic --budget` and the `memory-context` prompt `budget` argument: whole, verbatim facts within an estimated budget (characters/4), repeats removed.
+- A new fictional eval (`npm run eval:living`); the frozen retrieval labels are untouched.
 
 ## What's new in 0.6.0
 
@@ -488,8 +498,8 @@ separate approval for each fact change. See [client setup](docs/clients.md) and
 The [verification guide](docs/verification.md) and
 [ChatGPT rehearsal](docs/chatgpt-rehearsal.md) record the observed flows and evidence.
 
-The tools are `propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`
-and `search_facts` (modes `hybrid`, `lexical`, `semantic` and `exact`). The [client contract](docs/clients.md) describes transport,
+The tools are `propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`,
+`get_memory_changes` and `search_facts` (modes `hybrid`, `lexical`, `semantic` and `exact`). The [client contract](docs/clients.md) describes transport,
 confirmation and permissions. Semantic search and its scheduled job are enabled
 explicitly after considering the need, data handling and resource usage.
 
@@ -509,8 +519,8 @@ npm run check
 ```
 
 The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-runs on Ubuntu with Node 22.22.2: 152 native tests, 29 workerd tests, the SDK
-demo, three scenarios, the v1 retrieval comparison, the v2 eval check, dry-run
+runs on Ubuntu with Node 22.22.2: 222 native tests, 30 workerd tests, the SDK
+demo, three scenarios, the v1 retrieval comparison, the v2 and living-memory eval checks, dry-run
 build and package checks.
 See [verification](docs/verification.md) for observed results, scope and the
 separate cloud and app rehearsals.

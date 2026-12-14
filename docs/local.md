@@ -62,7 +62,7 @@ screen or reorder what you read.
 
 ## MCP Resources and Prompts
 
-Besides the six core tools (`propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`, `search_facts`), the MCP server exposes:
+Besides the seven core tools (`propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`, `get_memory_changes`, `search_facts`), the MCP server exposes:
 
 - **Resources (`resources/list`, `resources/read`):**
   - `memory://<collection>` returns a Markdown view of all current approved facts in that collection.
@@ -137,3 +137,9 @@ Start in two minutes with SQLite, then move your approved history to your own Cl
 
 Checked with the official MCP SDK client over stdio. See [verification](verification.md) for what has and has not been
 tried with real assistants.
+
+## Living memory (0.7.0)
+
+`shared-memory doctor` (read-only health check), `changes --since 7d` / `--cursor`, `context --topic T --budget N`, advisory
+`suggestions` on proposals and the `budget` argument of the `memory-context` prompt are described in
+[Living memory](living-memory.md), with their limits and an eval.

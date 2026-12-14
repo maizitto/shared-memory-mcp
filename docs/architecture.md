@@ -87,6 +87,12 @@ matches, latency and resource usage. Keep evaluation queries separate from those
 used to tune the similarity threshold. A benefit on fictional fixtures alone
 does not establish a benefit for personal or sensitive data.
 
+## Living memory
+
+The change feed, doctor, proposal suggestions and context budget add no table and no migration: they read the ledger
+(receipts and purge rows by rowid, current heads for text). A feed entry is always hydrated from the current head, so
+deleted and purged facts return no text. Details and limits: [living memory](living-memory.md).
+
 ## Identity and review
 
 Bearer client tokens are hashed in D1; age (maximum 30 days), revocation and

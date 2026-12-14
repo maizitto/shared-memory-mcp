@@ -71,7 +71,7 @@ collections needed; none are preselected. Access starts read-only. Enable write
 only if this client needs to propose changes. A read-only connection must be
 reauthorized with write permission before it can propose; no automatic escalation
 is performed.
-To verify a connection, ask it to list the six tools and call `list_facts` on a
+To verify a connection, ask it to list the seven tools and call `list_facts` on a
 fictional collection; then test a proposal and the separate owner approval.
 A displayed “connected” state alone does not verify a successful fact read.
 
@@ -166,10 +166,10 @@ server sessions or the 2026 message envelope. Use OpenCode's `legacy` mode, or
 `auto` with fallback; forcing `2026-07-28` is not supported. OAuth discovery can
 follow newer authorization guidance independently of the message version.
 
-The tools are `propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`
-and `search_facts`. No client receives an approval tool. Apps that only support
+The tools are `propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`,
+`get_memory_changes` (incremental changes by cursor; deleted facts return no text) and `search_facts`. No client receives an approval tool. Apps that only support
 stdio need their own HTTP bridge. Deep research modes expecting a specific
-`search`/`fetch` tool pair are a separate contract from this six-tool server.
+`search`/`fetch` tool pair are a separate contract from this seven-tool server.
 
 ## Suggested assistant instructions
 

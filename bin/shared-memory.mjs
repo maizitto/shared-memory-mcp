@@ -35,6 +35,8 @@ const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
 const { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } = await import('../local/ollama.mjs');
+const { runDoctor, doctorText, runChanges, changesText, runContext } = await import('../local/living.mjs');
+const { parseBudget } = await import('../src/memory/context.mjs');
 const { getFact, listFacts, currentRows, isCurrent, factView } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
 
@@ -54,6 +56,9 @@ Commands
   reindex              Build or refresh local vector embeddings via Ollama
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
+  doctor [--json]      Read-only health check: duplicates, possible conflicts, expired / expiring / stale facts
+  changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
+  context --topic <t> [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens
   purge <fact-id>      Erase a fact for good (needs a terminal)
 
 Options
@@ -64,6 +69,9 @@ Options
   --ollama <model>     Local Ollama embedding model for hybrid search / reindex (loopback by default)
   --ollama-host <url>  Ollama base URL (default http://127.0.0.1:11434)
   --allow-remote-ollama Allow non-loopback Ollama host URL
+  --stale-days <n>     doctor: facts unconfirmed for n days are possibly stale (default 180)
+  --expiring-days <n>  doctor: expiring within n days (default 14)
+  --since / --cursor / --topic / --budget / --limit / --json   see the commands above
   --web                Use the local browser review UI with "review"
   --no-open            Print the local review URL without opening a browser
 `;
@@ -73,7 +81,7 @@ try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
     source: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
-    all: { type: 'boolean' }, web: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, web: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
 const { values, positionals } = parsed;
@@ -270,6 +278,46 @@ async function reindex() {
   } finally { db.close(); }
 }
 
+const intOption = (name, fallback) => {
+  const raw = values[name];
+  if (raw === undefined) return fallback;
+  if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1) { console.error(`--${name} needs a positive integer.`); process.exit(2); }
+  return Number(raw);
+};
+
+async function doctor() {
+  const db = await openLocalDb(databasePath);
+  try {
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const reports = await runDoctor(db, owner(cols), cols, { staleDays: intOption('stale-days', undefined), expiringDays: intOption('expiring-days', undefined) });
+    console.log(values.json ? JSON.stringify(reports, null, 2) : doctorText(reports));
+  } finally { db.close(); }
+}
+
+async function changes() {
+  const db = await openLocalDb(databasePath);
+  try {
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const results = await runChanges(db, owner(cols), cols, { since: values.since, cursor: values.cursor, limit: values.limit ? intOption('limit') : undefined });
+    console.log(values.json ? JSON.stringify(results, null, 2) : changesText(results));
+  } finally { db.close(); }
+}
+
+async function context() {
+  if (!values.topic && values.topic !== undefined) { console.error('--topic needs text.'); process.exit(2); }
+  let budget;
+  try { budget = parseBudget(values.budget) ?? undefined; } catch { console.error('--budget is an integer from 200 to 32000 (estimated tokens).'); process.exit(2); }
+  const db = await openLocalDb(databasePath);
+  try {
+    const cols = explicitCollections ?? await discoverCollections(db);
+    if (cols.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
+    const useOllama = Boolean(ollamaModel);
+    const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, ollamaModel: useOllama ? ollamaModel : undefined, ollamaHost, allowRemoteOllama });
+    console.log(out.text);
+    if (out.stats) console.error(`~${out.stats.estimated_tokens} of ${out.stats.budget} estimated tokens (characters/4); included ${out.stats.included.length} of ${out.stats.candidates}, omitted ${out.stats.omitted_for_budget.length}, repeated ${out.stats.deduplicated.length}.`);
+  } finally { db.close(); }
+}
+
 async function purge(id) {
   if (!id) { console.error('Usage: shared-memory purge <fact-id>'); process.exit(2); }
   requireTerminal('Purge');
@@ -348,6 +396,9 @@ try {
     case 'reindex': await reindex(); break;
     case 'export': await exportAll(); break;
     case 'status': await showStatus(); break;
+    case 'doctor': await doctor(); break;
+    case 'changes': await changes(); break;
+    case 'context': await context(); break;
     case 'purge': await purge(rest[0]); break;
     default: console.error(`Unknown command: ${command}\n\n${USAGE}`); process.exit(1);
   }

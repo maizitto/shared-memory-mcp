@@ -1,0 +1,38 @@
+{
+  "format": "living-memory-eval-v1",
+  "note": "Fictional facts and labels, frozen before the first run. Never edit labels to fit results; a wrong label needs a new corpus version.",
+  "facts": [
+    {"id": "run.am", "content": "Aurora project: I prefer training in the morning."},
+    {"id": "run.am.copy", "content": "Aurora project: I prefer training in the morning."},
+    {"id": "run.am.near", "content": "Aurora project: I prefer training in the morning hours."},
+    {"id": "run.pace.a", "content": "Aurora project: easy runs are at 5:40 per km."},
+    {"id": "run.pace.b", "content": "Aurora project: easy runs are at 5:30 per km."},
+    {"id": "run.pm", "content": "Aurora project: I prefer training in the evening."},
+    {"id": "dep.fri.yes", "content": "The Aurora deployment is allowed on Fridays."},
+    {"id": "dep.fri.no", "content": "The Aurora deployment is not allowed on Fridays."},
+    {"id": "dep.it.yes", "content": "Il deploy di Aurora è sempre permesso il venerdì."},
+    {"id": "dep.it.no", "content": "Il deploy di Aurora non è mai permesso il venerdì."},
+    {"id": "stack.workers", "content": "The Aurora backend runs on Workers with D1."},
+    {"id": "stack.paraphrase", "content": "Aurora's server side is hosted on Cloudflare edge functions and a SQL database."},
+    {"id": "garden.tomato", "content": "Fictional garden: tomatoes are planted in May."},
+    {"id": "garden.basil", "content": "Fictional garden: basil is planted in May."},
+    {"id": "book.club", "content": "The fictional book club meets on the first Monday of each month."}
+  ],
+  "duplicate_pairs": [
+    ["run.am", "run.am.copy"],
+    ["run.am", "run.am.near"],
+    ["run.am.copy", "run.am.near"]
+  ],
+  "conflict_pairs": [
+    ["run.pace.a", "run.pace.b"],
+    ["run.am", "run.pm"],
+    ["run.am.copy", "run.pm"],
+    ["dep.fri.yes", "dep.fri.no"],
+    ["dep.it.yes", "dep.it.no"]
+  ],
+  "known_misses": [
+    {"pair": ["stack.workers", "stack.paraphrase"], "kind": "duplicate", "why": "paraphrase with no shared words: lexical signals cannot see it"}
+  ],
+  "context_budgets": [200, 260, 400, 1000],
+  "deleted_text": "Zebra-quartz fictional sentence that was deleted"
+}

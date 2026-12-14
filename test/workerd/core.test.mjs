@@ -92,3 +92,15 @@ test('two official JS MCP SDK clients share an approved fact over HTTP and find 
   assert.equal(result.candidates[0].id,'preference');
  }finally{await Promise.allSettled([a.close(),b?.close()]);}
 });
+test('get_memory_changes in the real runtime: incremental, read-only token, deleted text never returned',async()=>{
+ const changes=(args,token='fictional-reader')=>tool('get_memory_changes',{collection:'shared',...args},token);
+ const base=await data(changes({}));assert.equal(base.mode,'baseline');
+ const p=await approve(cmd());await data(commit(p));
+ const created=await data(changes({cursor:base.next_cursor}));
+ assert.deepEqual(created.changes.map(c=>[c.id,c.change,c.version]),[['preference','created',1]]);assert.equal(created.changes[0].content,t.preference);
+ const deletion=await approve({collection:'shared',request_id:'delete-changes',fact_id:'preference',operation:'delete',expected_version:1});await data(commit(deletion,'delete_fact'));
+ const gone=await data(changes({cursor:created.next_cursor}));
+ assert.deepEqual(gone.changes,[{id:'preference',change:'deleted',version:2}]);assert.equal(JSON.stringify(gone).includes(t.preference),false);
+ assert.equal((await changes({cursor:'forged'})).structuredContent.error,'INVALID_CURSOR');
+ assert.equal((await tool('get_memory_changes',{collection:'shared'},'fictional-other')).isError,false,'other owner has its own, empty ledger');
+});

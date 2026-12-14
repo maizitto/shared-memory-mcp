@@ -134,9 +134,9 @@ test('reopening storage preserves fact, approval, receipt and pending index job'
  try{const p=await approved(put());await commit(p);db.close();db=await new LocalD1(join(dir,'d1.sqlite3')).init();assert.equal((await read()).content,t.preference);assert.equal((await commit(p)).replayed,true);assert.equal((await ready()).status,'indexed');}
  finally{db.close();rmSync(dir,{recursive:true,force:true});db=await new LocalD1().init();}
 });
-test('MCP prototype exposes six tools and never exposes owner approval or raw storage errors',async()=>{
+test('MCP prototype exposes seven tools and never exposes owner approval or raw storage errors',async()=>{
  const ctx={db,principal:a,...search};const request=body=>new Request('http://localhost/mcp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
- let r=await handleMemoryMcp(request({jsonrpc:'2.0',id:1,method:'tools/list'}),ctx);assert.equal((await r.json()).result.tools.length,6);
+ let r=await handleMemoryMcp(request({jsonrpc:'2.0',id:1,method:'tools/list'}),ctx);assert.equal((await r.json()).result.tools.length,7);
  r=await handleMemoryMcp(request({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'approve_proposal',arguments:{}}}),ctx);assert.equal((await r.json()).result.structuredContent.error,'UNKNOWN_TOOL');
  assert.equal((await handleMemoryMcp(request({jsonrpc:'2.0',id:3,method:'ping'}),{...ctx,principal:null})).status,401);
  assert.equal((await handleMemoryMcp(new Request('http://localhost/mcp',{method:'POST',headers:{origin:'https://foreign.example'},body:'{}'}),ctx)).status,403);

@@ -3,6 +3,18 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## 0.7.0 — 2026-12-14
+
+**Living Memory: health check, incremental changes, advisory proposals and budgeted context. No schema change, zero runtime dependencies.**
+
+- `shared-memory doctor [--json] [--stale-days N] [--expiring-days N]`: read-only report of exact/near duplicates, possible conflicts, expired, expiring, not-yet-valid and possibly stale facts.
+- `shared-memory changes [--since 7d|ISO | --cursor C]` and MCP tool `get_memory_changes` (local and cloud): per-collection opaque cursors over the receipt and purge ledgers, one entry per fact read from the current head in one batched hydrate query per page. `since` is a multi-page filtered first sync with high-water marks in the cursor, then a normal cursor; positions are always rowids, never timestamps. Deleted and purged facts return id and version only. Cursors from another collection or ledger get `INVALID_CURSOR`.
+- Smart proposals: `propose_fact` may add `suggestions` (identical, near-duplicate, possible conflict, unchanged update) computed from current approved facts when the client can read. Advisory only: status stays `pending`, digest and idempotency are unchanged.
+- `shared-memory context --topic T --budget N` and the `memory-context` prompt `budget` argument: whole verbatim facts within an estimated budget (characters/4), repeats removed. Without a budget the prompt is unchanged.
+- New eval `npm run eval:living` on fictional fixtures (`evals/living-memory`); results in [docs/living-memory.md](docs/living-memory.md). Retrieval eval labels and fixtures are untouched.
+- Instructions text teaches assistants about `get_memory_changes` and suggestions. MCP `serverInfo` and package version are 0.7.0. The cloud endpoint now lists seven tools.
+- Limits: lexical hints only (paraphrases and other languages are not compared); expiry by time is not a feed event; cursors are refused after a collection restore; the token figure is an estimate.
+
 ## 0.6.0 — 2026-12-14
 
 **Zero runtime dependencies, MCP resources & prompts, local web review, multi-collection support, and optional Ollama hybrid search.**

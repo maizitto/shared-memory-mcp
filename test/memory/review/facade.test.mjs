@@ -68,7 +68,7 @@ test('/memory/mcp accepts only registered, unrevoked pmm_ tokens, no browser ori
   for (const token of [null, REVOKED, `pmm_${'z'.repeat(43)}`, `cmm_${'w'.repeat(43)}`, WRITER.slice(0, -1)]) assert.equal((await mcp(token, 'tools/list')).status, 401);
   assert.equal((await mcp(WRITER, 'tools/list', undefined, { origin: ORIGIN })).status, 403);
   const tools = (await mcp(WRITER, 'tools/list')).body.result.tools.map(x => x.name);
-  assert.deepEqual(tools, ['propose_fact', 'put_fact', 'delete_fact', 'get_fact', 'list_facts', 'search_facts']);
+  assert.deepEqual(tools, ['propose_fact', 'put_fact', 'delete_fact', 'get_fact', 'list_facts', 'get_memory_changes', 'search_facts']);
   assert.equal((await tool(READER, 'propose_fact', command())).error, 'FORBIDDEN');
   assert.equal((await tool(WRITER, 'propose_fact', { ...command(), collection: 'shared' })).error, 'FORBIDDEN');
   const p = await tool(WRITER, 'propose_fact', command());

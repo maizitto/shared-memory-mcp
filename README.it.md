@@ -2,7 +2,7 @@
 
 **Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-[Read in English](README.md) · Apache-2.0 · sperimentale 0.6.0 · 0 dipendenze npm a runtime
+[Read in English](README.md) · Apache-2.0 · sperimentale 0.7.0 · 0 dipendenze npm a runtime
 
 Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
 ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
@@ -92,6 +92,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `set <id> <text>` / `history <id>` | Salva direttamente un fatto approvato o leggi tutte le versioni salvate di un fatto |
 | `import file.md` | Da markdown a proposte (scadenza a 7 giorni in modalità locale) |
 | `facts`, `search`, `reindex`, `export`, `status` | Leggi, cerca (BM25 o ibrida con `--ollama <model>`), indicizza localmente, esporta e controlla cosa c'è |
+| `doctor`, `changes`, `context` | [Memoria viva](docs/living-memory.md): controllo in sola lettura (duplicati, conflitti, fatti vecchi), cambiamenti incrementali, blocco di contesto entro un budget di token stimato |
 | `purge <id>` | Cancella un fatto per sempre |
 
 ## Locale o cloud
@@ -122,6 +123,15 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
   indipendente.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
   misure oneste; vedi [progetti affini](docs/scope.md).
+
+## Novità della 0.7.0
+
+- **Memoria viva**, in locale e in cloud, senza modifiche allo schema e senza dipendenze a runtime. [Dettagli e limiti](docs/living-memory.md) (in inglese).
+- `shared-memory doctor`: report in sola lettura su duplicati esatti o quasi, possibili conflitti, fatti scaduti, in scadenza o vecchi (indizi lessicali; non cambia nulla).
+- `changes --since` e lo strumento MCP `get_memory_changes`: cambiamenti incrementali con cursori per collection; i fatti eliminati o cancellati non restituiscono mai il testo.
+- Proposte intelligenti: `propose_fact` può restituire `suggestions` (duplicati, possibili conflitti). La proposta resta in attesa: approva solo il proprietario.
+- `context --topic --budget` e l'argomento `budget` del prompt `memory-context`: fatti interi e testuali entro un budget stimato (caratteri/4), senza ripetizioni.
+- Nuova valutazione con dati fittizi (`npm run eval:living`); le etichette congelate del retrieval non sono toccate.
 
 ## Novità della 0.6.0
 
@@ -502,7 +512,7 @@ Le [verifiche](docs/verification.md) e il
 [resoconto ChatGPT](docs/chatgpt-rehearsal.md) documentano flussi osservati ed evidenze.
 
 Gli strumenti esposti sono `propose_fact`, `put_fact`, `delete_fact`, `get_fact`,
-`list_facts` e `search_facts` (modalità `hybrid`, `lexical`, `semantic` ed `exact`). Il [contratto dei client](docs/clients.md) descrive
+`list_facts`, `get_memory_changes` e `search_facts` (modalità `hybrid`, `lexical`, `semantic` ed `exact`). Il [contratto dei client](docs/clients.md) descrive
 trasporto, conferme e permessi. La ricerca semantica e il suo cron si attivano
 esplicitamente dopo aver valutato bisogno, trattamento dei dati e consumi.
 
@@ -527,8 +537,8 @@ Identità GitHub e backend vettoriale restano simulati. `build` usa `--dry-run`;
 Gli esiti osservati sono nelle [verifiche](docs/verification.md).
 
 Il [workflow Verify](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-esegue su Ubuntu con Node 22.22.2: 152 test nativi, 29 workerd, demo SDK,
-tre scenari, confronto della ricerca v1, controllo della valutazione v2, build
+esegue su Ubuntu con Node 22.22.2: 222 test nativi, 30 workerd, demo SDK,
+tre scenari, confronto della ricerca v1, controllo delle valutazioni v2 e della memoria viva, build
 dry-run e controlli del pacchetto.
 Le [verifiche](docs/verification.md) distinguono risultati osservati, prove
 cloud e collaudi nelle app.
