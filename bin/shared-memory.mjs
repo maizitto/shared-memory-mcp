@@ -28,7 +28,7 @@ const { parseArgs } = await import('node:util');
 const { openLocalDb, defaultDatabasePath, DEFAULT_COLLECTION, parseCollections, discoverCollections } = await import('../local/db.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal } = await import('../local/runtime.mjs');
-const { listPending, describe, approve, reject, approveShown, reviseAndApprove, sanitize } = await import('../local/review.mjs');
+const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
 const { clientConfig, CLIENTS } = await import('../local/config.mjs');
 const { instructionsText } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
@@ -44,6 +44,9 @@ Commands
   config <client>      Print ready-to-paste setup: ${CLIENTS.join(', ')}
   instructions         Print a block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   review [--all]       Approve, edit or reject what assistants proposed (needs a terminal)
+  review --web         Open an ephemeral local web UI on 127.0.0.1 to review and edit (needs a terminal)
+  set <id> <text>      Save or update a fact directly from your terminal (needs a terminal)
+  history <id>         Show every saved version of a fact
   import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
   facts                List approved facts
   search <query>       Find approved facts by ID or words (BM25)
@@ -55,13 +58,16 @@ Options
   --db <path>          SQLite file (default ${defaultDatabasePath()})
   --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
   --client <label>     Name recorded as the proposer when serving
+  --source <text>      Source label for "set" (default "owner terminal")
+  --web                Use the local browser review UI with "review"
+  --no-open            Print the local review URL without opening a browser
 `;
 
 let parsed;
 try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
-    all: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    source: { type: 'string' }, all: { type: 'boolean' }, web: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
 const { values, positionals } = parsed;
@@ -88,7 +94,15 @@ const report = result => `saved ${result.written.length}` + (result.approved_not
 
 async function review() {
   requireTerminal('Review');
-  const db = await openLocalDb(databasePath), rl = createInterface({ input: process.stdin, output: process.stdout });
+  const db = await openLocalDb(databasePath);
+  if (values.web) {
+    try {
+      const { startLocalWebReview } = await import('../local/web-review.mjs');
+      await startLocalWebReview(db, { collections: explicitCollections ?? await discoverCollections(db), openBrowser: !values['no-open'] });
+    } finally { db.close(); }
+    return;
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const active = owner(explicitCollections ?? await discoverCollections(db));
     const pending = await listPending(db, active);
@@ -114,10 +128,11 @@ async function review() {
       if (answer === 'q') break;
       if (answer === 'a') console.log(await approve(db, proposal, active));
       else if (answer === 'e' && canEdit) {
-        const edited = (await rl.question('New text (empty cancels) > ')).trim();
+        const fromEditor = await editWithEditor(proposal.command.content);
+        const edited = fromEditor !== null ? fromEditor : (await rl.question('New text (empty cancels) > ')).trim();
         if (!edited) console.log('Edit cancelled.');
         else {
-          console.log('\n  | ' + sanitize(edited));
+          console.log('\n  | ' + sanitize(edited).replace(/\n/g, '\n  | '));
           if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active));
           else console.log('Edit cancelled.');
         }
@@ -125,6 +140,33 @@ async function review() {
       console.log();
     }
   } finally { rl.close(); db.close(); }
+}
+
+async function setDirect(id, parts) {
+  const content = parts.join(' ').trim();
+  if (!id || !content) { console.error('Usage: shared-memory set <fact-id> <text...>'); process.exit(2); }
+  requireTerminal('Set');
+  const col = singleCollection();
+  const db = await openLocalDb(databasePath);
+  try {
+    const saved = await setFactDirect(db, { collection: col, fact_id: id, content, source: values.source ?? 'owner terminal' }, owner([col]));
+    console.log(`saved ${sanitize(saved.id)} (v${saved.version}, collection ${sanitize(saved.collection)})`);
+  } finally { db.close(); }
+}
+
+async function history(id) {
+  if (!id) { console.error('Usage: shared-memory history <fact-id>'); process.exit(2); }
+  const col = singleCollection();
+  const db = await openLocalDb(databasePath);
+  try {
+    const h = await factHistory(db, { collection: col, fact_id: id }, owner([col]));
+    console.log(`${sanitize(h.id)} (collection ${sanitize(h.collection)}, current v${h.current_version}${h.deleted ? ', deleted' : ''})\n`);
+    for (const v of h.versions) {
+      console.log(`v${v.version} [${v.operation}] ${v.recorded_at_utc} (${sanitize(v.actor)})`);
+      if (v.content !== null) console.log(`${sanitize(v.content)}\n  source: ${sanitize(v.source)}\n`);
+      else console.log('  (logically deleted)\n');
+    }
+  } finally { db.close(); }
 }
 
 async function facts() {
@@ -233,6 +275,8 @@ try {
     }
     case 'instructions': process.stdout.write(instructionsText({ collections })); break;
     case 'review': await review(); break;
+    case 'set': await setDirect(rest[0], rest.slice(1)); break;
+    case 'history': await history(rest[0]); break;
     case 'import': await importFile(rest[0]); break;
     case 'facts': await facts(); break;
     case 'search': await search(rest); break;

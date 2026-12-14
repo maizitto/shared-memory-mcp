@@ -1,7 +1,12 @@
 /** Owner review in a terminal: list what assistants proposed, show it exactly, approve by digest or reject. */
-import { approveAndWrite, proposeFact, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { approveAndWrite, authorize, identifier, proposeFact, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
 import { discardProposal } from '../src/memory/retention.mjs';
 import { ownerPrincipal, assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
+import { DEFAULT_COLLECTION } from './db.mjs';
 
 /**
  * Proposal text comes from an assistant. Terminal control sequences could redraw the screen and show
@@ -84,6 +89,72 @@ export async function reviseAndApprove(db, proposal, content, principal = ownerP
   if (!result.written.includes(created.proposal_id)) return 'skipped (the fact changed meanwhile; review again)';
   if (created.proposal_id !== proposal.id) await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }).catch(() => {});
   return 'edited and saved';
+}
+
+/** Read all saved versions of a fact in chronological order (newest last). */
+export async function factHistory(db, { collection = DEFAULT_COLLECTION, fact_id }, principal = ownerPrincipal({ collections: [collection] })) {
+  const [owner, col] = authorize(principal, collection, 'memory:read');
+  identifier(fact_id);
+  const head = await db.prepare('SELECT version, deleted FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(owner, col, fact_id).first();
+  if (!head) throw new MemoryError('NOT_FOUND');
+  const rows = (await db.prepare('SELECT version, operation, payload_json, actor, recorded_at_ms FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=? ORDER BY version ASC')
+    .bind(owner, col, fact_id).all()).results ?? [];
+  if (!rows.length) throw new MemoryError('NOT_FOUND');
+  return {
+    id: fact_id,
+    collection: col,
+    current_version: head.version,
+    deleted: !!head.deleted,
+    versions: rows.map(row => {
+      const payload = JSON.parse(row.payload_json);
+      return {
+        version: row.version,
+        operation: row.operation,
+        content: payload.content ?? null,
+        source: payload.source ?? null,
+        observed_at: payload.observed_at ?? null,
+        valid_from: payload.valid_from ?? null,
+        expires_at: payload.expires_at ?? null,
+        actor: row.actor,
+        recorded_at_utc: new Date(row.recorded_at_ms).toISOString()
+      };
+    })
+  };
+}
+
+/** Directly write or update a fact from the owner's terminal (propose + immediate approval in one step). */
+export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, content, source = 'owner terminal' }, principal = ownerPrincipal({ collections: [collection] })) {
+  const [owner, col] = authorize(principal, collection, 'memory:approve');
+  identifier(fact_id);
+  const head = await db.prepare('SELECT version, deleted FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(owner, col, fact_id).first();
+  if (head?.deleted) throw new MemoryError('DELETED_ID');
+  const expected_version = head?.version ?? 0;
+  const created = await proposeFact(db, assistantPrincipal({ client: 'owner-cli', collections: [col] }), {
+    collection: col, fact_id, operation: 'put', expected_version, content, source
+  }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
+  const result = await approveAndWrite(db, principal, {
+    collection: col, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]
+  });
+  if (!result.written.includes(created.proposal_id)) throw new MemoryError('VERSION_CONFLICT');
+  return { id: fact_id, collection: col, version: expected_version + 1 };
+}
+
+/** Open $VISUAL/$EDITOR on a private temp file for multi-line editing. */
+export async function editWithEditor(initialText, { editor = process.env.VISUAL || process.env.EDITOR || '' } = {}) {
+  const cmd = String(editor).trim();
+  if (!cmd) return null;
+  const parts = cmd.match(/"[^"]*"|'[^']*'|\S+/g)?.map(p => p.replace(/^(['"])(.*)\1$/, '$2')) ?? [];
+  if (!parts.length) return null;
+  const dir = mkdtempSync(join(tmpdir(), 'sm-edit-'));
+  const file = join(dir, 'fact.md');
+  try {
+    writeFileSync(file, String(initialText ?? '') + '\n', { mode: 0o600 });
+    const run = spawnSync(parts[0], [...parts.slice(1), file], { stdio: 'inherit' });
+    if (run.error || run.status !== 0) return null;
+    return readFileSync(file, 'utf8').trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**

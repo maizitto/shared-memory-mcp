@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openLocalDb } from '../../local/db.mjs';
 import { createLocalContext, handleLine } from '../../local/runtime.mjs';
-import { listPending, describe, approve, approveShown, reviseAndApprove } from '../../local/review.mjs';
+import { listPending, describe, approve, approveShown, reviseAndApprove, factHistory, setFactDirect, editWithEditor } from '../../local/review.mjs';
 import { MemoryError } from '../../src/memory/ledger.mjs';
 import { parseMarkdown, toMarkdown } from '../../local/markdown.mjs';
 import { importMarkdown } from '../../local/import.mjs';
@@ -157,12 +157,24 @@ test('the command line runs quietly: no Node notices on stderr, private export f
   assert.equal(spawnSync(process.execPath, [CLI, 'review', '--all'], { env, input: 'yes\n', encoding: 'utf8' }).status, 2);
 
   const cliDb = await openLocalDb(join(dir, 'cli.db'));
-  try { await approve(cliDb, (await listPending(cliDb))[0]); } finally { cliDb.close(); }
+  try {
+    await approve(cliDb, (await listPending(cliDb))[0]);
+    await setFactDirect(cliDb, { collection: 'shared', fact_id: 'cli.direct', content: 'First line.', source: 'cli test' });
+    await setFactDirect(cliDb, { collection: 'shared', fact_id: 'cli.direct', content: 'Second line.', source: 'cli test' });
+  } finally { cliDb.close(); }
   const found = run('search', 'command', 'line');
   assert.equal(found.status, 0);
   assert.equal(found.stderr, '');
   assert.match(found.stdout, /fictional fact for the command line/);
   assert.equal(run('search').status, 2);
+
+  const hist = run('history', 'cli.direct');
+  assert.equal(hist.status, 0);
+  assert.equal(hist.stderr, '');
+  assert.match(hist.stdout, /v1 .*First line\./s);
+  assert.match(hist.stdout, /v2 .*Second line\./s);
+  assert.equal(run('history').status, 2);
+  assert.equal(run('set', 'cli.direct', 'Blocked without TTY').status, 2);
 });
 
 test('editing a proposal during review saves the revised text and discards the original proposal', async () => {
@@ -189,4 +201,26 @@ test('package metadata advertises 0.6.0 with zero runtime dependencies', async (
   assert.equal(pkg.dependencies, undefined);
   const init = JSON.parse(await handleLine(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }), context));
   assert.equal(init.result.serverInfo.version, '0.6.0');
+});
+
+test('setFactDirect, factHistory and multi-line $EDITOR editing work cleanly on the local ledger', async () => {
+  const v1 = await setFactDirect(db, { collection: 'shared', fact_id: 'owner.note', content: 'Initial owner note.', source: 'owner terminal' });
+  assert.equal(v1.version, 1);
+  const v2 = await setFactDirect(db, { collection: 'shared', fact_id: 'owner.note', content: 'Updated owner note.' });
+  assert.equal(v2.version, 2);
+  const h = await factHistory(db, { collection: 'shared', fact_id: 'owner.note' });
+  assert.equal(h.current_version, 2);
+  assert.equal(h.versions.length, 2);
+  assert.equal(h.versions[0].content, 'Initial owner note.');
+  assert.equal(h.versions[1].content, 'Updated owner note.');
+
+  const { purgeFact } = await import('../../src/memory/retention.mjs');
+  const { ownerPrincipal } = await import('../../local/runtime.mjs');
+  await purgeFact(db, ownerPrincipal(), { collection: 'shared', fact_id: 'owner.note' });
+  await assert.rejects(setFactDirect(db, { collection: 'shared', fact_id: 'owner.note', content: 'After purge.' }), err => err instanceof MemoryError && err.code === 'DELETED_ID');
+
+  const scriptPath = join(dir, 'fake-editor.mjs');
+  await writeFile(scriptPath, 'import { writeFileSync } from "node:fs"; writeFileSync(process.argv[2], "Line one\\nLine two\\n");\n');
+  const edited = await editWithEditor('Original text', { editor: `${process.execPath} ${scriptPath}` });
+  assert.equal(edited, 'Line one\nLine two');
 });
