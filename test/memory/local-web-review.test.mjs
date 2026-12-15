@@ -2,6 +2,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { Agent, request as httpRequest } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -139,6 +141,71 @@ test('web review shows validity and keeps invalid edits pending until a valid di
   assert.equal(fact.expires_at, p.command.expires_at);
 });
 
+/** Pooled keep-alive request like a real browser; a truncated body rejects instead of passing. */
+const pooled = (agent, port, { method = 'GET', path = '/', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const r = httpRequest({ host: '127.0.0.1', port, method, path, headers, agent }, res => {
+    const chunks = [];
+    res.on('data', c => chunks.push(c));
+    res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8'), headers: res.headers }));
+    res.on('aborted', () => reject(new Error('response aborted before it was complete')));
+    res.on('error', reject);
+  });
+  r.on('error', reject);
+  r.end(body);
+});
+
+test('review --web: Done closes after a complete keep-alive response and the process exits', async () => {
+  const script = `
+    import { openLocalDb } from ${JSON.stringify(new URL('../../local/db.mjs', import.meta.url).href)};
+    import { startLocalWebReview } from ${JSON.stringify(new URL('../../local/web-review.mjs', import.meta.url).href)};
+    const db = await openLocalDb(process.argv[1]);
+    await startLocalWebReview(db, { collections: ['shared'], openBrowser: false });
+    db.close();
+    console.log('review exited');
+  `;
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script, join(dir, 'review-child.db')], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '', stderr = '';
+  child.stdout.on('data', chunk => { stdout += chunk; });
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const exited = new Promise(resolve => { child.on('exit', (code, signal) => resolve({ code, signal })); });
+  const agent = new Agent({ keepAlive: true, keepAliveMsecs: 30_000, maxSockets: 1 });
+  try {
+    const deadline = Date.now() + 4000;
+    while (!/Open once in your browser:\s+(http:\/\/127\.0\.0\.1:\d+\/open\/[A-Za-z0-9_-]+)/.test(stdout)) {
+      if (child.exitCode !== null) throw new Error(`review child exited early (${child.exitCode}) ${stderr}`);
+      if (Date.now() > deadline) throw new Error(`review did not start: ${stdout} ${stderr}`);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    const openUrl = new URL(/\n\s+(http:\/\/127\.0\.0\.1:\d+\/open\/[A-Za-z0-9_-]+)/.exec(stdout)[1]);
+    const port = Number(openUrl.port), origin = openUrl.origin;
+    const open = await pooled(agent, port, { path: openUrl.pathname });
+    assert.equal(open.status, 303);
+    const cookie = open.headers['set-cookie'][0].split(';')[0];
+    const page = await pooled(agent, port, { path: '/', headers: { cookie, connection: 'keep-alive' } });
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.connection, 'keep-alive');
+    const csrf = hiddenVal(page.text, 'csrf');
+    const body = form({ csrf });
+    const started = Date.now();
+    const closed = await pooled(agent, port, {
+      method: 'POST', path: '/close',
+      headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded', connection: 'keep-alive', 'content-length': Buffer.byteLength(body) },
+      body
+    });
+    assert.equal(closed.status, 200);
+    assert.match(closed.text, /Local review server closed\. You can close this tab\./);
+    assert.equal(closed.headers.connection, 'close');
+    const result = await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('review child did not exit')), 2000))]);
+    assert.equal(result.code, 0, stderr);
+    assert.ok(Date.now() - started < 2000);
+    assert.match(stdout, /review exited/);
+    await assert.rejects(pooled(new Agent(), port, { path: '/' }));
+  } finally {
+    agent.destroy();
+    if (child.exitCode === null) child.kill();
+  }
+});
+
 test('bulk web review reports conflicting and stale proposals as separate outcomes', async () => {
   const proposal = { collection: 'shared', fact_id: 'web.same', operation: 'put', expected_version: 0, source: 'fixture' };
   const items = [];
@@ -147,4 +214,13 @@ test('bulk web review reports conflicting and stale proposals as separate outcom
   await post('/reject', { proposal_id: items[2].proposal_id });
   assert.equal(await post('/approve-all', {}, items), 'Saved 1, approved but not written 1, skipped 1.');
   assert.equal((await call('get_fact', { collection: 'shared', id: 'web.same' })).version, 1);
+});
+
+test('review keeps its 0.7 route set and cookie name after the shared-security refactor', async () => {
+  const open = await app(new Request(ORIGIN + '/open/' + app.bootToken));
+  assert.match(open.headers.get('set-cookie'), /^sm_local_review=[A-Za-z0-9_-]{32}; HttpOnly; SameSite=Strict; Path=\/$/);
+  const cookie = open.headers.get('set-cookie').split(';')[0];
+  for (const path of ['/library', '/restore', '/settings', '/api/facts']) assert.equal((await app(new Request(ORIGIN + path, { method: 'POST', headers: { cookie, origin: ORIGIN }, body: 'csrf=x' }))).status, 403);
+  assert.equal((await app(new Request(ORIGIN + '/library', { headers: { cookie } }))).status, 405);
+  assert.equal((await app(new Request(ORIGIN + '/open/not-the-token'))).status, 403);
 });

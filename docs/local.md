@@ -138,6 +138,12 @@ Start in two minutes with SQLite, then move your approved history to your own Cl
 Checked with the official MCP SDK client over stdio. See [verification](verification.md) for what has and has not been
 tried with real assistants.
 
+## Memory Studio (0.8.0)
+
+`shared-memory ui` starts the same kind of ephemeral loopback server as `review --web`, with a full interface for browsing, reviewing, importing and exporting, plus a header theme selector (`System` / `Light` / `Dark`). Details, limits and evidence: [Memory Studio](studio.md) ([italiano](studio.it.md)).
+
+On macOS, the same local Studio can be packaged as an optional self-contained SwiftUI + WKWebView app and DMG with `node scripts/build-macos-app.mjs` (bundled official Node.js, local ad hoc signature, not notarized): see the [macOS app guide](macos-app.md) ([italiano](macos-app.it.md)).
+
 ## Living memory (0.7.0)
 
 `shared-memory doctor` (read-only health check), `changes --since 7d` / `--cursor`, `context --topic T --budget N`, advisory

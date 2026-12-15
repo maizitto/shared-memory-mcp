@@ -1,0 +1,235 @@
+/**
+ * Memory Studio owner actions. Inputs arrive already parsed from a form but are checked again here.
+ * Every write goes through the same ledger/retention/review paths as the CLI (proposal -> digest approval -> receipt);
+ * nothing in this file writes SQL except removing a purged fact's local vectors, exactly as `shared-memory purge` does.
+ * Each action returns { ok: true, ... } or { ok: false, code, status, message, field? } with a message that is safe to show.
+ */
+import { approveAndWrite, authorize, identifier, proposeFact, MemoryError, MAX_CONTENT, MAX_BATCH_APPROVALS } from '../../src/memory/ledger.mjs';
+import { discardProposal, purgeFact } from '../../src/memory/retention.mjs';
+import { listPending, approve, reject, reviseAndApprove, approveShown } from '../review.mjs';
+import { assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from '../runtime.mjs';
+import { importMarkdown } from '../import.mjs';
+import { parseMarkdown } from '../markdown.mjs';
+import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings, validateOllamaHost, DEFAULT_OLLAMA_HOST } from '../ollama.mjs';
+import { safeEq } from '../web-security.mjs';
+import { StudioError, failure } from './errors.mjs';
+import { CAPACITY, lineDiff } from './read-model.mjs';
+
+export { lineDiff as activityDiff };
+export const MAX_IMPORT_BYTES = 1024 * 1024;
+const MAX_ITEMS = 60;
+const DIGEST = /^[0-9a-f]{64}$/;
+
+/** Run an action body and turn any thrown error into the safe failure shape. */
+const guarded = (field, body) => async (...args) => {
+  try { return await body(...args); } catch (error) { return failure(error, error?.field ?? field); }
+};
+
+const normalizeText = value => String(value ?? '').replace(/\r\n?/g, '\n');
+function contentOf(value) {
+  const text = normalizeText(value).trim();
+  if (!text || text.includes('\0') || text.length > MAX_CONTENT) throw new StudioError('INVALID_TEXT', { field: 'content' });
+  return text;
+}
+const optional = value => { const text = String(value ?? '').trim(); return text === '' ? undefined : text; };
+function expectedVersion(value) {
+  const text = String(value ?? '').trim();
+  if (!/^\d{1,9}$/.test(text)) throw new StudioError('INVALID_INPUT', { field: 'expected_version' });
+  return Number(text);
+}
+const head = (db, owner, collection, id) => db.prepare('SELECT version, deleted FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(owner, collection, id).first();
+
+/** Propose as the owner's own Studio session, approve at once, and never leave an approved-but-unwritten proposal behind. */
+async function proposeAndWrite(db, principal, collection, command) {
+  const created = await proposeFact(db, assistantPrincipal({ client: 'owner-studio', collections: [collection] }),
+    { request_id: crypto.randomUUID(), collection, ...command }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
+  const result = await approveAndWrite(db, principal, { collection, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }] });
+  if (!result.written.includes(created.proposal_id)) {
+    await discardProposal(db, principal, { collection, proposal_id: created.proposal_id }).catch(() => {});
+    throw new StudioError('VERSION_CONFLICT');
+  }
+}
+
+/** Create (expected_version 0) or update a fact. A stale expected_version is VERSION_CONFLICT; nothing is overwritten silently. */
+export const saveFactDirect = guarded(undefined, async (db, principal, input) => {
+  const collection = identifier(input.collection), factId = identifier(input.fact_id);
+  const [owner] = authorize(principal, collection, 'memory:approve');
+  const expected = expectedVersion(input.expected_version);
+  const content = contentOf(input.content);
+  const source = optional(input.source) ?? 'owner studio';
+  if (source.length > 500) throw new StudioError('INVALID_TEXT', { field: 'source' });
+  const current = await head(db, owner, collection, factId);
+  if (current?.deleted) throw new StudioError('DELETED_ID', { field: 'fact_id' });
+  if ((current?.version ?? 0) !== expected) throw new StudioError('VERSION_CONFLICT');
+  if (!current) {
+    const live = (await db.prepare('SELECT COUNT(*) AS n FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0').bind(owner, collection).first()).n;
+    if (live >= CAPACITY) throw new StudioError('CAPACITY_REACHED');
+  }
+  const command = { fact_id: factId, operation: 'put', expected_version: expected, content, source };
+  for (const key of ['observed_at', 'valid_from', 'expires_at']) {
+    const value = optional(input[key]);
+    if (value !== undefined) command[key] = value;
+  }
+  try { await proposeAndWrite(db, principal, collection, command); }
+  catch (error) {
+    if (error instanceof MemoryError && ['INVALID_TIME', 'INVALID_VALIDITY'].includes(error.code)) {
+      throw new StudioError(error.code, { field: error.code === 'INVALID_VALIDITY' ? 'expires_at' : 'valid_from' });
+    }
+    if (error instanceof MemoryError && error.code === 'INVALID_TEXT') throw new StudioError('INVALID_TEXT', { field: 'source' });
+    throw error;
+  }
+  return { ok: true, id: factId, collection, version: expected + 1 };
+});
+
+export const deleteFactDirect = guarded(undefined, async (db, principal, input) => {
+  const collection = identifier(input.collection), factId = identifier(input.fact_id);
+  const [owner] = authorize(principal, collection, 'memory:approve');
+  const expected = expectedVersion(input.expected_version);
+  const current = await head(db, owner, collection, factId);
+  if (!current) throw new StudioError('NOT_FOUND');
+  if (current.deleted) throw new StudioError('DELETED_ID');
+  if (current.version !== expected) throw new StudioError('VERSION_CONFLICT');
+  await proposeAndWrite(db, principal, collection, { fact_id: factId, operation: 'delete', expected_version: expected });
+  return { ok: true, id: factId, collection, version: expected + 1 };
+});
+
+/** Second step of a purge. The first step (preview) writes nothing. Also removes local vectors, as `shared-memory purge` does. */
+export const purgeFactDirect = guarded(undefined, async (db, principal, input) => {
+  if (input.confirm !== 'permanent') throw new StudioError('INVALID_INPUT', { field: 'confirm' });
+  const collection = identifier(input.collection), factId = identifier(input.fact_id);
+  const [owner] = authorize(principal, collection, 'memory:purge');
+  const expected = expectedVersion(input.expected_version);
+  const current = await head(db, owner, collection, factId);
+  if (!current) throw new StudioError('NOT_FOUND');
+  if (current.version !== expected) throw new StudioError('VERSION_CONFLICT');
+  const result = await purgeFact(db, principal, { collection, fact_id: factId });
+  await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run();
+  return { ok: true, id: factId, collection, already_purged: result.already_purged };
+});
+
+async function findPending(db, principal, collection, proposalId) {
+  identifier(collection);
+  authorize(principal, collection, 'memory:approve');
+  identifier(proposalId);
+  return (await listPending(db, { ...principal, collections: [collection] })).find(p => p.id === proposalId && p.collection === collection) ?? null;
+}
+const digestOf = value => {
+  if (typeof value !== 'string' || !DIGEST.test(value)) throw new StudioError('INVALID_DIGEST', { field: 'expected_digest' });
+  return value;
+};
+
+export const inboxApprove = guarded(undefined, async (db, principal, input) => {
+  const digest = digestOf(input.expected_digest);
+  const p = await findPending(db, principal, input.collection, input.proposal_id);
+  if (!p || p.problem) throw new StudioError('PROPOSAL_UNAVAILABLE');
+  if (!safeEq(p.digest, digest)) throw new StudioError('DIGEST_MISMATCH');
+  const outcome = await approve(db, p, principal);
+  if (outcome === 'saved') return { ok: true, outcome: 'saved' };
+  if (outcome.startsWith('approved but not written')) return { ok: true, outcome: 'approved_not_written' };
+  throw new StudioError('PROPOSAL_UNAVAILABLE');
+});
+
+export const inboxEdit = guarded(undefined, async (db, principal, input) => {
+  const digest = digestOf(input.expected_digest);
+  const content = contentOf(input.content);
+  const p = await findPending(db, principal, input.collection, input.proposal_id);
+  if (!p || p.problem || p.command.operation !== 'put') throw new StudioError('PROPOSAL_UNAVAILABLE');
+  if (!safeEq(p.digest, digest)) throw new StudioError('DIGEST_MISMATCH');
+  const outcome = await reviseAndApprove(db, p, content, principal);
+  if (outcome === 'edited and saved') return { ok: true, outcome: 'edited' };
+  throw new StudioError('VERSION_CONFLICT');
+});
+
+export const inboxReject = guarded(undefined, async (db, principal, input) => {
+  const p = await findPending(db, principal, input.collection, input.proposal_id);
+  if (!p) return { ok: true, outcome: 'already_handled' };
+  return { ok: true, outcome: (await reject(db, p, principal)) === 'rejected' ? 'rejected' : 'already_handled' };
+});
+
+/** `items` is exactly the list of `id:digest` strings that were shown (at most 60). Anything else is skipped, never approved. */
+export const inboxApproveAll = guarded(undefined, async (db, principal, input) => {
+  const collection = identifier(input.collection);
+  authorize(principal, collection, 'memory:approve');
+  const raw = Array.isArray(input.items) ? input.items : [];
+  if (!raw.length || raw.length > MAX_ITEMS || raw.length > MAX_BATCH_APPROVALS * 2) throw new StudioError('INVALID_ARGUMENTS', { field: 'item' });
+  const shown = new Set();
+  for (const item of raw) {
+    const [id, digest, extra] = String(item).split(':');
+    if (extra !== undefined || !id || !DIGEST.test(digest ?? '')) throw new StudioError('INVALID_ARGUMENTS', { field: 'item' });
+    shown.add(`${id}:${digest}`);
+  }
+  const pending = await listPending(db, { ...principal, collections: [collection] });
+  const matched = pending.filter(p => p.collection === collection && !p.problem && shown.has(`${p.id}:${p.digest}`));
+  const out = await approveShown(db, matched, principal);
+  return { ok: true, written: out.written.length, approved_not_written: out.approved_not_written.length, skipped: shown.size - matched.length + out.skipped.length };
+});
+
+function importName(value) {
+  const name = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 120);
+  return name || 'pasted.md';
+}
+function importText(value) {
+  const text = String(value ?? '');
+  if (!text.trim()) throw new StudioError('INVALID_INPUT', { field: 'text' });
+  if (Buffer.byteLength(text) > MAX_IMPORT_BYTES) throw new StudioError('PAYLOAD_TOO_LARGE', { field: 'text' });
+  return text;
+}
+
+/** Parse only. Writes nothing. */
+export const importPreview = guarded(undefined, async (db, principal, input) => {
+  const collection = identifier(input.collection);
+  authorize(principal, collection, 'memory:read');
+  const name = importName(input.name), { items, skipped } = parseMarkdown(importText(input.text), name);
+  return { ok: true, collection, name, items, skipped };
+});
+
+/** Creates pending proposals only (the importer holds no approval). */
+export const importPropose = guarded(undefined, async (db, principal, input) => {
+  if (input.confirm !== 'propose') throw new StudioError('INVALID_INPUT', { field: 'confirm' });
+  const collection = identifier(input.collection);
+  authorize(principal, collection, 'memory:read');
+  const result = await importMarkdown(db, importText(input.text), { name: importName(input.name), collection });
+  return { ok: true, collection, proposed: result.proposed, already_known: result.already_known, skipped: result.skipped.length };
+});
+
+const modelName = value => {
+  const model = String(value ?? '').trim();
+  if (!model || model.length > 80 || /\s/.test(model)) throw new StudioError('OLLAMA_INVALID');
+  return model;
+};
+function checkedHost(options) {
+  try { return validateOllamaHost(options.ollamaHost ?? DEFAULT_OLLAMA_HOST, { allowRemote: Boolean(options.allowRemoteOllama) }); }
+  catch { throw new StudioError('OLLAMA_INVALID'); }
+}
+
+/** Reads /api/tags only. No memory text is sent anywhere. */
+export const probeOllama = guarded(undefined, async (db, principal, options = {}) => {
+  const model = modelName(options.ollamaModel), host = checkedHost(options);
+  let tags;
+  try {
+    const res = await (options.fetchImpl ?? fetch)(`${host}/api/tags`, { redirect: 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 5000) });
+    if (!res.ok) throw new Error('status');
+    tags = await res.json();
+  } catch { throw new StudioError('OLLAMA_UNAVAILABLE'); }
+  const names = (Array.isArray(tags?.models) ? tags.models : []).map(m => String(m?.name ?? m?.model ?? '')).filter(Boolean).slice(0, 50);
+  return { ok: true, models: names, model_present: names.some(n => n === model || n === `${model}:latest`) };
+});
+
+/** Rebuilds derived local vectors. Facts and lexical search are not touched. */
+export const reindexOllama = guarded(undefined, async (db, principal, options = {}) => {
+  const model = modelName(options.ollamaModel), host = checkedHost(options);
+  let embedding;
+  try { embedding = ollamaEmbeddingProvider({ model, host, allowRemote: Boolean(options.allowRemoteOllama), fetchImpl: options.fetchImpl }); }
+  catch { throw new StudioError('OLLAMA_INVALID'); }
+  const vectors = sqliteVectorStore(db);
+  let indexed = 0;
+  for (const collection of options.collections ?? principal.collections) {
+    authorize(principal, collection, 'memory:read');
+    let res;
+    try { res = await syncLocalEmbeddings(db, { embedding, vectors, owner_id: principal.owner_id, collections: [collection], force: true }); }
+    catch { throw new StudioError('OLLAMA_UNAVAILABLE'); }
+    indexed += res.indexed;
+    if (res.status !== 'ok') throw new StudioError('OLLAMA_UNAVAILABLE');
+  }
+  return { ok: true, indexed };
+});

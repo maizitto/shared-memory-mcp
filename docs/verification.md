@@ -23,6 +23,21 @@ The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/work
 checks the current public source. The dated development observations below are
 retained as historical evidence; they do not supersede this current client status.
 
+## 0.8.0 — Memory Studio
+
+Observed on 15 December 2026 on macOS (arm64), Node 22.22.2, native SQLite and local workerd, fictional data only; no deployment, no live inference (Ollama is mocked).
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 355 pass, 0 fail |
+| `npm run test:workerd` | 30 pass, 0 fail |
+| `npm run demo`, `npm run demo:scenarios` | exit 0 |
+| `npm run eval -- --check`, `npm run eval:living -- --check` | match |
+| `npm run build` | dry-run bundle succeeds |
+| `npm run check` | links, fixtures, schema, bundle boundary, sensitive patterns pass |
+
+Studio end-to-end tests use a real ephemeral server over HTTP (not a browser). Manual headless Chrome 159: ten pages at 1280 px and 375 px in Light and Dark, System/Light/Dark switching and `prefers-color-scheme` emulation, pre-paint persistence, header stability, no horizontal overflow, no console or CSP errors, keyboard shortcuts and clipboard copy work. `scripts/build-macos-app.mjs` built the self-contained SwiftUI + WKWebView app and DMG (bundled official Node.js, local ad hoc signature, not notarized; DMG SHA-256 `1b6973088c6515763c617af00f6b3a5603bac4fdbf0cb9f1bc733baf178ce546`), and `scripts/macos/verify-studio-app.mjs` verified the mounted DMG payload with real WKWebView and native lifecycle harnesses: dark theme persistence, `underPageBackgroundColor`, rapid navigation, approve, import, clipboard, downloads, native-wrapper Done removal (browser Done stays covered by Node tests), menu bar template icon/items/actions, real counts `Facts: 15 · Pending proposals: 9`, single-window hide on red close/Cmd+W, Dock reopen, notification opt-in/deduplication with an injected fake client (no system permission prompt), idle session stop + fresh session restart loading `/inbox`, and helper cleanup. Actual app quit via AppleEvent left an independent MCP stdio server on the same fictional DB alive: after quit it completed `tools/list` (7 tools), `get_fact`, `list_facts` and `propose_fact` (pending proposal persisted); SIGKILL of the app also stopped its helper. Not tested: live macOS notification permission/banner on the ad hoc build, visual mouse clicks on the status item/menu, physical Cmd+W/Cmd+Q keypress, Safari, Firefox, screen readers, Windows, Node 24, Ubuntu CI, launcher via Finder, cloud, live Ollama. See [Memory Studio](studio.md) and [macOS app](macos-app.md).
+
 ## 0.7.0 — Living Memory
 
 Observed locally on 14 December 2026 with Node 22.22.2 on macOS (arm64). Native SQLite and local workerd/D1 only; no deployment, no cloud observation, no live model inference.

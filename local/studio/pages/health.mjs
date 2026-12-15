@@ -1,0 +1,51 @@
+/** Health: read-only doctor report (duplicates, possible conflicts, expired, expiring, not yet valid, old). No mutation anywhere. */
+import { esc, text, factHref, link, pill, emptyState, tableWrap, textInput, collectionSelect, knownCollection } from '../components.mjs';
+import { noticeFrom } from '../layout.mjs';
+import { queryOne } from '../http.mjs';
+
+export const nav = { id: 'health', label: 'Health', href: '/health', order: 4 };
+
+const idLink = (col, item) => `${link(factHref(col, item.id), item.id)} <span class="mono small">v${esc(item.version)}</span>`;
+
+function pairRows(col, list, withReasons) {
+  return list.map(x => `<tr><td>${idLink(col, x.a)}</td><td>${idLink(col, x.b)}</td><td>${withReasons ? pill('possible conflict', 'pending') : esc(x.relation.replace('_', ' '))}</td><td class="mono">${esc(x.similarity)}</td>${withReasons ? `<td>${x.reasons.map(text).join('; ')}</td>` : ''}</tr>`);
+}
+const section = (id, title, count, inner) => `<section class="report-section" aria-labelledby="${id}"><h3 id="${id}">${esc(title)} (${count})</h3>${count ? inner : '<p class="muted small">None.</p>'}</section>`;
+
+function report(r) {
+  const c = r.collection, o = r.obsolescence;
+  const simple = (list, cols, row) => tableWrap(cols, list.map(row));
+  return `<article class="panel" aria-labelledby="h-${esc(c)}"><div class="panel-head"><h2 id="h-${esc(c)}">${text(c)}</h2><span class="mono small muted">${r.facts_checked} fact(s) checked</span></div>
+    ${Object.values(r.summary).every(n => n === 0) ? emptyState('No findings', 'Nothing to look at in this collection with these settings.') : ''}
+    ${section(`dup-${esc(c)}`, 'Duplicates', r.duplicates.length, tableWrap(['Fact', 'Fact', 'Relation', 'Similarity'], pairRows(c, r.duplicates, false)))}
+    ${section(`con-${esc(c)}`, 'Possible conflicts', r.conflicts.length, tableWrap(['Fact', 'Fact', 'Relation', 'Similarity', 'Why'], pairRows(c, r.conflicts, true)))}
+    ${section(`exp-${esc(c)}`, 'Expired', o.expired.length, simple(o.expired, ['Fact', 'Expired', 'Days ago'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_ago}</td></tr>`))}
+    ${section(`soon-${esc(c)}`, 'Expiring soon', o.expiring_soon.length, simple(o.expiring_soon, ['Fact', 'Expires', 'Days left'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_left}</td></tr>`))}
+    ${section(`nyv-${esc(c)}`, 'Not yet valid', o.not_yet_valid.length, simple(o.not_yet_valid, ['Fact', 'Valid from'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.valid_from)}</td></tr>`))}
+    ${section(`old-${esc(c)}`, 'Possibly stale', o.possibly_stale.length, simple(o.possibly_stale, ['Fact', 'Last confirmed', 'Days old'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`))}
+  </article>`;
+}
+
+export function mount(router, deps) {
+  router.get('/health', async ({ url }) => {
+    const principal = await deps.principal();
+    const all = [...principal.collections];
+    const collection = knownCollection(queryOne(url, 'collection') ?? '', all);
+    const stale = queryOne(url, 'stale_days') ?? '', expiring = queryOne(url, 'expiring_days') ?? '';
+    let model, error, status = 200;
+    try { model = await deps.readModel.healthModel(deps.db, principal, { collection: collection || undefined, staleDays: stale, expiringDays: expiring }); }
+    catch (e) {
+      const d = deps.errors.describeError(e);
+      if (d.status >= 500) throw e;
+      error = d.field ? `${d.message} (${d.field.replace('_', ' ')})` : d.message; status = d.status;
+    }
+    const form = `<form class="filters" method="get" action="/health" aria-label="Health settings">
+      ${all.length > 1 ? collectionSelect({ id: 'filter-collection', collections: all, selected: collection, all: true }).replace('name="filter-collection"', 'name="collection"') : ''}
+      ${textInput({ id: 'stale', name: 'stale_days', type: 'number', value: stale || '180', label: 'Stale after (days)', attrs: 'min="1" max="3650" inputmode="numeric"' })}
+      ${textInput({ id: 'expiring', name: 'expiring_days', type: 'number', value: expiring || '14', label: 'Expiring within (days)', attrs: 'min="1" max="3650" inputmode="numeric"' })}
+      <button class="button button-dark">Check</button></form>`;
+    const body = `${form}${model ? `<p class="notice" role="note"><strong>Read-only.</strong> ${text(model.note)} Items are questions for you, not conclusions.</p>${model.reports.map(report).join('')}` : ''}`;
+    return deps.render({ title: 'Health', section: 'health', index: '(04) Health', heading: 'Health',
+      description: '<span class="marker">Hints, not verdicts.</span> Duplicates, possible conflicts and facts that may be out of date. Studio changes nothing here.', body, notice: noticeFrom(url.searchParams), error }, { status });
+  });
+}

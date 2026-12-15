@@ -3,6 +3,19 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## 0.8.0 — 2026-12-15
+
+**Memory Studio: a local web app for the owner. No schema change, zero runtime dependencies, no cloud Studio.**
+
+- `shared-memory ui`: Overview, Library, Inbox, Health, Activity, Context and Settings with Import/Export, on an ephemeral loopback server with a single-use boot link, `HttpOnly`/`SameSite=Strict` cookie, Host/Origin/CSRF checks, strict CSP and a 15-minute idle limit. See [docs/studio.md](docs/studio.md).
+- **Light and dark mode** in Memory Studio: compact `System` (default), `Light` and `Dark` header selector, pre-paint `sm_studio_theme` session cookie, WCAG-checked inverted paper/ink tokens with `--on-accent`, session caching for static assets (`private, max-age=3600`), and header stability.
+- **Self-contained macOS app and DMG build**: `scripts/build-macos-app.mjs` and `scripts/macos/verify-studio-app.mjs` package Memory Studio as a SwiftUI + WKWebView app with the pinned official Node.js binary bundled; local ad hoc signature only (no Developer ID, no notarization). The native app adds a template menu bar icon with real facts/pending counts and Open/Inbox/Health/Settings/Quit actions, hides the single window on red close/Cmd+W and reopens it from Dock/menu (also after idle), removes the browser-only Done button only in the native wrapper, and stops only its own helper on Cmd+Q so independent MCP stdio servers survive. Local notifications for new proposals are explicit opt-in only (permission requested only on toggle, fixed safe content, no duplicates; best-effort on the ad hoc build). See [docs/macos-app.md](docs/macos-app.md).
+- macOS launcher `scripts/macos/Shared Memory Studio.command` (needs Node installed; unsigned).
+- **Per-version release posts**: `posts/0.8.0/` holds the English LinkedIn post and the split light/dark poster ([posts/README.md](posts/README.md)).
+- `local/web-security.mjs` shared by `review --web` and Studio; `review --web` routes, styles and cookie are unchanged.
+- Self-hosted Inter Tight and IBM Plex Mono with OFL licenses.
+- `serverInfo.version` (bumped in `src/memory/mcp.mjs`) and package version are `0.8.0`; nothing else under `src/` changed. Zero runtime npm dependencies, no schema change, no cloud Studio.
+
 ## 0.7.0 — 2026-12-14
 
 **Living Memory: health check, incremental changes, advisory proposals and budgeted context. No schema change, zero runtime dependencies.**

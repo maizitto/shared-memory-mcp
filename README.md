@@ -2,7 +2,7 @@
 
 **Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.7.0 · 0 runtime npm dependencies
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.8.0 · 0 runtime npm dependencies
 
 You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
 ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
@@ -86,6 +86,7 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | The block that teaches an assistant when to propose and what never to save |
 | `review [--all \| --web]` | Approve, edit (`$EDITOR` / multi-line) or reject proposals in your terminal or a local `127.0.0.1` browser UI |
+| `ui` | [Memory Studio](docs/studio.md): local `127.0.0.1` web app (Overview, Library, Inbox, Health, Activity, Context, Settings; light/dark mode) |
 | `set <id> <text>` / `history <id>` | Write an owner-approved fact directly or inspect every saved version of a fact |
 | `import file.md` | Markdown to proposals (7-day expiry in local mode) |
 | `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
@@ -115,10 +116,20 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - **Local search is lexical out of the box.** It finds words (BM25) and IDs by default; paraphrases and cross-language queries need embeddings, either via optional local [Ollama](docs/local.md#search) (`--ollama bge-m3`) or in the cloud mode.
 - **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
   a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
-- **Experimental.** Tested on macOS (arm64, Node 22.22.2) and Ubuntu CI (Node 22.22.2 and 24.x); Windows is untested. The cloud mode was verified on fresh resources
+- **Experimental.** Tested on macOS (arm64, Node 22.22.2); Ubuntu CI (Node 22.22.2 and 24.x) was observed through 0.7.0 and has not yet been observed for 0.8.0; Windows is untested. The cloud mode was verified on fresh resources
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
+
+## What's new in 0.8.0
+
+- **Memory Studio**: `shared-memory ui` opens a local web app on `127.0.0.1` with Overview, Library, Inbox, Health, Activity, Context and Settings (import/export included). Assistants propose, only you approve. No schema change, zero runtime dependencies, no cloud Studio. [Guide](docs/studio.md).
+- **Light and dark mode**: compact `System` (default), `Light` and `Dark` header selector, stored in a pre-paint `sm_studio_theme` session cookie, with WCAG-checked inverted paper/ink tokens (`--on-accent`).
+- A macOS double-click launcher, `scripts/macos/Shared Memory Studio.command` (needs Node already installed; unsigned, not packaged).
+- A self-contained macOS app and DMG build (`scripts/build-macos-app.mjs`): SwiftUI + WKWebView wrapper with the official Node.js binary bundled, local ad hoc signature only, no Developer ID or notarization. It adds a native macOS menu bar template icon with real facts/pending counts, Open/Inbox/Health/Settings actions, hide-on-close/Cmd+W without quitting, Dock/menu reopen after idle, opt-in local notifications for new proposals (no automatic permission prompt), and Cmd+Q that stops only the app helper (never independent MCP stdio servers). The native wrapper hides Done while browser Studio keeps it. [macOS app guide](docs/macos-app.md).
+- Shared session security (`local/web-security.mjs`) now also backs `review --web`, whose routes and behavior are unchanged.
+- Self-hosted Inter Tight and IBM Plex Mono (OFL licenses in `licenses/`); no external requests.
+- Release post and split light/dark poster in [posts/0.8.0/linkedin-en.md](posts/0.8.0/linkedin-en.md), indexed in [posts/README.md](posts/README.md).
 
 ## What's new in 0.7.0
 
@@ -519,9 +530,9 @@ npm run check
 ```
 
 The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-runs on Ubuntu with Node 22.22.2: 222 native tests, 30 workerd tests, the SDK
+runs on Ubuntu with Node 22.22.2: 355 native tests, 30 workerd tests, the SDK
 demo, three scenarios, the v1 retrieval comparison, the v2 and living-memory eval checks, dry-run
-build and package checks.
+build and package checks. That check has not yet been observed on Ubuntu for 0.8.0.
 See [verification](docs/verification.md) for observed results, scope and the
 separate cloud and app rehearsals.
 

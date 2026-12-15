@@ -9,6 +9,7 @@ the offline recovery CLI; it is not included in the Worker bundle.
 | `@cloudflare/workers-oauth-provider` 1.2.4 | Runtime authorization and resource-server protocol / token handling | MIT; [notice](licenses/cloudflare-workers-oauth-provider-MIT.txt), [source](https://github.com/cloudflare/workers-oauth-provider) |
 | `@modelcontextprotocol/sdk` 1.32.1 | Development-only demo and client interoperability tests | MIT; [source](https://github.com/modelcontextprotocol/typescript-sdk) |
 | `wrangler` 4.158.0 | Development-only bundling and local workerd/D1 tests | MIT OR Apache-2.0; [source](https://github.com/cloudflare/workers-sdk) |
+| Inter Tight, IBM Plex Mono (latin woff2 subsets) | Self-hosted fonts for Memory Studio | SIL Open Font License 1.1; [Inter Tight](licenses/InterTight-OFL.txt), [IBM Plex Mono](licenses/IBMPlexMono-OFL.txt) |
 | multilingual MiniLM L12 v2 | Precomputed 384-dimensional test vectors over fictional corpora | Apache-2.0 model; [pinned model](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42) |
 | BGE-M3 through Workers AI | Optional operator-enabled cloud embeddings | [model documentation](https://developers.cloudflare.com/workers-ai/models/bge-m3/); Cloudflare service terms apply |
 

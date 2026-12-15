@@ -2,7 +2,7 @@
 
 **Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-[Read in English](README.md) · Apache-2.0 · sperimentale 0.7.0 · 0 dipendenze npm a runtime
+[Read in English](README.md) · Apache-2.0 · sperimentale 0.8.0 · 0 dipendenze npm a runtime
 
 Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
 ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
@@ -89,6 +89,7 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | Il blocco che insegna a un assistente quando proporre e cosa non salvare mai |
 | `review [--all \| --web]` | Approva, modifica (`$EDITOR` / multi-riga) o rifiuta le proposte dal terminale o da una pagina locale su `127.0.0.1` |
+| `ui` | [Memory Studio](docs/studio.it.md): app web locale su `127.0.0.1` (Overview, Library, Inbox, Health, Activity, Context, Settings; modalità chiara/scura) |
 | `set <id> <text>` / `history <id>` | Salva direttamente un fatto approvato o leggi tutte le versioni salvate di un fatto |
 | `import file.md` | Da markdown a proposte (scadenza a 7 giorni in modalità locale) |
 | `facts`, `search`, `reindex`, `export`, `status` | Leggi, cerca (BM25 o ibrida con `--ollama <model>`), indicizza localmente, esporta e controlla cosa c'è |
@@ -118,11 +119,21 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 - **La ricerca locale di default è lessicale.** Trova parole (BM25) e ID senza modelli; per parafrasi e altre lingue servono gli embedding, opzionali in locale con [Ollama](docs/local.md#search) (`--ollama bge-m3`) oppure nella modalità cloud.
 - **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
   testo; una prova da 5 richieste con OpenCode è riportata in [verifica](docs/verification.md), mentre l'affidabilità tra client e modelli diversi resta non misurata.
-- **Sperimentale.** Provata su macOS (arm64, Node 22.22.2) e nella CI su Ubuntu (Node 22.22.2 e 24.x); Windows non è stato provato. La modalità cloud è stata verificata su risorse
+- **Sperimentale.** Provata su macOS (arm64, Node 22.22.2); la CI su Ubuntu (Node 22.22.2 e 24.x) è stata osservata fino alla 0.7.0 e non ancora per la 0.8.0; Windows non è stato provato. La modalità cloud è stata verificata su risorse
   nuove nell'account dell'autore con dati inventati e non ha una revisione indipendente. Nessun audit di sicurezza
   indipendente.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
   misure oneste; vedi [progetti affini](docs/scope.md).
+
+## Novità della 0.8.0
+
+- **Memory Studio**: `shared-memory ui` apre un'app web locale su `127.0.0.1` con Panoramica (Overview), Library, Inbox, Health, Activity, Context e Settings (import/export inclusi). Gli assistenti propongono, approvi solo tu. Nessuna modifica allo schema, zero dipendenze a runtime, nessun Studio in cloud. [Guida](docs/studio.it.md).
+- **Modalità chiara e scura**: selettore compatto `System` (predefinito), `Light` e `Dark` nell'header, salvato in un cookie di sessione `sm_studio_theme` applicato prima del primo paint, con token carta/inchiostro invertiti verificati WCAG (`--on-accent`).
+- Un launcher macOS con doppio clic, `scripts/macos/Shared Memory Studio.command` (richiede Node già installato; non firmato, non impacchettato).
+- Un'app macOS autonoma e un DMG (`scripts/build-macos-app.mjs`): wrapper SwiftUI + WKWebView con binario Node.js ufficiale incluso, solo firma ad hoc locale, nessun Developer ID né notarizzazione. Aggiunge un'icona template nativa nella barra menu con conteggi reali di fatti/proposte pending, azioni Open/Inbox/Health/Settings, chiusura/Cmd+W che nasconde senza uscire, riapertura da Dock/menu dopo idle, notifiche locali opt-in per nuove proposte (nessun prompt permessi automatico) e Cmd+Q che ferma solo l'helper dell'app (mai server MCP stdio indipendenti). Il wrapper nativo nasconde Done, che resta nello Studio del browser. [Guida app macOS](docs/macos-app.it.md).
+- La sicurezza di sessione condivisa (`local/web-security.mjs`) ora serve anche `review --web`, che mantiene route e comportamento.
+- Inter Tight e IBM Plex Mono self-hosted (licenze OFL in `licenses/`); nessuna richiesta esterna.
+- Post di rilascio e poster diviso chiaro/scuro in [posts/0.8.0/linkedin-en.md](posts/0.8.0/linkedin-en.md), con indice in [posts/README.md](posts/README.md).
 
 ## Novità della 0.7.0
 
@@ -537,9 +548,9 @@ Identità GitHub e backend vettoriale restano simulati. `build` usa `--dry-run`;
 Gli esiti osservati sono nelle [verifiche](docs/verification.md).
 
 Il [workflow Verify](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-esegue su Ubuntu con Node 22.22.2: 222 test nativi, 30 workerd, demo SDK,
+esegue su Ubuntu con Node 22.22.2: 355 test nativi, 30 workerd, demo SDK,
 tre scenari, confronto della ricerca v1, controllo delle valutazioni v2 e della memoria viva, build
-dry-run e controlli del pacchetto.
+dry-run e controlli del pacchetto. Per la 0.8.0 questa verifica su Ubuntu non è ancora stata osservata.
 Le [verifiche](docs/verification.md) distinguono risultati osservati, prove
 cloud e collaudi nelle app.
 

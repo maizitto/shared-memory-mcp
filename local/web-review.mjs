@@ -1,12 +1,11 @@
 /** Ephemeral localhost review UI in masitto-style: single-use boot token, HttpOnly cookie, strict CSP, Origin + CSRF. */
-import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { escapeHtml as esc } from '../src/platform/html.mjs';
 import { currentRows, isCurrent, factView, MAX_CONTENT } from '../src/memory/ledger.mjs';
 import { parseOwnerCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { listPending, approve, reject, approveShown, reviseAndApprove, sanitize } from './review.mjs';
+import { createSessionGuard, safeEq, reviewCsp, startEphemeralServer, openInBrowser } from './web-security.mjs';
 
 export const LOCAL_STYLE = `:root{--paper:#fff;--wash:#f6f6f5;--ink:#0a0a0a;--ink-2:#333;--muted:#555;--line:#e4e4e4;--accent:#ff7300;--accent-ink:#b34f00;--accent-soft:#fff1e5;--radius:16px}
 *{box-sizing:border-box}
@@ -47,21 +46,9 @@ summary{cursor:pointer;font-family:"IBM Plex Mono",ui-monospace,monospace;font-s
 
 export const LOCAL_STYLE_HASH = createHash('sha256').update(LOCAL_STYLE).digest('base64');
 
-const CSP = `default-src 'none'; style-src 'sha256-${LOCAL_STYLE_HASH}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
+const CSP = reviewCsp(LOCAL_STYLE_HASH);
 const HEADERS = { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP, 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' };
 const hidden = values => Object.entries(values).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
-const safeEq = (a, b) => {
-  const ba = Buffer.from(String(a ?? '')), bb = Buffer.from(String(b ?? ''));
-  return ba.length > 0 && ba.length === bb.length && timingSafeEqual(ba, bb);
-};
-const parseCookies = header => {
-  const out = {};
-  for (const part of String(header ?? '').split(';')) {
-    const eq = part.indexOf('=');
-    if (eq > 0) out[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
-  }
-  return out;
-};
 
 function renderPage({ collections, pending, facts, csrf, message }) {
   const cards = pending.map(p => {
@@ -115,24 +102,20 @@ function renderPage({ collections, pending, facts, csrf, message }) {
 export function createLocalReviewApp(db, { origin, collections, onClose } = {}) {
   const cols = parseOwnerCollections(collections);
   const principal = ownerPrincipal({ collections: cols });
-  const bootToken = randomBytes(24).toString('base64url');
-  const sessionToken = randomBytes(24).toString('base64url');
-  const csrf = randomBytes(24).toString('base64url');
-  let bootUsed = false;
+  const guard = createSessionGuard({ cookieName: 'sm_local_review', origin });
+  const { bootToken, csrf } = guard;
 
   const handler = async (request) => {
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname === `/open/${bootToken}`) {
-      if (bootUsed) return new Response('Boot link already used.', { status: 403, headers: { 'cache-control': 'no-store' } });
-      bootUsed = true;
-      return new Response(null, {
-        status: 303,
-        headers: { location: '/', 'set-cookie': `sm_local_review=${sessionToken}; HttpOnly; SameSite=Strict; Path=/`, 'cache-control': 'no-store' }
-      });
+    const boot = guard.boot(request, url);
+    if (boot.state === 'ok') {
+      return new Response(null, { status: 303, headers: { location: '/', 'set-cookie': boot.cookie, 'cache-control': 'no-store' } });
+    }
+    if (boot.state === 'denied' && url.pathname === `/open/${bootToken}`) {
+      return new Response('Boot link already used.', { status: 403, headers: { 'cache-control': 'no-store' } });
     }
 
-    const cookies = parseCookies(request.headers.get('cookie'));
-    if (!safeEq(cookies.sm_local_review, sessionToken)) {
+    if (!guard.authenticated(request)) {
       return new Response('Forbidden: open the one-time link printed in your terminal.', { status: 403, headers: { 'cache-control': 'no-store' } });
     }
 
@@ -145,11 +128,10 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
     }
 
     if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
-    const reqOrigin = request.headers.get('origin');
-    if (reqOrigin !== origin) return new Response('Origin denied.', { status: 403, headers: { 'cache-control': 'no-store' } });
+    if (!guard.originOk(request)) return new Response('Origin denied.', { status: 403, headers: { 'cache-control': 'no-store' } });
 
     const body = new URLSearchParams(await request.text());
-    if (!safeEq(body.get('csrf'), csrf)) return new Response('Invalid CSRF token.', { status: 403, headers: { 'cache-control': 'no-store' } });
+    if (!guard.csrfOk(body)) return new Response('Invalid CSRF token.', { status: 403, headers: { 'cache-control': 'no-store' } });
 
     const redirectMsg = msg => new Response(null, { status: 303, headers: { location: `/?msg=${encodeURIComponent(msg)}`, 'cache-control': 'no-store' } });
     const pending = await listPending(db, principal);
@@ -195,69 +177,16 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
 }
 
 /** Start an ephemeral 127.0.0.1 HTTP server for interactive browser review; closes on Done or 15 min idle. */
-export async function startLocalWebReview(db, { collections, openBrowser = true } = {}) {
-  let app, server, timer, doneResolve;
-  const done = new Promise(resolve => { doneResolve = resolve; });
-  const shutdown = () => {
-    clearTimeout(timer);
-    if (server) server.close(() => doneResolve());
-    else doneResolve();
-  };
-  const resetIdle = () => { clearTimeout(timer); timer = setTimeout(shutdown, 15 * 60 * 1000); };
-
-  async function respond(req, res) {
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) {
-      // Allow for URL encoding of the full text plus form metadata.
-      size += chunk.length;
-      if (size > 96 * 1024) {
-        res.writeHead(413, HEADERS);
-        res.end('Form too large.');
-        return;
-      }
-      chunks.push(chunk);
-    }
-    const body = chunks.length ? Buffer.concat(chunks) : undefined;
-    const headers = new Headers();
-    for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
-    const request = new Request(`${app.origin}${req.url}`, { method: req.method, headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : body });
-    const response = await app(request);
-    if (response.ok || response.status === 303) resetIdle();
-    const bytes = Buffer.from(await response.arrayBuffer());
-    res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
-    res.end(bytes);
-  }
-
-  server = createServer((req, res) => {
-    respond(req, res).catch(() => {
-      if (res.destroyed || res.writableEnded) return;
-      if (!res.headersSent) res.writeHead(500, HEADERS);
-      res.end('Review could not finish. Refresh to check the current status before retrying.');
-    });
+export async function startLocalWebReview(db, { collections, openBrowser = true, idleMs } = {}) {
+  const server = await startEphemeralServer({
+    createApp: ({ origin, close }) => createLocalReviewApp(db, { origin, collections, onClose: close }),
+    maxBodyBytes: 96 * 1024, // allows for URL encoding of the full text plus form metadata
+    tooLarge: { headers: HEADERS, text: 'Form too large.' },
+    failure: { headers: HEADERS, text: 'Review could not finish. Refresh to check the current status before retrying.' },
+    ...(idleMs && { idleMs })
   });
-
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const { port } = server.address();
-  const origin = `http://127.0.0.1:${port}`;
-  app = createLocalReviewApp(db, { origin, collections, onClose: () => setTimeout(shutdown, 50) });
-  app.origin = origin;
-  resetIdle();
-
-  const openUrl = `${origin}/open/${app.bootToken}`;
-  console.log(`Local web review listening on ${origin}\nOpen once in your browser:\n  ${openUrl}\nPress Ctrl+C or click "Done (close server)" to stop.`);
-  if (openBrowser) {
-    const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-    const args = process.platform === 'win32' ? ['/c', 'start', '', openUrl] : [openUrl];
-    const browser = spawn(cmd, args, { detached: true, stdio: 'ignore' });
-    browser.once('error', () => console.error('Open the printed link manually.'));
-    browser.unref();
-  }
-  const onSig = () => shutdown();
-  process.once('SIGINT', onSig);
-  await done;
-  process.removeListener('SIGINT', onSig);
+  const openUrl = `${server.origin}/open/${server.app.bootToken}`;
+  console.log(`Local web review listening on ${server.origin}\nOpen once in your browser:\n  ${openUrl}\nPress Ctrl+C or click "Done (close server)" to stop.`);
+  if (openBrowser) openInBrowser(openUrl, { onError: () => console.error('Open the printed link manually.') });
+  await server.done;
 }

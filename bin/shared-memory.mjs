@@ -48,6 +48,7 @@ Commands
   instructions         Print a block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   review [--all]       Approve, edit or reject what assistants proposed (needs a terminal)
   review --web         Open an ephemeral local web UI on 127.0.0.1 to review and edit (needs a terminal)
+  ui                   Open Memory Studio, a local browser UI on 127.0.0.1 for library, inbox, health, activity, context and settings (needs a terminal)
   set <id> <text>      Save or update a fact directly from your terminal (needs a terminal)
   history <id>         Show every saved version of a fact
   import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
@@ -73,7 +74,7 @@ Options
   --expiring-days <n>  doctor: expiring within n days (default 14)
   --since / --cursor / --topic / --budget / --limit / --json   see the commands above
   --web                Use the local browser review UI with "review"
-  --no-open            Print the local review URL without opening a browser
+  --no-open            Print the local review or Studio URL without opening a browser
 `;
 
 let parsed;
@@ -157,6 +158,21 @@ async function review() {
       console.log();
     }
   } finally { rl.close(); db.close(); }
+}
+
+async function ui() {
+  requireTerminal('Memory Studio');
+  if (ollamaModel) {
+    try { const { validateOllamaHost } = await import('../local/ollama.mjs'); validateOllamaHost(ollamaHost, { allowRemote: allowRemoteOllama }); }
+    catch (error) { console.error(error.message); process.exit(2); }
+  }
+  const db = await openLocalDb(databasePath);
+  try {
+    const { startStudioServer } = await import('../local/studio-server.mjs');
+    const found = explicitCollections ?? await discoverCollections(db);
+    const server = await startStudioServer(db, { dbPath: databasePath, collections: found, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !values['no-open'] });
+    await server.done;
+  } finally { db.close(); }
 }
 
 async function setDirect(id, parts) {
@@ -388,6 +404,7 @@ try {
     }
     case 'instructions': process.stdout.write(instructionsText({ collections })); break;
     case 'review': await review(); break;
+    case 'ui': await ui(); break;
     case 'set': await setDirect(rest[0], rest.slice(1)); break;
     case 'history': await history(rest[0]); break;
     case 'import': await importFile(rest[0]); break;
