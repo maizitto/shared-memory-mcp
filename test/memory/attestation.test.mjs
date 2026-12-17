@@ -6,7 +6,7 @@ import { LocalD1, writer } from './testkit.mjs';
 import { proposeFact, approveProposal, commitProposal, MemoryError } from '../../src/memory/ledger.mjs';
 import { RETENTION_SCHEMA, purgeFact } from '../../src/memory/retention.mjs';
 import {
-  attachPurgeAttestation, canonicalSignaturePayload, canonicalPurgeInput, computePurgeChainHash, signEnvelope, verifyEnvelope,
+  attachPurgeAttestation, canonicalSignaturePayload, receiptEnvelope, purgeEnvelope, canonicalPurgeInput, computePurgeChainHash, signEnvelope, verifyEnvelope,
   ATTESTATION_ALG, GENESIS_HASH, ATTESTATION_MODES, generateOwnerKeyPair, importPublicKey, importPrivateKey, canonicalReceiptInput, computeChainHash,
   signChainHash, verifyChainHashSignature, registerOwnerKey, listOwnerKeys, revokeOwnerKey, attachReceiptAttestation, verifyCollectionChain, verifyFactAttestation,
 } from '../../src/memory/attestation.mjs';
@@ -260,12 +260,27 @@ test('H6: the signature binds seq, key id, algorithm and signing time; kinds can
   assert.equal((await verify()).status, 'verified');
   db.raw.prepare("UPDATE memory_receipt_attestations SET signed_at_ms=1500 WHERE request_id='r1'").run();
   assert.ok(codes(await verify()).includes('SIGNATURE_INVALID'));
-  const env = { v: 2, kind: 'receipt', chain_hash: 'a'.repeat(64), seq: 1, key_id: kp.key_id, alg: 'ES256', signed_at_ms: 10 };
+  const env = { v: 2, kind: 'receipt', chain_hash: 'a'.repeat(64), prev_hash: GENESIS_HASH, seq: 1, key_id: kp.key_id, alg: 'ES256', signed_at_ms: 10,
+    owner_id: OWNER, collection_id: COL, request_id: 'r-env', proposal_id: 'p-env', approval_id: 'a-env', fact_id: 'fact-env', operation: 'put', version: 1, committed_at_ms: 5 };
   assert.equal(canonicalSignaturePayload(env), JSON.stringify(env));
+  assert.deepEqual(Object.keys(JSON.parse(canonicalSignaturePayload(env))), ['v', 'kind', 'chain_hash', 'prev_hash', 'seq', 'key_id', 'alg', 'signed_at_ms',
+    'owner_id', 'collection_id', 'request_id', 'proposal_id', 'approval_id', 'fact_id', 'operation', 'version', 'committed_at_ms']);
   const sig = await signEnvelope(kp.private_jwk, env);
   assert.equal(await verifyEnvelope(kp.public_jwk, env, sig), true);
-  for (const bad of [{ seq: 2 }, { kind: 'purge' }, { signed_at_ms: 11 }, { key_id: 'k-other' }, { chain_hash: 'b'.repeat(64) }]) assert.equal(await verifyEnvelope(kp.public_jwk, { ...env, ...bad }, sig), false);
+  for (const bad of [{ seq: 2 }, { kind: 'purge' }, { signed_at_ms: 11 }, { key_id: 'k-other' }, { chain_hash: 'b'.repeat(64) }, { prev_hash: 'c'.repeat(64) },
+    { owner_id: 'o2' }, { collection_id: 'c2' }, { request_id: 'r2' }, { proposal_id: 'p2' }, { approval_id: 'a2' }, { fact_id: 'f2' }, { operation: 'delete' }, { version: 2 }, { committed_at_ms: 6 }]) {
+    assert.equal(await verifyEnvelope(kp.public_jwk, { ...env, ...bad }, sig), false, JSON.stringify(bad));
+  }
   assert.throws(() => canonicalSignaturePayload({ ...env, v: 1 }), error('INVALID_ARGUMENTS'));
+  for (const bad of [{ prev_hash: 'xyz' }, { owner_id: '' }, { fact_id: undefined }, { operation: 'purge' }, { version: 0 }, { version: 1.5 }, { committed_at_ms: -1 }, { approval_id: 7 }]) {
+    assert.throws(() => canonicalSignaturePayload({ ...env, ...bad }), error('INVALID_ARGUMENTS'), JSON.stringify(bad));
+  }
+  // the purge envelope stays the compact 0.9.0 form
+  const penv = { v: 2, kind: 'purge', chain_hash: 'a'.repeat(64), seq: 3, key_id: kp.key_id, alg: 'ES256', signed_at_ms: 10 };
+  assert.equal(canonicalSignaturePayload(penv), JSON.stringify(penv));
+  assert.deepEqual(purgeEnvelope({ ...penv, prev_hash: GENESIS_HASH, extra: 1 }), penv);
+  const rowAtt = { chain_hash: env.chain_hash, prev_hash: env.prev_hash, seq: 1, key_id: kp.key_id, alg: 'ES256', signed_at_ms: 10 };
+  assert.deepEqual(receiptEnvelope(rowAtt, { ...env, digest: 'x', actor: 'someone' }), env);
   await assert.rejects(sign(await write(put('r9', 'fact-z', 'Fictional zeta note.')), 100), error('KEY_NOT_YET_VALID'));
 });
 
@@ -334,4 +349,46 @@ test('H5: verifyFactAttestation reports HEAD_VERSION_ROLLBACK when the head was 
   const v = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1);
   assert.equal(v.status, 'tampered'); assert.equal(v.reason, 'HEAD_VERSION_ROLLBACK');
   assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { requireLatestHead: false })).status, 'verified');
+});
+
+test('N3: the receipt signature binds fact_id, request/proposal/approval ids and commit time even after a purge', async () => {
+  const [r1, r2] = [await write(put('r1', 'fact-a', 'Fictional alpha note.')), await write(put('r2', 'fact-b', 'Fictional beta note.'))];
+  await sign(r1); await sign(r2);
+  await purgeFact(db, owner, { collection: COL, fact_id: 'fact-a' });
+  await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-a', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: 2000 });
+  assert.equal(one("SELECT digest FROM memory_receipts WHERE request_id='r1'").digest, 'purged');
+  assert.equal((await verify()).status, 'verified');
+  db.raw.exec('PRAGMA foreign_keys=OFF');
+  const original = one("SELECT committed_at_ms,proposal_id,approval_id FROM memory_receipts WHERE request_id='r1'");
+  for (const [column, value] of [['committed_at_ms', original.committed_at_ms + 7], ['proposal_id', 'forged-proposal'], ['approval_id', 'forged-approval'], ['version', 9], ['operation', 'delete']]) {
+    const before = one(`SELECT ${column} AS v FROM memory_receipts WHERE request_id='r1'`).v;
+    db.raw.prepare(`UPDATE memory_receipts SET ${column}=? WHERE request_id='r1'`).run(value);
+    const r = await verify();
+    assert.equal(r.status, 'tampered', column);
+    assert.ok(codes(r).includes('SIGNATURE_INVALID'), column);
+    db.raw.prepare(`UPDATE memory_receipts SET ${column}=? WHERE request_id='r1'`).run(before);
+    assert.equal((await verify()).status, 'verified', column);
+  }
+  // fact_id: swapping the redacted receipt onto another fact is a signature failure too
+  db.raw.prepare("UPDATE memory_receipts SET fact_id='fact-b' WHERE request_id='r1'").run();
+  assert.ok(codes(await verify()).includes('SIGNATURE_INVALID'));
+  db.raw.prepare("UPDATE memory_receipts SET fact_id='fact-a' WHERE request_id='r1'").run();
+  assert.equal((await verify()).status, 'verified');
+});
+
+test('H4: verifyFactAttestation includePayload returns the authenticated payload only when verified', async () => {
+  const r1 = await write(put('r1', 'fact-a', 'Fictional alpha note.'));
+  await sign(r1);
+  const plain = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1);
+  assert.equal(plain.status, 'verified'); assert.equal('verified_payload' in plain, false);
+  assert.equal('verified_payload' in await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { includePayload: false }), false);
+  const full = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { includePayload: true });
+  assert.equal(full.status, 'verified');
+  assert.equal(full.verified_payload.content, 'Fictional alpha note.');
+  assert.equal(full.verified_payload.fact_id, 'fact-a');
+  const payload = JSON.parse(one("SELECT payload_json FROM memory_versions WHERE fact_id='fact-a'").payload_json);
+  assert.deepEqual(full.verified_payload, payload);
+  db.raw.prepare("UPDATE memory_versions SET payload_json=replace(payload_json,'alpha','forged') WHERE fact_id='fact-a'").run();
+  const bad = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { includePayload: true });
+  assert.equal(bad.status, 'tampered'); assert.equal('verified_payload' in bad, false);
 });

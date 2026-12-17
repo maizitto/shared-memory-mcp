@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openLocalDb } from '../../local/db.mjs';
-import { createLocalContext, handleLine, ownerPrincipal, assistantPrincipal } from '../../local/runtime.mjs';
-import { createLocalKey, loadLocalSigner } from '../../local/keys.mjs';
+import { createLocalContext, handleLine, ownerPrincipal, assistantPrincipal, matchesVerifiedPayload } from '../../local/runtime.mjs';
+import { createLocalKey, loadLocalSigner, signReceiptsForProposals } from '../../local/keys.mjs';
 import { setFactDirect } from '../../local/review.mjs';
 import { purgeFactDirect } from '../../local/studio/actions.mjs';
 import { proposeFact, approveAndWrite } from '../../src/memory/ledger.mjs';
@@ -74,6 +74,185 @@ test('N4: strict mode fails closed on re-read and verify faults, rejects rolled-
     assert.equal(historicalMsg.result?.isError, false);
     assert.equal(historicalMsg.result?.structuredContent?.content, 'Fictional Vega first.');
     assert.equal(historicalMsg.result?.structuredContent?.attestation?.status, 'verified');
+  } finally {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('H4: matchesVerifiedPayload binds the served snapshot to the signed payload', () => {
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's' }, { content: 'fictional a', source: 's', observed_at: '2026-01-01T00:00:00Z' }), true);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's' }, null), false);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's', observed_at: '2026-01-01T00:00:00Z' }, { content: 'fictional a', source: 's', observed_at: '2026-01-02T00:00:00Z' }), false);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's', expires_at: null }, { content: 'fictional a', source: 's' }), true);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's', links: [] }, { content: 'fictional a', source: 's' }), false);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's', witnesses: [{ kind: 'file_exists', path: 'x' }] }, { content: 'fictional a', source: 's', witnesses: [] }), false);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional a', source: 's' }, { content: 'fictional\u0000 a', source: 's' }, { cleaned: true }), true);
+  assert.equal(matchesVerifiedPayload({ content: 'fictional ALTERED a', source: 's' }, { content: 'fictional a', source: 's' }, { cleaned: true }), false);
+});
+
+test('H4: TOCTOU payload swap between read and verification is blocked on every surface', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hardening-h4-'));
+  const keysDir = join(root, 'keys');
+  const db = await openLocalDb(':memory:');
+  try {
+    await createLocalKey(db, { keysDir, label: 'h4 fictional key' });
+    const signer = await loadLocalSigner({ keysDir });
+    await setFactDirect(db, { collection: 'shared', fact_id: 'h4.toctou', content: 'Fictional H4 original fact.' }, undefined, { signer });
+    const strict = createLocalContext(db, { client: 'h4-test', collections: ['shared'], attestationMode: 'strict' });
+
+    const originalPrepare = db.prepare.bind(db);
+    const row = await originalPrepare('SELECT payload_json FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=1')
+      .bind(OWNER.owner_id, 'shared', 'h4.toctou').first();
+    const originalPayload = row.payload_json;
+    const alteredPayload = JSON.stringify({ ...JSON.parse(originalPayload), content: 'Fictional H4 ALTERED fact.' });
+    const setPayload = payload => db.raw.prepare('UPDATE memory_versions SET payload_json=? WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=1')
+      .run(payload, OWNER.owner_id, 'shared', 'h4.toctou');
+
+    // Serve the altered row, then restore the authentic payload when the verifier first reads memory_purges.
+    const withToctou = async line => {
+      setPayload(alteredPayload);
+      let restored = false;
+      db.prepare = (sql, ...rest) => {
+        if (!restored && sql.includes('FROM memory_purges')) {
+          restored = true;
+          setPayload(originalPayload);
+        }
+        return originalPrepare(sql, ...rest);
+      };
+      try {
+        return { raw: await handleLine(line, strict), restored };
+      } finally {
+        db.prepare = originalPrepare;
+        setPayload(originalPayload);
+      }
+    };
+    const assertBlocked = ({ raw, restored }, label, expectedReason) => {
+      assert.equal(restored, true, `${label}: verifier read memory_purges after the served snapshot`);
+      assert.doesNotMatch(raw, /ALTERED/, `${label}: no altered payload text`);
+      assert.doesNotMatch(raw, /"status":"verified"/, `${label}: never reported verified`);
+      if (expectedReason) {
+        const msg = JSON.parse(raw);
+        assert.equal(msg.error?.data?.reason ?? msg.result?.structuredContent?.reason, expectedReason, `${label}: reason`);
+      }
+    };
+    const line = (id, method, params) => JSON.stringify({ jsonrpc: '2.0', id, method, params });
+
+    const got = await withToctou(line(21, 'tools/call', { name: 'get_fact', arguments: { collection: 'shared', id: 'h4.toctou' } }));
+    assertBlocked(got, 'get_fact', 'PAYLOAD_SNAPSHOT_MISMATCH');
+    const gotMsg = JSON.parse(got.raw);
+    assert.equal(gotMsg.result?.isError, true);
+    assert.equal(gotMsg.result?.structuredContent?.reason, 'PAYLOAD_SNAPSHOT_MISMATCH');
+
+    const listed = await withToctou(line(22, 'tools/call', { name: 'list_facts', arguments: { collection: 'shared' } }));
+    assertBlocked(listed, 'list_facts');
+    const listedMsg = JSON.parse(listed.raw);
+    assert.equal(listedMsg.result?.structuredContent?.tampered_blocked_count, 1);
+    assert.equal(listedMsg.result?.structuredContent?.facts?.length, 0);
+
+    const searched = await withToctou(line(23, 'tools/call', { name: 'search_facts', arguments: { collection: 'shared', query: 'h4.toctou' } }));
+    assertBlocked(searched, 'search_facts');
+    const searchedMsg = JSON.parse(searched.raw);
+    assert.equal(searchedMsg.result?.structuredContent?.tampered_blocked_count, 1);
+    assert.equal(searchedMsg.result?.structuredContent?.candidates?.length, 0);
+    assert.equal(searchedMsg.result?.structuredContent?.evidence, 'no_candidates');
+
+    const single = await withToctou(line(24, 'resources/read', { uri: 'memory://shared/h4.toctou' }));
+    assertBlocked(single, 'resources/read single', 'PAYLOAD_SNAPSHOT_MISMATCH');
+    assert.equal(JSON.parse(single.raw).error?.code, -32001);
+
+    const collection = await withToctou(line(25, 'resources/read', { uri: 'memory://shared' }));
+    assertBlocked(collection, 'resources/read collection');
+    const collectionMsg = JSON.parse(collection.raw);
+    assert.match(collectionMsg.result?.contents?.[0]?.text ?? '', /1 fact\(s\) blocked and withheld/);
+
+    const prompt = await withToctou(line(26, 'prompts/get', { name: 'memory-context', arguments: { collection: 'shared' } }));
+    assertBlocked(prompt, 'prompts/get memory-context', 'PAYLOAD_SNAPSHOT_MISMATCH');
+    assert.equal(JSON.parse(prompt.raw).error?.code, -32001);
+  } finally {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('N4: a strict verifier exception becomes JSON-RPC -32001 TAMPERED_RECORD/VERIFY_FAILED on every surface', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hardening-n4-verifier-'));
+  const keysDir = join(root, 'keys');
+  const db = await openLocalDb(':memory:');
+  try {
+    await createLocalKey(db, { keysDir, label: 'n4 verifier key' });
+    const signer = await loadLocalSigner({ keysDir });
+    await setFactDirect(db, { collection: 'shared', fact_id: 'n4.fault', content: 'Fictional N4 fault marker.' }, undefined, { signer });
+    const proposal = await proposeFact(db, assistantPrincipal({ collections: ['shared'] }), {
+      collection: 'shared', fact_id: 'n4.put', operation: 'put', expected_version: 0,
+      content: 'Fictional N4 put marker.', source: 'n4 fixture'
+    });
+    const approved = await approveAndWrite(db, OWNER, { collection: 'shared', items: [{ proposal_id: proposal.proposal_id, expected_digest: proposal.digest }] });
+    assert.deepEqual(approved.written, [proposal.proposal_id]);
+    await signReceiptsForProposals(db, { owner_id: OWNER.owner_id, collection_id: 'shared', proposalIds: [proposal.proposal_id], signer });
+    await setFactDirect(db, { collection: 'shared', fact_id: 'n4.unsigned', content: 'Fictional N4 unsigned marker.' });
+
+    const strict = createLocalContext(db, { client: 'n4-test', collections: ['shared'], attestationMode: 'strict' });
+    const originalPrepare = db.prepare.bind(db);
+    const withVerifyFault = async (line, matches = sql => sql.includes('FROM memory_purges')) => {
+      let injected = false;
+      db.prepare = (sql, ...rest) => {
+        if (!injected && matches(sql)) { injected = true; throw new Error('fixture purge verify fault'); }
+        return originalPrepare(sql, ...rest);
+      };
+      try {
+        return { raw: await handleLine(line, strict), injected };
+      } finally {
+        db.prepare = originalPrepare;
+      }
+    };
+    const line = (id, method, params) => JSON.stringify({ jsonrpc: '2.0', id, method, params });
+    const assertProtocolError = ({ raw, injected }, label, markers) => {
+      assert.equal(injected, true, `${label}: fault injected in verification`);
+      const msg = JSON.parse(raw);
+      assert.equal(msg.error?.code, -32001, `${label}: error.code`);
+      assert.equal(msg.error?.message, 'TAMPERED_RECORD', `${label}: error.message`);
+      assert.equal(msg.error?.data?.reason, 'VERIFY_FAILED', `${label}: error.data.reason`);
+      for (const marker of markers) assert.equal(raw.includes(marker), false, `${label}: no fact text (${marker})`);
+    };
+    const allMarkers = ['Fictional N4 fault marker.', 'Fictional N4 put marker.', 'Fictional N4 unsigned marker.'];
+
+    assertProtocolError(await withVerifyFault(line(31, 'tools/call', { name: 'get_fact', arguments: { collection: 'shared', id: 'n4.fault' } })), 'get_fact current', allMarkers);
+    assertProtocolError(await withVerifyFault(line(32, 'tools/call', { name: 'get_fact', arguments: { collection: 'shared', id: 'n4.fault', version: 1 } })), 'get_fact version', allMarkers);
+    assertProtocolError(await withVerifyFault(line(33, 'tools/call', { name: 'list_facts', arguments: { collection: 'shared' } })), 'list_facts', allMarkers);
+    assertProtocolError(await withVerifyFault(line(34, 'tools/call', { name: 'search_facts', arguments: { collection: 'shared', query: 'n4.fault' } })), 'search_facts', allMarkers);
+    // get_memory_changes reads memory_purges itself before verification: target only the verifier's fact purge lookup.
+    const verifyPurgeQuery = sql => sql.includes('FROM memory_purges') && sql.includes('fact_id=?');
+    assertProtocolError(await withVerifyFault(line(35, 'tools/call', { name: 'get_memory_changes', arguments: { collection: 'shared', since: '2000-01-01' } }), verifyPurgeQuery), 'get_memory_changes', allMarkers);
+    assertProtocolError(await withVerifyFault(line(36, 'tools/call', { name: 'put_fact', arguments: { collection: 'shared', proposal_id: proposal.proposal_id } })), 'put_fact', allMarkers);
+    assertProtocolError(await withVerifyFault(line(37, 'resources/read', { uri: 'memory://shared/n4.fault' })), 'resources/read single', allMarkers);
+    assertProtocolError(await withVerifyFault(line(38, 'resources/read', { uri: 'memory://shared' })), 'resources/read collection', allMarkers);
+    assertProtocolError(await withVerifyFault(line(39, 'prompts/get', { name: 'memory-context', arguments: { collection: 'shared' } })), 'prompts/get', allMarkers);
+
+    // A normal unsigned record keeps the existing strict tool behavior (no protocol error, blocked without text).
+    const unsignedRaw = await handleLine(line(40, 'tools/call', { name: 'get_fact', arguments: { collection: 'shared', id: 'n4.unsigned' } }), strict);
+    const unsignedMsg = JSON.parse(unsignedRaw);
+    assert.equal(unsignedMsg.error, undefined);
+    assert.equal(unsignedMsg.result?.isError, true);
+    assert.equal(unsignedMsg.result?.structuredContent?.error, 'TAMPERED_RECORD');
+    assert.equal(unsignedMsg.result?.structuredContent?.reason, 'UNSIGNED_RECEIPT');
+    assert.doesNotMatch(unsignedRaw, /Fictional N4 unsigned marker/);
+
+    const listRaw = await handleLine(line(41, 'tools/call', { name: 'list_facts', arguments: { collection: 'shared' } }), strict);
+    const listData = JSON.parse(listRaw).result?.structuredContent;
+    assert.equal(listData?.tampered_blocked_count, 1);
+    assert.equal(listData?.facts?.some(fact => fact.id === 'n4.unsigned'), false);
+    assert.equal(listData?.facts?.find(fact => fact.id === 'n4.fault')?.attestation?.status, 'verified');
+
+    const searchRaw = await handleLine(line(42, 'tools/call', { name: 'search_facts', arguments: { collection: 'shared', query: 'n4.unsigned' } }), strict);
+    const searchData = JSON.parse(searchRaw).result?.structuredContent;
+    assert.equal(searchData?.tampered_blocked_count, 1);
+    assert.equal(searchData?.candidates?.length, 0);
+
+    const signedRaw = await handleLine(line(43, 'tools/call', { name: 'get_fact', arguments: { collection: 'shared', id: 'n4.fault' } }), strict);
+    const signedData = JSON.parse(signedRaw).result?.structuredContent;
+    assert.equal(signedData?.attestation?.status, 'verified');
+    assert.equal('verified_payload' in (signedData?.attestation ?? {}), false);
   } finally {
     db.close();
     await rm(root, { recursive: true, force: true });

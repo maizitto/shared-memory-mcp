@@ -400,3 +400,62 @@ test('L4: pulling a purge removes local usage counters and local vectors', async
   assert.equal(tableCount(B, 'memory_local_usage'), 0);
   assert.equal(tableCount(B, 'local_memory_vectors'), 0);
 });
+
+test('N3: swapping fact_id + purge_proof between two redacted receipts is refused with no writes', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r-nova', 'nova', 'Fictional Nova.'));
+  await writeSigned(A, put('r-venus', 'venus', 'Fictional Venus.'));
+  await purgeSigned(A, 'nova');
+  await purgeSigned(A, 'venus');
+  const page1 = await exportSignedDelta(A, REVIEWER, { collection: COL, limit: 1 });
+  const page2 = await exportSignedDelta(A, REVIEWER, { collection: COL, since_seq: 1, limit: 1 });
+  assert.equal(page1.entries[0].receipt.fact_id, 'nova'); assert.equal(page2.entries[0].receipt.fact_id, 'venus');
+  const swapped = structuredClone(page1);
+  swapped.entries[0].receipt.fact_id = 'venus';
+  swapped.entries[0].purge_proof = structuredClone(page2.entries[0].purge_proof);
+  const empty = state(B);
+  await assert.rejects(applySignedDelta(B, REVIEWER, swapped), error('SYNC_TAMPERED'));
+  assert.deepEqual(state(B), empty);
+  assert.equal(tableCount(B, 'memory_purge_attestations'), 0);
+  // the genuine pages still apply
+  assert.equal((await applySignedDelta(B, REVIEWER, page1)).applied, 1);
+});
+
+test('N3: altering committed_at_ms, proposal_id or approval_id of a redacted receipt is refused with no writes', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'demo', 'Fictional Aurora.'));
+  await purgeSigned(A, 'demo');
+  const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  assert.equal(bundle.entries[0].purged, true);
+  const empty = state(B);
+  for (const [field, value] of [['committed_at_ms', bundle.entries[0].receipt.committed_at_ms + 1], ['proposal_id', 'forged-proposal'], ['approval_id', 'forged-approval'], ['operation', 'delete'], ['version', 2]]) {
+    const evil = structuredClone(bundle); evil.entries[0].receipt[field] = value;
+    await assert.rejects(applySignedDelta(B, REVIEWER, evil), error('SYNC_TAMPERED'), field);
+    assert.deepEqual(state(B), empty, field);
+  }
+  assert.equal((await applySignedDelta(B, REVIEWER, bundle)).applied, 2);
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
+});
+
+test('L4: a conflict at seq 1 never clears vectors or usage of a fact whose purge sits at seq 3', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('a1', 'fact-a', 'Fictional remote alpha.'));
+  await writeSigned(A, put('a2', 'fact-b', 'Fictional beta note.'));
+  await purgeSigned(A, 'fact-b');
+  // B diverges on fact-a at seq 1 and holds fact-b unsigned, so seq 2 stays free locally
+  await writeSigned(B, put('b1', 'fact-a', 'Fictional local alpha.'));
+  const p = await proposeFact(B, WRITER, put('b2', 'fact-b', 'Fictional beta note.'));
+  await approveProposal(B, REVIEWER, { collection: COL, proposal_id: p.proposal_id, expected_digest: p.digest });
+  await commitProposal(B, WRITER, { collection: COL, proposal_id: p.proposal_id }, 'put');
+  B.raw.prepare("INSERT INTO memory_local_usage(owner_id,collection_id,fact_id,read_count,search_hit_count,last_accessed_ms) VALUES(?,?,?,?,?,?)").run(OWNER, COL, 'fact-b', 2, 3, 1);
+  B.raw.prepare("INSERT INTO local_memory_vectors(id,namespace,owner_id,collection_id,fact_id,version,chunk,embedding_version,dimensions,values_json) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run('v-b', 'ns', OWNER, COL, 'fact-b', 1, 0, 'e1', 2, '[0.1,0.2]');
+  const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  assert.deepEqual(bundle.entries.map(e => [e.kind, e.seq]), [['receipt', 1], ['receipt', 2], ['purge', 3]]);
+  const r = await pullFrom(A, B, 0);
+  assert.equal(r.halted_at_seq, 1); assert.equal(r.last_seq, 0); assert.equal(r.conflicts, 1);
+  assert.equal(B.raw.prepare("SELECT deleted FROM memory_facts WHERE id='fact-b'").get().deleted, 0);
+  assert.equal(tableCount(B, 'memory_purges'), 0);
+  assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM local_memory_vectors WHERE fact_id='fact-b'").get().n, 1);
+  assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM memory_local_usage WHERE fact_id='fact-b'").get().n, 1);
+});

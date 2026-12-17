@@ -86,13 +86,32 @@ export async function verifyChainHashSignature(publicJwkOrKey, chainHash, signat
  */
 export const SIGNATURE_ENVELOPE_VERSION = 2;
 export const ENVELOPE_KINDS = ['receipt', 'purge'];
+const RECEIPT_ENVELOPE_IDS = ['owner_id', 'collection_id', 'request_id', 'proposal_id', 'approval_id', 'fact_id'];
 export function canonicalSignaturePayload(env) {
   if (!env || typeof env !== 'object' || env.v !== SIGNATURE_ENVELOPE_VERSION || !ENVELOPE_KINDS.includes(env.kind)
     || typeof env.chain_hash !== 'string' || !HEX64.test(env.chain_hash) || !Number.isSafeInteger(env.seq) || env.seq < 1
     || typeof env.key_id !== 'string' || !env.key_id || env.alg !== ATTESTATION_ALG
     || !Number.isSafeInteger(env.signed_at_ms) || env.signed_at_ms < 0) fail('INVALID_ARGUMENTS');
-  return JSON.stringify({ v: env.v, kind: env.kind, chain_hash: env.chain_hash, seq: env.seq, key_id: env.key_id, alg: env.alg, signed_at_ms: env.signed_at_ms });
+  if (env.kind === 'purge') return JSON.stringify({ v: env.v, kind: env.kind, chain_hash: env.chain_hash, seq: env.seq, key_id: env.key_id, alg: env.alg, signed_at_ms: env.signed_at_ms });
+  // N3: a receipt signature also binds the non-sensitive metadata that survives a purge.
+  if (typeof env.prev_hash !== 'string' || !HEX64.test(env.prev_hash)
+    || RECEIPT_ENVELOPE_IDS.some(k => typeof env[k] !== 'string' || !env[k])
+    || !['put', 'delete'].includes(env.operation)
+    || !Number.isSafeInteger(env.version) || env.version < 1
+    || !Number.isSafeInteger(env.committed_at_ms) || env.committed_at_ms < 0) fail('INVALID_ARGUMENTS');
+  return JSON.stringify({
+    v: env.v, kind: env.kind, chain_hash: env.chain_hash, prev_hash: env.prev_hash, seq: env.seq, key_id: env.key_id, alg: env.alg, signed_at_ms: env.signed_at_ms,
+    owner_id: env.owner_id, collection_id: env.collection_id, request_id: env.request_id, proposal_id: env.proposal_id, approval_id: env.approval_id,
+    fact_id: env.fact_id, operation: env.operation, version: env.version, committed_at_ms: env.committed_at_ms,
+  });
 }
+/** Receipt envelope from an attestation row (chain_hash, prev_hash, seq, key_id, alg, signed_at_ms) and its receipt row. */
+export const receiptEnvelope = (att, receipt) => ({
+  v: SIGNATURE_ENVELOPE_VERSION, kind: 'receipt', chain_hash: att.chain_hash, prev_hash: att.prev_hash, seq: att.seq, key_id: att.key_id, alg: att.alg, signed_at_ms: att.signed_at_ms,
+  owner_id: receipt?.owner_id, collection_id: receipt?.collection_id, request_id: receipt?.request_id, proposal_id: receipt?.proposal_id, approval_id: receipt?.approval_id,
+  fact_id: receipt?.fact_id, operation: receipt?.operation, version: receipt?.version, committed_at_ms: receipt?.committed_at_ms,
+});
+export const purgeEnvelope = att => ({ v: SIGNATURE_ENVELOPE_VERSION, kind: 'purge', chain_hash: att.chain_hash, seq: att.seq, key_id: att.key_id, alg: att.alg, signed_at_ms: att.signed_at_ms });
 export const signatureDigest = env => hash(canonicalSignaturePayload(env));
 export async function signEnvelope(privateJwkOrKey, env) { return signChainHash(privateJwkOrKey, await signatureDigest(env)); }
 /** Returns false (never throws) for a wrong, malformed or foreign envelope signature. */
@@ -190,7 +209,7 @@ export async function attachReceiptAttestation(db, args) {
     const tip = await chainTip(db, owner, collection);
     const seq = tip.seq + 1, prevHash = tip.chain_hash;
     const chainHash = await computeChainHash(receipt, prevHash);
-    const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind: 'receipt', chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt };
+    const envelope = receiptEnvelope({ chain_hash: chainHash, prev_hash: prevHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt }, receipt);
     const signature = await signWithSource(args, envelope);
     if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
     try {
@@ -224,7 +243,7 @@ export async function attachPurgeAttestation(db, args) {
     const tip = await chainTip(db, owner, collection);
     const seq = tip.seq + 1, prevHash = tip.chain_hash;
     const chainHash = await computePurgeChainHash(purge, prevHash);
-    const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind: 'purge', chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt };
+    const envelope = purgeEnvelope({ chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt });
     const signature = await signWithSource(args, envelope);
     if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
     try {
@@ -249,13 +268,13 @@ const CRITICAL = new Set(['CHAIN_GAP', 'CHAIN_BROKEN', 'CHAIN_HASH_MISMATCH', 'S
   'HEAD_VERSION_ROLLBACK', 'MISSING_HEAD', 'VERSION_METADATA_MISMATCH', 'PURGE_MISSING', 'PURGE_HASH_MISMATCH']);
 
 /** Checks the key and the v2 envelope signature of one link (receipt or purge). */
-async function checkSignature(kind, att, key, publicKeyCache) {
+async function checkSignature(kind, att, key, publicKeyCache, receipt = null) {
   const codes = [];
   if (!key) return ['KEY_UNKNOWN'];
   if (!keyUsableAt(key, att.signed_at_ms)) codes.push('KEY_REVOKED');
   let pub = publicKeyCache.get(key.key_id);
   if (pub === undefined) { try { pub = await importPublicKey(JSON.parse(key.public_key_jwk)); } catch { pub = null; } publicKeyCache.set(key.key_id, pub); }
-  const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind, chain_hash: att.chain_hash, seq: att.seq, key_id: att.key_id, alg: att.alg, signed_at_ms: att.signed_at_ms };
+  const envelope = kind === 'receipt' ? receiptEnvelope(att, receipt) : purgeEnvelope(att);
   if (!pub || att.alg !== ATTESTATION_ALG || !await verifyEnvelope(pub, envelope, att.signature_b64)) codes.push('SIGNATURE_INVALID');
   return codes;
 }
@@ -266,7 +285,7 @@ async function checkLink(owner, att, receipt, key, versionRow, purged, prevChain
   if (!receipt) return ['RECEIPT_MISSING'];
   if (att.prev_hash !== prevChain) codes.push('CHAIN_BROKEN');
   if (!purged && await computeChainHash(receipt, att.prev_hash) !== att.chain_hash) codes.push('CHAIN_HASH_MISMATCH');
-  codes.push(...await checkSignature('receipt', att, key, publicKeyCache));
+  codes.push(...await checkSignature('receipt', att, key, publicKeyCache, receipt));
   if (!purged) {
     if (!versionRow) codes.push('PAYLOAD_MISSING');
     else {
@@ -356,7 +375,7 @@ export async function verifyCollectionChain(db, owner, collection) {
   return { ok: status === 'verified', status, verified_count: verified, unsigned_count: unsignedCount, purged_count: purgedCount, tip_seq: tipSeq, tip_hash: tipHash, links, issues };
 }
 
-export async function verifyFactAttestation(db, owner, collection, factId, version, { requireLatestHead = true } = {}) {
+export async function verifyFactAttestation(db, owner, collection, factId, version, { requireLatestHead = true, includePayload = false } = {}) {
   identifier(owner); identifier(collection); identifier(factId);
   if (!Number.isSafeInteger(version) || version < 1) fail('INVALID_VERSION');
   const one = (sql, ...args) => db.prepare(sql).bind(...args).first();
@@ -396,5 +415,6 @@ export async function verifyFactAttestation(db, owner, collection, factId, versi
   }
   const base = { key_id: att.key_id, seq: att.seq, chain_hash: att.chain_hash };
   if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, ...base };
+  if (includePayload === true) return { status: 'verified', ...base, verified_payload: JSON.parse(vrow.payload_json) };
   return { status: 'verified', ...base };
 }

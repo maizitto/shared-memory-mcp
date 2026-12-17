@@ -92,8 +92,19 @@ export async function pullSignedDelta(db, { remoteUrl, token, collection, sinceS
   const applied = await applySignedDelta(db, who, bundle);
   if (bundle.entries.length === 0) applied.last_seq = sinceSeq;
   // L4: a purge must also clear derived local state (vectors, usage counters), best effort.
+  // Only purges actually applied or confirmed locally count: entries past last_seq (e.g. after a conflict halt) stay untouched.
   const owner = who.owner_id;
-  const purgedIds = new Set(bundle.entries.filter(e => e?.kind === 'purge' || e?.purged === true).map(e => e.purge?.fact_id ?? e.receipt?.fact_id).filter(id => typeof id === 'string'));
+  const appliedSeq = Number.isSafeInteger(applied.last_seq) ? applied.last_seq : sinceSeq;
+  const purgedIds = new Set();
+  for (const e of bundle.entries) {
+    if (e?.kind !== 'purge' && e?.purged !== true) continue;
+    const seq = e?.attestation?.seq ?? e?.seq;
+    const id = e.purge?.fact_id ?? e.receipt?.fact_id;
+    if (!Number.isSafeInteger(seq) || seq > appliedSeq || typeof id !== 'string') continue;
+    let confirmed = null;
+    try { confirmed = await db.prepare('SELECT 1 AS ok FROM memory_purges WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, id).first(); } catch { /* table absent: nothing confirmed */ }
+    if (confirmed) purgedIds.add(id);
+  }
   for (const factId of purgedIds) {
     try { await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run(); } catch { /* table absent or locked: best effort */ }
     try { await purgeUsageForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }

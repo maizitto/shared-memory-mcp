@@ -5,7 +5,7 @@
  * Divergent writes on the same fact are never silently overwritten: they become pending proposals for the owner.
  */
 import { MemoryError, authorize, identifier, hash, strict } from './ledger.mjs';
-import { GENESIS_HASH, ATTESTATION_ALG, SIGNATURE_ENVELOPE_VERSION, computeChainHash, computePurgeChainHash, verifyEnvelope, keyUsableAt } from './attestation.mjs';
+import { GENESIS_HASH, ATTESTATION_ALG, receiptEnvelope, purgeEnvelope, computeChainHash, computePurgeChainHash, verifyEnvelope, keyUsableAt } from './attestation.mjs';
 
 export const SYNC_BUNDLE_FORMAT = 'shared-memory-signed-delta-v1';
 export const SYNC_ENTRY_KINDS = ['receipt', 'purge'];
@@ -322,7 +322,9 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     if (!keyUsableAt({ revoked_at_ms: revoked }, attestation.signed_at_ms)) fail('KEY_REVOKED');
     // No creation-time lower bound here: created_at_ms is each node's own registration time, not the time the key was made.
     // The bound is enforced where the signing happens (attachReceiptAttestation / attachPurgeAttestation).
-    const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind, chain_hash: attestation.chain_hash, seq, key_id: attestation.key_id, alg: attestation.alg, signed_at_ms: attestation.signed_at_ms };
+    const envelope = kind === 'receipt'
+      ? receiptEnvelope({ ...attestation, seq }, { ...receipt, owner_id: owner, collection_id: collection })
+      : purgeEnvelope({ ...attestation, seq });
     if (!await verifyEnvelope(publicJwk, envelope, attestation.signature_b64)) fail('SYNC_TAMPERED');
 
     // Payload digest binding (non-redacted receipts only).
@@ -367,7 +369,7 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
       jwk = bundled.public_jwk; revoked = bundled.revoked_at_ms ?? null;
     }
     if (!keyUsableAt({ revoked_at_ms: revoked }, pa.signed_at_ms)) return false;
-    return verifyEnvelope(jwk, { v: SIGNATURE_ENVELOPE_VERSION, kind: 'purge', chain_hash: pa.chain_hash, seq: pa.seq, key_id: pa.key_id, alg: pa.alg, signed_at_ms: pa.signed_at_ms }, pa.signature_b64);
+    return verifyEnvelope(jwk, purgeEnvelope(pa), pa.signature_b64);
   };
   for (const item of verified) {
     if (item.kind !== 'receipt' || !item.redacted) continue;
