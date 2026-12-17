@@ -40,6 +40,12 @@ CREATE TABLE memory_index_jobs (
  lease_token TEXT, lease_until_ms INTEGER, last_error_code TEXT,
  PRIMARY KEY(owner_id,collection_id,fact_id,version));
 
+CREATE TABLE memory_collection_settings (
+ owner_id TEXT NOT NULL, collection_id TEXT NOT NULL,
+ capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 10000),
+ updated_at_ms INTEGER NOT NULL,
+ PRIMARY KEY(owner_id,collection_id));
+
 CREATE INDEX memory_jobs_pending ON memory_index_jobs(state,available_at_ms);
 
 CREATE TRIGGER memory_approval_guard BEFORE INSERT ON memory_approvals BEGIN
@@ -65,7 +71,7 @@ CREATE TRIGGER memory_commit_guard BEFORE INSERT ON memory_receipts BEGIN
  SELECT CASE WHEN NEW.operation='delete' AND NOT EXISTS(SELECT 1 FROM memory_facts f
  WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.id=NEW.fact_id) THEN RAISE(ABORT,'NOT_FOUND') END;
  SELECT CASE WHEN NEW.operation='put' AND NOT EXISTS(SELECT 1 FROM memory_facts f WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.id=NEW.fact_id)
- AND (SELECT COUNT(*) FROM memory_facts f WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.deleted=0)>=200 THEN RAISE(ABORT,'CAPACITY_REACHED') END;
+ AND (SELECT COUNT(*) FROM memory_facts f WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.deleted=0)>=COALESCE((SELECT capacity FROM memory_collection_settings s WHERE s.owner_id=NEW.owner_id AND s.collection_id=NEW.collection_id),200) THEN RAISE(ABORT,'CAPACITY_REACHED') END;
  SELECT CASE WHEN NEW.version!=COALESCE((SELECT version FROM memory_facts f WHERE f.owner_id=NEW.owner_id
  AND f.collection_id=NEW.collection_id AND f.id=NEW.fact_id),0)+1 THEN RAISE(ABORT,'VERSION_CONFLICT') END;
 END;

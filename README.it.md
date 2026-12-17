@@ -2,7 +2,7 @@
 
 **Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-[Read in English](README.md) · Apache-2.0 · sperimentale 0.8.0 · 0 dipendenze npm a runtime
+[Read in English](README.md) · Apache-2.0 · sperimentale 0.9.0 · 0 dipendenze npm a runtime
 
 Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
 ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
@@ -94,6 +94,9 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `import file.md` | Da markdown a proposte (scadenza a 7 giorni in modalità locale) |
 | `facts`, `search`, `reindex`, `export`, `status` | Leggi, cerca (BM25 o ibrida con `--ollama <model>`), indicizza localmente, esporta e controlla cosa c'è |
 | `doctor`, `changes`, `context` | [Memoria viva](docs/living-memory.md): controllo in sola lettura (duplicati, conflitti, fatti vecchi), cambiamenti incrementali, blocco di contesto entro un budget di token stimato |
+| `keys`, `verify` | [Registro firmato](docs/evolution-0.9.md): chiavi di firma ES256 con keystore locale, firma automatica all'approvazione, verifica della catena di ricevute (`--strict` fallisce se una ricevuta non è firmata) |
+| `verify-evidence`, `as-of`, `layer`, `git` | [Evoluzione 0.9](docs/evolution-0.9.md): deriva delle evidenze e witness del workspace, letture bitemporali, overlay a livelli, ledger di team Git deterministico (`export` / `diff` / `import`) |
+| `sync` | [Sync firmato](docs/evolution-0.9.md): pull/push di ricevute attestate con un endpoint `/memory/sync`; token da variabile d'ambiente o file, mai stampato |
 | `purge <id>` | Cancella un fatto per sempre |
 
 ## Locale o cloud
@@ -124,6 +127,18 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
   indipendente.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
   misure oneste; vedi [progetti affini](docs/scope.md).
+
+## Novità della 0.9.0
+
+Guida ingegneristica completa, risultati registrati e limiti onesti (in inglese): [evoluzione 0.9](docs/evolution-0.9.md).
+
+- **Registro firmato e a prova di manomissione**: firme ES256 (P-256) delle ricevute su una catena hash SHA-256 per collection, keystore locale (permessi 0600/0700, passphrase opzionale PBKDF2 + AES-256-GCM), contratto di signer pluggabile (`local/keys.mjs`), bridge esterno a comando (`local/external-signer.mjs`) e sorgente helper macOS Secure Enclave / Touch ID per lo stesso contratto, comandi `keys init|list|revoke` e `verify [--strict]`. Le letture supportano le modalità `off`, `advisory` e `strict` (`TAMPERED_RECORD` nasconde i record alterati). La registrazione di chiavi esterne è programmatica, l'helper hardware non è coperto dalla CI Node, e la protezione dalla sostituzione dell'intero database e la firma in blocco delle ricevute storiche non sono ancora implementate.
+- **Memoria legata a evidenze e rilevamento della deriva**: `links` opzionali (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) e `witnesses` deterministiche (`fact_version`, controlli su file/hash/JSON/sottostringa nel workspace) vincolate al digest di approvazione senza cambiare i digest legacy; valutatore sicuro del workspace; `verify-evidence`, `doctor --workspace` e `npm run eval:evidence -- --check` (9/9, precisione 1.00, richiamo 1.00).
+- **Astensione calibrata**: policy opt-in senza modelli per la ricerca semantica/ibrida e `npm run eval:abstention`. Su Holdout v2 l'astensione passa da 2/5 a 4/5 con Recall@3 invariata (0.955); su Holdout v3 passa da 20/52 a 28/52 ma Recall@3 scende da 0.996 a 0.867. Il check segnala quel requisito di richiamo come fallito invece di nascondere il compromesso.
+- **Letture bitemporali e context compiler**: `as_of` (`valid_at` / `recorded_at`) sugli strumenti MCP `get_fact`/`list_facts` e su `shared-memory as-of`; chiusura transitiva di `depends_on` in `context` con manifest deterministico; telemetria d'uso solo locale (`doctor --usage`).
+- **Sync firmato zero-trust**: endpoint Worker `/memory/sync` opt-in (`MEMORY_SYNC_ENABLED=true`) con formato `shared-memory-signed-delta-v1`; ogni firma, legame della catena e digest del payload viene verificato prima di qualsiasi scrittura, i tombstone di purge non portano testo e le scritture divergenti diventano proposte `sync:conflict` in attesa invece di sovrascrivere. CLI `sync --remote ... [--direction pull|push|both]` con token da `--token-file` o variabile d'ambiente (mai stampato; token mancante esce con codice 2).
+- **Overlay a livelli e ledger di team su Git**: `layer resolve` su uno stack ordinato di collection con provenienza degli override; `.memory/ledger.jsonl` deterministico con `git export|diff|import`, dove l'import crea soltanto proposte in attesa.
+- **Capacità di collection configurabile**: tabella per-collection `memory_collection_settings` (predefinita 200, fino a 10.000) applicata dal trigger del ledger e dal percorso di scrittura; il comando CLI `status` mostra ancora il valore predefinito 200.
 
 ## Novità della 0.8.0
 

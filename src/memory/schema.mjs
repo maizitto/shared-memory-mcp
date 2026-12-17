@@ -37,6 +37,11 @@ export const SCHEMA = [
  attempts INTEGER NOT NULL DEFAULT 0, available_at_ms INTEGER NOT NULL DEFAULT 0,
  lease_token TEXT, lease_until_ms INTEGER, last_error_code TEXT,
  PRIMARY KEY(owner_id,collection_id,fact_id,version))`,
+`CREATE TABLE IF NOT EXISTS memory_collection_settings (
+ owner_id TEXT NOT NULL, collection_id TEXT NOT NULL,
+ capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 10000),
+ updated_at_ms INTEGER NOT NULL,
+ PRIMARY KEY(owner_id,collection_id))`,
 `CREATE INDEX IF NOT EXISTS memory_jobs_pending ON memory_index_jobs(state,available_at_ms)`,
 `CREATE TRIGGER IF NOT EXISTS memory_approval_guard BEFORE INSERT ON memory_approvals BEGIN
  SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM memory_proposals p WHERE p.id=NEW.proposal_id
@@ -59,7 +64,7 @@ END`,
  SELECT CASE WHEN NEW.operation='delete' AND NOT EXISTS(SELECT 1 FROM memory_facts f
  WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.id=NEW.fact_id) THEN RAISE(ABORT,'NOT_FOUND') END;
  SELECT CASE WHEN NEW.operation='put' AND NOT EXISTS(SELECT 1 FROM memory_facts f WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.id=NEW.fact_id)
- AND (SELECT COUNT(*) FROM memory_facts f WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.deleted=0)>=200 THEN RAISE(ABORT,'CAPACITY_REACHED') END;
+ AND (SELECT COUNT(*) FROM memory_facts f WHERE f.owner_id=NEW.owner_id AND f.collection_id=NEW.collection_id AND f.deleted=0)>=COALESCE((SELECT capacity FROM memory_collection_settings s WHERE s.owner_id=NEW.owner_id AND s.collection_id=NEW.collection_id),200) THEN RAISE(ABORT,'CAPACITY_REACHED') END;
  SELECT CASE WHEN NEW.version!=COALESCE((SELECT version FROM memory_facts f WHERE f.owner_id=NEW.owner_id
  AND f.collection_id=NEW.collection_id AND f.id=NEW.fact_id),0)+1 THEN RAISE(ABORT,'VERSION_CONFLICT') END;
 END`,
@@ -76,4 +81,9 @@ END`,
  UPDATE memory_proposals SET status='consumed' WHERE id=NEW.proposal_id;
 END`,
 ];
-export async function installSchema(db) { for (const sql of [...SCHEMA,...LEXICAL_SCHEMA,...ATTESTATION_SCHEMA]) await db.prepare(sql).run(); }
+export async function installSchema(db) {
+ // Databases created before configurable capacity carry the old fixed guard: replace it once (CREATE TRIGGER IF NOT EXISTS would keep it).
+ const old=await db.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='memory_commit_guard'").first().catch(()=>null);
+ if(old&&!String(old.sql).includes('memory_collection_settings'))await db.prepare('DROP TRIGGER memory_commit_guard').run();
+ for (const sql of [...SCHEMA,...LEXICAL_SCHEMA,...ATTESTATION_SCHEMA]) await db.prepare(sql).run();
+}

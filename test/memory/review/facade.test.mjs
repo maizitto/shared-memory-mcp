@@ -51,7 +51,7 @@ test('the committed migration is generated from the schema, applies once and ref
   for (const line of sql.split('\n').filter(l => /^[A-Z]/.test(l) && l !== 'END;')) assert.match(line, /^CREATE (TABLE|INDEX|TRIGGER) memory_/);
   const raw = new DatabaseSync(':memory:'); raw.exec(sql);
   const names = raw.prepare("SELECT type,name FROM sqlite_master WHERE name LIKE 'memory%' ORDER BY name").all().map(r => `${r.type}:${r.name}`);
-  assert.equal(names.filter(n => n.startsWith('table:')).length, 10); assert.equal(names.filter(n => n.startsWith('trigger:')).length, 4);
+  assert.equal(names.filter(n => n.startsWith('table:')).length, 11); assert.equal(names.filter(n => n.startsWith('trigger:')).length, 4);
   assert.throws(() => raw.exec(sql), /already exists/); raw.close();
 });
 

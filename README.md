@@ -2,7 +2,7 @@
 
 **Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.8.0 · 0 runtime npm dependencies
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.9.0 · 0 runtime npm dependencies
 
 You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
 ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
@@ -91,6 +91,9 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `import file.md` | Markdown to proposals (7-day expiry in local mode) |
 | `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
 | `doctor`, `changes`, `context` | [Living memory](docs/living-memory.md): read-only health check (duplicates, conflicts, stale), incremental changes, a context block within an estimated token budget |
+| `keys`, `verify` | [Signed ledger](docs/evolution-0.9.md): ES256 signing keys with a local keystore, automatic signing on approval, receipt hash-chain verification (`--strict` fails on unsigned receipts) |
+| `verify-evidence`, `as-of`, `layer`, `git` | [0.9 evolution](docs/evolution-0.9.md): evidence drift and workspace witnesses, bitemporal reads, layered overlays, deterministic Git team ledger (`export` / `diff` / `import`) |
+| `sync` | [Signed sync](docs/evolution-0.9.md): pull/push attested receipts with a `/memory/sync` endpoint; token from env or file, never printed |
 | `purge <id>` | Erase a fact for good |
 
 ## Local or cloud
@@ -120,6 +123,18 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
   in the author's account with fictional data and has not been independently reviewed. No independent security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
+
+## What's new in 0.9.0
+
+Full engineering guide, recorded results and honest limits: [0.9 evolution](docs/evolution-0.9.md).
+
+- **Signed and tamper-evident ledger**: ES256 (P-256) receipt signatures over a per-collection SHA-256 hash chain, with a local keystore (mode 0600/0700, optional PBKDF2 + AES-256-GCM passphrase), a pluggable signer contract (`local/keys.mjs`), an external command signer bridge (`local/external-signer.mjs`) and a macOS Secure Enclave / Touch ID helper source for the same contract, `keys init|list|revoke`, and `verify [--strict]`. Reads support `off`, `advisory` and `strict` attestation modes (`TAMPERED_RECORD` withholds altered records). External key registration is programmatic, the hardware helper is not exercised by Node CI, and whole-database replacement resistance and bulk signing of legacy receipts are not implemented yet.
+- **Evidence-bound memory and drift detection**: optional `links` (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) and deterministic `witnesses` (`fact_version`, workspace file/hash/JSON/substring checks) bound into the approval digest without changing legacy digests; safe workspace evaluator; `verify-evidence`, `doctor --workspace` and `npm run eval:evidence -- --check` (9/9, precision 1.00, recall 1.00).
+- **Calibrated abstention**: opt-in, model-free policy for semantic/hybrid retrieval and `npm run eval:abstention`. On Holdout v2 it raises abstention from 2/5 to 4/5 with Recall@3 unchanged (0.955); on Holdout v3 it raises abstention from 20/52 to 28/52 but lowers Recall@3 from 0.996 to 0.867. The check reports that recall guard as failed rather than hiding the trade-off.
+- **Bitemporal reads and context compiler**: `as_of` (`valid_at` / `recorded_at`) on MCP `get_fact`/`list_facts` and `shared-memory as-of`; transitive `depends_on` closure in `context` with a deterministic compile manifest; local-only usage telemetry (`doctor --usage`).
+- **Zero-trust signed sync**: opt-in Worker `/memory/sync` (`MEMORY_SYNC_ENABLED=true`) using `shared-memory-signed-delta-v1`; every signature, chain link and payload digest is verified before any write, purge tombstones carry no text, and divergent writes become pending `sync:conflict` proposals rather than overwrites. CLI `sync --remote ... [--direction pull|push|both]` with token from `--token-file` or an env variable (never printed; missing token exits 2).
+- **Layered overlays and Git-backed team ledger**: `layer resolve` across an ordered collection stack with override provenance; deterministic `.memory/ledger.jsonl` via `git export|diff|import`, where import only creates pending proposals.
+- **Configurable collection capacity**: per-collection `memory_collection_settings` (default 200, up to 10,000) enforced by the ledger trigger and write path; CLI `status` still displays the default 200.
 
 ## What's new in 0.8.0
 

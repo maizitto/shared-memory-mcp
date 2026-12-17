@@ -4,7 +4,7 @@
  * nothing in this file writes SQL except removing a purged fact's local vectors, exactly as `shared-memory purge` does.
  * Each action returns { ok: true, ... } or { ok: false, code, status, message, field? } with a message that is safe to show.
  */
-import { approveAndWrite, authorize, identifier, proposeFact, MemoryError, MAX_CONTENT, MAX_BATCH_APPROVALS } from '../../src/memory/ledger.mjs';
+import { approveAndWrite, authorize, getCollectionCapacity, identifier, proposeFact, MemoryError, MAX_CONTENT, MAX_BATCH_APPROVALS } from '../../src/memory/ledger.mjs';
 import { discardProposal, purgeFact } from '../../src/memory/retention.mjs';
 import { listPending, approve, reject, reviseAndApprove, approveShown } from '../review.mjs';
 import { assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from '../runtime.mjs';
@@ -14,7 +14,7 @@ import { parseMarkdown } from '../markdown.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings, validateOllamaHost, DEFAULT_OLLAMA_HOST } from '../ollama.mjs';
 import { safeEq } from '../web-security.mjs';
 import { StudioError, failure } from './errors.mjs';
-import { CAPACITY, lineDiff } from './read-model.mjs';
+import { lineDiff } from './read-model.mjs';
 
 export { lineDiff as activityDiff };
 export const MAX_IMPORT_BYTES = 1024 * 1024;
@@ -81,7 +81,7 @@ export const saveFactDirect = guarded(undefined, async (db, principal, input, op
   if ((current?.version ?? 0) !== expected) throw new StudioError('VERSION_CONFLICT');
   if (!current) {
     const live = (await db.prepare('SELECT COUNT(*) AS n FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0').bind(owner, collection).first()).n;
-    if (live >= CAPACITY) throw new StudioError('CAPACITY_REACHED');
+    if (live >= await getCollectionCapacity(db, owner, collection)) throw new StudioError('CAPACITY_REACHED');
   }
   const command = { fact_id: factId, operation: 'put', expected_version: expected, content, source };
   for (const key of ['observed_at', 'valid_from', 'expires_at']) {

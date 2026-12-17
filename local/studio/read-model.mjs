@@ -4,7 +4,9 @@
  * `principal` is an owner principal (see local/runtime.mjs) whose `collections` bound what can be read.
  */
 import { statSync } from 'node:fs';
-import { authorize, currentRows, isCurrent, factView, listFacts, getFact, identifier, MemoryError } from '../../src/memory/ledger.mjs';
+import { authorize, currentRows, isCurrent, factView, listFacts, getFact, getCollectionCapacity, identifier, MemoryError } from '../../src/memory/ledger.mjs';
+import { getFactAsOf } from '../../src/memory/bitemporal.mjs';
+import { getUsageReport } from '../usage.mjs';
 import { findRelations, suggestForProposal, DEFAULT_STALE_DAYS, DEFAULT_EXPIRING_DAYS } from '../../src/memory/living.mjs';
 import { getMemoryChanges, CHANGES_DEFAULT_LIMIT, CHANGES_MAX_LIMIT } from '../../src/memory/changes.mjs';
 import { buildMemoryContext, parseBudget } from '../../src/memory/context.mjs';
@@ -53,7 +55,7 @@ export async function collectionsModel(db, principal, options = {}) {
   const out = [];
   for (const name of selectCollections(principal, options.collection)) {
     const mine = pending.filter(p => p.collection === name);
-    out.push({ name, facts: (await liveCurrent(db, principal.owner_id, name)).length, pending: mine.length, blocked: mine.filter(p => p.problem).length, capacity: CAPACITY });
+    out.push({ name, facts: (await liveCurrent(db, principal.owner_id, name)).length, pending: mine.length, blocked: mine.filter(p => p.problem).length, capacity: await getCollectionCapacity(db, principal.owner_id, name) });
   }
   return out;
 }
@@ -64,7 +66,7 @@ export async function overviewModel(db, principal, options = {}) {
   const collections = await collectionsModel(db, principal, options);
   const reports = await runDoctor(db, principal, collections.map(c => c.name), { staleDays: DEFAULT_STALE_DAYS, expiringDays: DEFAULT_EXPIRING_DAYS });
   const health = Object.fromEntries(Object.keys(reports[0]?.summary ?? {}).map(key => [key, reports.reduce((sum, r) => sum + r.summary[key], 0)]));
-  const totals = { facts: collections.reduce((n, c) => n + c.facts, 0), pending: collections.reduce((n, c) => n + c.pending, 0), blocked: collections.reduce((n, c) => n + c.blocked, 0), capacity: CAPACITY * collections.length };
+  const totals = { facts: collections.reduce((n, c) => n + c.facts, 0), pending: collections.reduce((n, c) => n + c.pending, 0), blocked: collections.reduce((n, c) => n + c.blocked, 0), capacity: collections.reduce((n, c) => n + c.capacity, 0) };
   let bytes = null;
   if (db.path && db.path !== ':memory:') try { bytes = statSync(db.path).size; } catch { /* file vanished */ }
   const last = await db.prepare('SELECT MAX(committed_at_ms) AS at FROM memory_receipts WHERE owner_id=?').bind(principal.owner_id).first();
@@ -124,7 +126,7 @@ export async function libraryList(db, principal, { collection, query, mode, limi
  * One fact with its full history. A logically deleted fact is a tombstone: no text and no source in any version
  * (the ledger keeps old payloads for audit; the Studio never shows them). A purged or unknown ID is NOT_FOUND.
  */
-export async function factDetail(db, principal, { collection, id }) {
+export async function factDetail(db, principal, { collection, id, valid_at, recorded_at } = {}) {
   const [owner, col] = authorize(principal, collection, 'memory:read');
   identifier(id);
   let history;
@@ -134,14 +136,26 @@ export async function factDetail(db, principal, { collection, id }) {
   const versions = history.versions.map(v => deleted
     ? { version: v.version, operation: v.operation, actor: v.actor, recorded_at_utc: v.recorded_at_utc, content: null, source: null, observed_at: null, valid_from: null, expires_at: null }
     : v);
-  if (deleted) return { fact: null, state: 'deleted', id, collection: col, current_version: history.current_version, history: versions, relations: { duplicates: [], conflicts: [] } };
+  const wantsAsOf = typeof valid_at === 'string' && valid_at.trim() !== '';
+  const asOfRequest = { valid_at: wantsAsOf ? valid_at.trim() : null, recorded_at: typeof recorded_at === 'string' && recorded_at.trim() !== '' ? recorded_at.trim() : null };
+  if (deleted) return { fact: null, state: 'deleted', id, collection: col, current_version: history.current_version, history: versions, relations: { duplicates: [], conflicts: [] },
+    links: [], witnesses: [], asOf: wantsAsOf ? { ...asOfRequest, fact: null, error: 'NOT_FOUND' } : null };
   const rows = await currentRows(db, owner, col);
   const head = rows.find(row => row.id === id);
   if (!head) throw new StudioError('NOT_FOUND');
   const current = rows.filter(row => isCurrent(row));
   const all = findRelations(current), mine = item => item.a.id === id || item.b.id === id;
-  return { fact: factView(head), state: isCurrent(head) ? 'current' : 'inactive', id, collection: col, current_version: history.current_version, history: versions,
-    relations: { duplicates: all.duplicates.filter(mine), conflicts: all.conflicts.filter(mine) } };
+  const view = factView(head);
+  // Bitemporal time-travel: read-only; a request that matches no version is a clean state, never an error page.
+  let asOf = null;
+  if (wantsAsOf) {
+    asOf = { ...asOfRequest, fact: null, error: null };
+    try { asOf.fact = await getFactAsOf(db, principal, { collection: col, id, valid_at: asOfRequest.valid_at, ...(asOfRequest.recorded_at && { recorded_at: asOfRequest.recorded_at }) }); }
+    catch (error) { if (error instanceof MemoryError && ['NOT_FOUND', 'NOT_CURRENT', 'INVALID_TIME'].includes(error.code)) asOf.error = error.code; else throw error; }
+  }
+  return { fact: view, state: isCurrent(head) ? 'current' : 'inactive', id, collection: col, current_version: history.current_version, history: versions,
+    relations: { duplicates: all.duplicates.filter(mine), conflicts: all.conflicts.filter(mine) },
+    links: view.links ?? [], witnesses: view.witnesses ?? [], asOf };
 }
 
 export async function inboxModel(db, principal, { collection } = {}) {
@@ -162,6 +176,13 @@ export async function healthModel(db, principal, { collection, staleDays, expiri
   const expiring = intParam(expiringDays, { name: 'expiring_days', fallback: DEFAULT_EXPIRING_DAYS, min: 1, max: 3650 });
   const cols = selectCollections(principal, collection);
   const reports = await runDoctor(db, principal, cols, { staleDays: stale, expiringDays: expiring });
+  // Local usage telemetry (never synced). A database without the usage table simply has no usage section.
+  for (const report of reports) {
+    try {
+      const rows = await liveCurrent(db, principal.owner_id, report.collection);
+      report.usage = await getUsageReport(db, { owner_id: principal.owner_id, collection_id: report.collection, currentRows: rows });
+    } catch { report.usage = null; }
+  }
   return { reports, collections: cols, stale_days: stale, expiring_days: expiring, read_only: true,
     note: 'Lexical hints only: paraphrases and other languages are not compared. Nothing was changed; the owner decides.' };
 }

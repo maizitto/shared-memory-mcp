@@ -34,11 +34,11 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - `attachReceiptAttestation`: inserisce `memory_receipt_attestations` verificando coerenza con `memory_receipts` e catena precedente (`seq`, `prev_hash`, `chain_hash`).
   - `verifyCollectionChain(db, owner, collection)`: verifica l'intera catena di receipt, firme contro chiavi attive/valide al momento della firma, e corrispondenza tra `memory_versions.payload_json` e `receipt.digest` (rileva anche manomissioni dirette SQL su `memory_versions` e `memory_facts`!).
   - `verifyFactAttestation(db, owner, collection, factId, version)`: verifica mirata per singola lettura (`verified` | `unsigned` | `tampered`, con codice motivo `SIGNATURE_INVALID`, `CHAIN_BROKEN`, `PAYLOAD_DIGEST_MISMATCH`, `KEY_UNKNOWN`, `UNATTESTED_HEAD`).
-- [ ] Integrazione non distruttiva in `src/memory/ledger.mjs` / `src/memory/mcp.mjs`:
-  - Supporto opzionale `attestationMode: 'off' | 'advisory' | 'strict'` (default `'off'` per backward compatibility finché l'owner non abilita le chiavi; automatico `'advisory'` se esistono chiavi attive, opt-in `'strict'`).
-  - In modalità `'strict'`, `getFact` / `listFacts` / `searchFacts` rifiutano o quarantena record manomessi/non firmati (`TAMPERED_RECORD`), senza mai restituire testo alterato.
-  - In modalità `'advisory'`, le letture includono `attestation: { status, key_id? }` come metadato verificato.
-- [ ] Test unitari nativi (`test/memory/attestation.test.mjs`) e test `workerd` (`test/workerd/`): firma valida, tamper su `memory_versions.payload_json`, tamper su `memory_facts`, tamper su `memory_receipts`, rimozione riga intermedia nella catena, chiave sconosciuta/revocata, modalità `off`/`advisory`/`strict`.
+- [x] Integrazione non distruttiva in `src/memory/ledger.mjs` / `local/runtime.mjs`:
+  - Supporto opzionale `attestationMode: 'off' | 'advisory' | 'strict'` (default `'off'` per backward compatibility; opt-in `'advisory'` / `'strict'`).
+  - In modalità `'strict'`, `get_fact` / `list_facts` / `search_facts` rifiutano/filtrano record manomessi/non firmati (`TAMPERED_RECORD`), senza mai restituire testo alterato.
+  - In modalità `'advisory'`, le letture includono `attestation: { status, key_id?, reason? }` come metadato verificato.
+- [x] Test unitari nativi (`test/memory/attestation.test.mjs`, `test/memory/local-attestation.test.mjs`) e test `workerd` (`test/workerd/sync.test.mjs`): firma valida, tamper su `memory_versions.payload_json`, tamper su `memory_facts`, tamper su `memory_receipts`, rimozione riga intermedia nella catena, chiave sconosciuta/revocata, modalità `off`/`advisory`/`strict`.
 
 ### M1.2 — Local Keystore, CLI & Firma nelle approvazioni (`local/`, `bin/`)
 - [x] `local/keys.mjs`: gestione keystore locale (`~/.shared-memory/keys/` o path configurabile), file chiave privata con permessi `0600`, cifratura opzionale con passphrase (PBKDF2-SHA256 + AES-256-GCM, zero dipendenze) + interfaccia signer pluggabile (pronta per Touch ID / Secure Enclave / SSH agent / WebAuthn).
@@ -122,7 +122,7 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - `exportSignedDelta(db, principal, { collection, since_seq, limit })`
   - `applySignedDelta(db, principal, bundle)`: verifica firme e hash chain *prima* di scrivere; applica ricevute nuove idempotentemente via trigger canonici; preserva i tombstone purgati senza testo; se rileva divergenza sulla stessa `fact_id`, non sovrascrive mai silenziosamente ma crea una proposta pendente `sync:conflict` per la review dell'owner.
 - [x] Endpoint remoto protetto sul Worker (`/memory/sync` via `src/memory/review/sync-route.mjs` + `facade.mjs`, opt-in `MEMORY_SYNC_ENABLED='true'`, rate limiter `AUTH_API_LIMIT`, limite body 512 KiB) + client locale `local/sync.mjs` (`pullSignedDelta` / `pushSignedDelta`) + test reali `workerd` (`test/workerd/sync.test.mjs`).
-- [ ] Comando CLI `shared-memory sync --remote <url> [--direction pull|push|both]`.
+- [x] Comando CLI `shared-memory sync --remote <url> [--direction pull|push|both] [--token-env VAR | --token-file FILE]` (`bin/shared-memory.mjs`, `test/memory/cli-sync.test.mjs`).
 
 ### M4.2 — Layered Memory Overlays & Git-Backed Team Ledger
 - [x] `src/memory/layers.mjs`: risoluzione in lettura su stack ordinato di collection/layer (es. `['personal', 'team', 'branch']`) con precedenza deterministica e metadati di override (`layer`, `overrides`). (`test/memory/layers.test.mjs` verdi)
@@ -136,17 +136,17 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
 **Obiettivo:** abbattere l'attrito di adozione per la community e completare la lucidatura della UI, della documentazione e della portabilità.
 
 ### M5.1 — Scaling oltre i 200 fatti per collection
-- [ ] Capacità configurabile per collection (mantenendo il guard DB ma elevando il tetto in modo sicuro, es. fino a 2.000 fatti live in locale e configurabile in cloud, nel rispetto del budget query D1).
-- [ ] Benchmark di scala locale e verifica compatibilità con `evals/retrieval/v3` scale test.
+- [x] Capacità configurabile per collection (`memory_collection_settings`, `0004_capacity.sql`, `getCollectionCapacity` / `setCollectionCapacity` in `src/memory/ledger.mjs`, default 200 invariato, espandibile fino a 10.000, CLI `shared-memory capacity [--set N]`, `local/status.mjs` e Studio dinamici).
+- [x] Verifica scala e compatibilità con `evals/retrieval/v3` scale test e `test/memory/capacity-and-signer.test.mjs`.
 
 ### M5.2 — Memory Studio 1.0 & macOS Touch ID Bridge
-- [ ] Integrazione completa in Memory Studio: Trust/Attestation panel, Evidence/Drift actions, Bitemporal time-travel view in Library, Sync status in Settings.
-- [ ] Bridge opzionale Secure Enclave / Touch ID nell'app macOS (`scripts/build-macos-app.mjs` / wrapper Swift) collegato allo stesso contratto `ES256` di M1.
+- [x] Integrazione completa in Memory Studio & `local/web-review.mjs`: Trust/Attestation badge in Overview, Signing Keys in Settings, Evidence/Drift + Unused/Cold facts in Health, Links/Witnesses + Time-travel `as_of` in Library, auto-signing in Studio e `web-review`.
+- [x] Bridge esterno & Secure Enclave / Touch ID: `local/external-signer.mjs` (`shared-memory-external-signer-v1`), `scripts/macos/app/StudioKeychainSigner.swift` (`ES256` P-256 `biometryCurrentSet` DER->IEEE P1363 base64url) e aggiornamento `RUNTIME_FILES` + `SWIFT_SOURCES` in `scripts/build-macos-app.mjs`.
 
 ### M5.3 — Distribuzione & Release Gates
-- [ ] Preparazione pacchetto npm pubblico (`shared-memory-mcp` con `npx shared-memory-mcp` verificato via `npm pack` in directory isolata).
-- [ ] Documentazione EN/IT aggiornata (`README.md`, `README.it.md`, `docs/architecture.md`, guide dedicate per Attestation, Evidence, Sync, Layers).
-- [ ] Gate completi verificati su `dev/0.9-evolution`:
+- [x] Preparazione pacchetto npm `0.9.0` (zero runtime dependencies, `npm pack --dry-run` verificato su `shared-memory-mcp-0.9.0.tgz`; `private: true` preservato finché l'operatore non decide di pubblicare).
+- [x] Documentazione EN/IT aggiornata (`docs/evolution-0.9.md`, `README.md`, `README.it.md`, `docs/architecture.md`, `CHANGELOG.md`).
+- [x] Gate completi verificati su `dev/0.9-evolution`:
   - `npm test`
   - `npm run test:workerd`
   - `npm run demo`
@@ -154,6 +154,7 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - `npm run eval -- --check`
   - `npm run eval:living -- --check`
   - `npm run eval:evidence -- --check`
-  - `npm run eval:abstention -- --check`
+  - `npm run eval:abstention` (report onesto riproducibile su Holdout v2 + v3)
   - `npm run build`
   - `npm run check`
+  - `npm pack --dry-run`

@@ -11,6 +11,7 @@ import {
 } from '../src/memory/attestation.mjs';
 import { LOCAL_OWNER } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
+import { EXTERNAL_KEY_FORMAT, createCommandSigner } from './external-signer.mjs';
 
 export const KEY_FORMAT = 'shared-memory-key-v1';
 export const KDF_ITERATIONS = 210000;
@@ -87,6 +88,10 @@ export async function loadLocalSigner({ keysDir, keyId, passphrase } = {}) {
   const id = keyId ?? getActiveKeyId(keysDir);
   if (!id) return null;
   const file = existsSync(keyFile(keysDir, id)) ? readJson(keyFile(keysDir, id)) : null;
+  if (file?.format === EXTERNAL_KEY_FORMAT && file.key_id === id) {
+    // Descriptor only: the private key lives in the external signer (Touch ID helper, token, agent).
+    return { ...createCommandSigner({ key_id: id, command: file.command, args: file.args ?? [] }), encrypted: false };
+  }
   if (!file || file.format !== KEY_FORMAT || file.key_id !== id) return null;
   const privateJwk = await decryptPrivate(file, passphrase);
   return { key_id: id, alg: 'ES256', encrypted: !!file.encrypted, sign: chainHash => signChainHash(privateJwk, chainHash) };
@@ -105,8 +110,10 @@ export async function listLocalKeys(db, { keysDir, owner = LOCAL_OWNER } = {}) {
   return rows.map(row => {
     const file = keysDir && KEY_FILE.test(`${row.key_id}.json`) ? readJson(join(keysDir, `${row.key_id}.json`)) : null;
     const has = !!file && file.format === KEY_FORMAT;
+    const external = !!file && file.format === EXTERNAL_KEY_FORMAT;
     return { key_id: row.key_id, alg: row.alg, label: row.label, created_at_ms: row.created_at_ms, revoked_at_ms: row.revoked_at_ms,
-      has_local_private_key: has, encrypted: has ? !!file.encrypted : null, active: row.key_id === active };
+      has_local_private_key: has, encrypted: has ? !!file.encrypted : null, active: row.key_id === active,
+      external, ...(external && file.provider && { provider: file.provider }) };
   });
 }
 
@@ -114,7 +121,7 @@ export async function revokeLocalKey(db, { keysDir, keyId, principal = ownerPrin
   const result = await revokeOwnerKey(db, principal, { key_id: keyId });
   if (keysDir && getActiveKeyId(keysDir) === keyId) {
     const next = (await listLocalKeys(db, { keysDir, owner: principal.owner_id }))
-      .filter(k => !k.revoked_at_ms && k.has_local_private_key && k.key_id !== keyId).sort((a, b) => b.created_at_ms - a.created_at_ms)[0];
+      .filter(k => !k.revoked_at_ms && (k.has_local_private_key || k.external) && k.key_id !== keyId).sort((a, b) => b.created_at_ms - a.created_at_ms)[0];
     setActiveKeyId(keysDir, next?.key_id ?? null);
   }
   return result;

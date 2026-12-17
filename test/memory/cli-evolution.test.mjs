@@ -246,6 +246,30 @@ test('git export, diff and import: import creates only pending proposals', async
   assert.equal(db.raw.prepare("SELECT COUNT(*) AS n FROM memory_proposals WHERE owner_id='local-owner' AND collection_id='shared' AND status='pending'").get().n, 4);
 });
 
+test('capacity command shows default 200, stores --set 350 and status reflects it', () => {
+  const initial = cli('capacity');
+  assert.equal(initial.status, 0, initial.stderr);
+  assert.match(initial.stdout, /capacity 200/);
+
+  const updated = cli('capacity', '--set', '350');
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.match(updated.stdout, /capacity 350/);
+
+  const json = cli('capacity', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  const state = JSON.parse(json.stdout);
+  assert.equal(state.collection, 'shared');
+  assert.equal(state.capacity, 350);
+  assert.equal(state.live_facts, 0);
+
+  const shown = cli('status');
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /facts +0 of 350/);
+
+  const invalid = cli('capacity', '--set', '0');
+  assert.equal(invalid.status, 2);
+});
+
 test('eval:evidence --check passes with frozen labels', () => {
   const run = spawnSync(process.execPath, ['--experimental-sqlite', EVIDENCE_EVAL, '--check'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);

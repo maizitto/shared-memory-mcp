@@ -42,9 +42,10 @@ export const NODE_DISTRIBUTIONS = {
 
 export const RUNTIME_FILES = [
   'bin/shared-memory.mjs',
-  'local/config.mjs', 'local/db.mjs', 'local/import.mjs', 'local/instructions.mjs', 'local/living.mjs',
+  'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs', 'local/git-ledger.mjs', 'local/import.mjs',
+  'local/instructions.mjs', 'local/keys.mjs', 'local/living.mjs',
   'local/markdown.mjs', 'local/ollama.mjs', 'local/review.mjs', 'local/runtime.mjs', 'local/status.mjs',
-  'local/stdio.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
+  'local/stdio.mjs', 'local/sync.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
   'local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs',
   'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs',
   'local/studio/pages/activity.mjs', 'local/studio/pages/context.mjs', 'local/studio/pages/health.mjs',
@@ -54,6 +55,8 @@ export const RUNTIME_FILES = [
   'local/studio/assets/fonts/IBMPlexMono-400-latin.woff2',
   'local/studio/assets/fonts/IBMPlexMono-500-latin.woff2',
   'local/studio/assets/fonts/InterTight-400-700-latin.woff2',
+  'src/memory/abstention.mjs', 'src/memory/attestation-schema.mjs', 'src/memory/attestation.mjs',
+  'src/memory/bitemporal.mjs', 'src/memory/evidence.mjs', 'src/memory/layers.mjs', 'src/memory/sync.mjs',
   'src/memory/changes.mjs', 'src/memory/chunks.mjs', 'src/memory/context.mjs', 'src/memory/indexed-search.mjs',
   'src/memory/indexer.mjs', 'src/memory/ledger.mjs', 'src/memory/lexical-index.mjs', 'src/memory/lexical-schema.mjs',
   'src/memory/lexical.mjs', 'src/memory/living.mjs', 'src/memory/mcp.mjs', 'src/memory/recovery/archive.mjs',
@@ -76,6 +79,7 @@ export const SWIFT_SOURCES = [
   'scripts/macos/app/StudioMainMenu.swift',
   'scripts/macos/app/StudioMenuBar.swift',
   'scripts/macos/app/StudioNotifications.swift',
+  'scripts/macos/app/StudioKeychainSigner.swift',
   'scripts/macos/app/TestDatabase.swift'
 ];
 
@@ -116,7 +120,7 @@ function infoPlist(version) {
   <key>CFBundleName</key><string>Memory Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleVersion</key><string>800</string>
+  <key>CFBundleVersion</key><string>900</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -248,7 +252,7 @@ export async function build() {
   const executable = join(macosDir, 'Memory Studio');
   const swiftArgs = [
     '-O', '-swift-version', '5', '-target', `${arch}-apple-macos13.0`,
-    '-framework', 'SwiftUI', '-framework', 'WebKit', '-framework', 'AppKit', '-framework', 'UserNotifications',
+    '-framework', 'SwiftUI', '-framework', 'WebKit', '-framework', 'AppKit', '-framework', 'UserNotifications', '-framework', 'Security', '-framework', 'LocalAuthentication',
     '-module-name', 'MemoryStudio', '-o', executable,
     ...SWIFT_SOURCES.map(path => join(ROOT, path))
   ];

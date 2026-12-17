@@ -93,6 +93,46 @@ The change feed, doctor, proposal suggestions and context budget add no table an
 (receipts and purge rows by rowid, current heads for text). A feed entry is always hydrated from the current head, so
 deleted and purged facts return no text. Details and limits: [living memory](living-memory.md).
 
+## Receipt attestation
+
+Optional ES256 (ECDSA P-256 + SHA-256) signatures attest receipts in a per-collection SHA-256 hash chain:
+`chain_hash = SHA-256(prev_hash || canonical_receipt)` with a 64-zero genesis per owner/collection. The
+additive tables `memory_attestation_keys` and `memory_receipt_attestations` (WebCrypto-only module
+`src/memory/attestation.mjs`) store public keys and chain entries; private keys stay outside the database in
+the local keystore (`local/keys.mjs`, mode 0600/0700, optional PBKDF2-SHA256 + AES-256-GCM passphrase).
+Approvals sign new receipts through a small pluggable signer contract, and verification checks sequence
+continuity, previous hashes, signatures against keys valid at signing time, payload digests and head/version
+consistency, so direct SQL edits to `memory_versions` or `memory_facts` are detected. Local reads run in
+`off`, `advisory` (metadata attached) or `strict` (tampered or unsigned records refused with
+`TAMPERED_RECORD`) mode. Limits: an attacker who controls both database and keystore can sign new history, and
+keys are registered in the same database unless an operator anchors fingerprints elsewhere. See
+[evolution guide](evolution-0.9.md).
+
+## Evidence and bitemporal reads
+
+Optional `links` (at most 16: `depends_on`, `supersedes`, `contradicts`, `scoped_to`) and `witnesses` (at
+most 8: `fact_version`, workspace file existence/hash, JSON pointer, substring) travel in the `put` payload and
+are bound into the approval digest; when omitted, legacy payloads and digests are unchanged. Evaluation is
+deterministic and advisory: `src/memory/evidence.mjs` checks fact-version and link drift across collections,
+while the local-only `local/witnesses.mjs` evaluates workspace paths with traversal, symlink and size guards.
+Bitemporal reads (`src/memory/bitemporal.mjs`) select the latest version with `recorded_at_ms <= recorded_at`,
+then enforce `valid_from <= valid_at < expires_at` in one atomic snapshot; purge tombstones never expose text.
+The context compiler resolves `depends_on` transitively (depth limit 8, cycle reports) before budget fitting.
+Details and limits: [evolution guide](evolution-0.9.md).
+
+## Signed sync
+
+`/memory/sync` is opt-in (`MEMORY_SYNC_ENABLED=true`) and mounted by the review route. Bundles
+(`shared-memory-signed-delta-v1`) carry attested receipts, payloads and purge tombstones; `applySignedDelta`
+verifies every signature, chain link, payload digest and revocation before writing any row, then applies new
+receipts idempotently through the canonical receipt triggers. Divergent writes never overwrite: they become
+pending `sync:conflict` proposals for the owner. `GET` needs `memory:read`; `POST` needs `memory:approve`.
+The local client (`local/sync.mjs`) restricts remote URLs to HTTPS or loopback HTTP, bounds body, response and
+timeout sizes, and never logs the bearer token; the CLI `sync` reads the token from a file or environment
+variable. Limits: only approved attested receipts and purge tombstones sync (no proposals, usage telemetry,
+vectors or workspace files), payloads are visible to the remote server (no end-to-end encryption) and key
+distribution is manual. See [evolution guide](evolution-0.9.md).
+
 ## Identity and review
 
 Bearer client tokens are hashed in D1; age (maximum 30 days), revocation and

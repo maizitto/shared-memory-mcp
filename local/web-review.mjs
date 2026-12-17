@@ -5,6 +5,7 @@ import { currentRows, isCurrent, factView, MAX_CONTENT } from '../src/memory/led
 import { parseOwnerCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { listPending, approve, reject, approveShown, reviseAndApprove, sanitize } from './review.mjs';
+import { loadLocalSigner } from './keys.mjs';
 import { createSessionGuard, safeEq, reviewCsp, startEphemeralServer, openInBrowser } from './web-security.mjs';
 
 export const LOCAL_STYLE = `:root{--paper:#fff;--wash:#f6f6f5;--ink:#0a0a0a;--ink-2:#333;--muted:#555;--line:#e4e4e4;--accent:#ff7300;--accent-ink:#b34f00;--accent-soft:#fff1e5;--radius:16px}
@@ -99,11 +100,20 @@ function renderPage({ collections, pending, facts, csrf, message }) {
 }
 
 /** Pure Request -> Response handler for local web review (testable without opening sockets). */
-export function createLocalReviewApp(db, { origin, collections, onClose } = {}) {
+export function createLocalReviewApp(db, { origin, collections, onClose, signer: givenSigner, keysDir, passphrase } = {}) {
   const cols = parseOwnerCollections(collections);
   const principal = ownerPrincipal({ collections: cols });
   const guard = createSessionGuard({ cookieName: 'sm_local_review', origin });
   const { bootToken, csrf } = guard;
+
+  // Optional receipt signing: an explicit signer wins, else the active unencrypted, unrevoked key of keysDir. None = unsigned, as before.
+  const resolveSigner = async () => {
+    let signer = givenSigner ?? null;
+    if (!signer && keysDir) { try { signer = await loadLocalSigner({ keysDir, passphrase }); } catch { signer = null; } }
+    if (!signer) return {};
+    const key = await db.prepare('SELECT revoked_at_ms FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(principal.owner_id, signer.key_id).first().catch(() => null);
+    return key && key.revoked_at_ms === null ? { signer } : {};
+  };
 
   const handler = async (request) => {
     const url = new URL(request.url);
@@ -139,7 +149,7 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
     if (url.pathname === '/approve') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
       if (!p || p.problem || !safeEq(p.digest, body.get('expected_digest'))) return redirectMsg('Proposal no longer available or digest changed.');
-      return redirectMsg(await approve(db, p, principal));
+      return redirectMsg(await approve(db, p, principal, await resolveSigner()));
     }
     if (url.pathname === '/edit') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
@@ -150,7 +160,7 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
       if (!content || content.includes('\0') || content.length > MAX_CONTENT) {
         return redirectMsg('Enter 1 to ' + MAX_CONTENT + ' characters without null bytes. The proposal is unchanged.');
       }
-      return redirectMsg(await reviseAndApprove(db, p, content, principal));
+      return redirectMsg(await reviseAndApprove(db, p, content, principal, await resolveSigner()));
     }
     if (url.pathname === '/reject') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
@@ -161,7 +171,7 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
       const col = body.get('collection');
       const items = new Set(body.getAll('item'));
       const matched = pending.filter(p => p.collection === col && !p.problem && items.has(`${p.id}:${p.digest}`));
-      const out = await approveShown(db, matched, principal);
+      const out = await approveShown(db, matched, principal, await resolveSigner());
       const skipped = items.size - matched.length + out.skipped.length;
       return redirectMsg(`Saved ${out.written.length}, approved but not written ${out.approved_not_written.length}, skipped ${skipped}.`);
     }
@@ -177,9 +187,9 @@ export function createLocalReviewApp(db, { origin, collections, onClose } = {}) 
 }
 
 /** Start an ephemeral 127.0.0.1 HTTP server for interactive browser review; closes on Done or 15 min idle. */
-export async function startLocalWebReview(db, { collections, openBrowser = true, idleMs } = {}) {
+export async function startLocalWebReview(db, { collections, openBrowser = true, idleMs, signer, keysDir, passphrase } = {}) {
   const server = await startEphemeralServer({
-    createApp: ({ origin, close }) => createLocalReviewApp(db, { origin, collections, onClose: close }),
+    createApp: ({ origin, close }) => createLocalReviewApp(db, { origin, collections, onClose: close, signer, keysDir, passphrase }),
     maxBodyBytes: 96 * 1024, // allows for URL encoding of the full text plus form metadata
     tooLarge: { headers: HEADERS, text: 'Form too large.' },
     failure: { headers: HEADERS, text: 'Review could not finish. Refresh to check the current status before retrying.' },

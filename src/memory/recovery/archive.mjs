@@ -1,5 +1,5 @@
 /** Portable canonical collection format; hashes detect corruption, not who authored an archive. */
-import {MemoryError,authorize,identifier,hash,normalizeCommand,strict} from '../ledger.mjs';
+import {MemoryError,MAX_CAPACITY,authorize,identifier,hash,normalizeCommand,strict} from '../ledger.mjs';
 export const EXPORT_FORMAT='persistent-memory-export';
 const fail=code=>{throw new MemoryError(code);};
 export const canonicalExport=data=>JSON.stringify({owner_id:data.owner_id,collection:data.collection,facts:data.facts,purged:data.purged});
@@ -38,6 +38,6 @@ export async function validateCollectionExport(principal,data){
   if(ids.has(p.fact_id)||!Number.isSafeInteger(p.last_version)||p.last_version<1||p.last_version>1e9+1||typeof p.purged_by!=='string'||!p.purged_by||p.purged_by.length>200||!Number.isSafeInteger(p.purged_at_ms)||p.purged_at_ms<0)fail('INVALID_EXPORT');
   ids.add(p.fact_id);
  }
- const active=data.facts.filter(f=>!f.deleted).length;if(active>200)fail('CAPACITY_REACHED');
+ const active=data.facts.filter(f=>!f.deleted).length;if(active>MAX_CAPACITY)fail('CAPACITY_REACHED');
  return {owner,collection,facts:data.facts.length,versions,purged:data.purged.length,active};
 }

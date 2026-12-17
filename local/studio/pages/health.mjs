@@ -30,6 +30,17 @@ function evidenceSection(c, ev) {
     ${section(`ctr-${esc(c)}`, 'Explicit contradictions', contradictions.length, pair(contradictions))}</section>`;
 }
 
+/** Local usage hints: facts nobody has read or searched, and facts gone cold. Read-only, every value escaped. */
+function usageSection(c, u) {
+  if (!u) return '';
+  const never = Array.isArray(u.never_accessed) ? u.never_accessed : [], cold = Array.isArray(u.cold_facts) ? u.cold_facts : [];
+  if (!never.length && !cold.length) return '';
+  const ids = list => `<ul class="content-list">${list.slice(0, 20).map(id => `<li>${link(factHref(c, id), id)}</li>`).join('')}</ul>${list.length > 20 ? `<p class="muted small">and ${list.length - 20} more.</p>` : ''}`;
+  return `<section class="report-section" aria-labelledby="use-${esc(c)}"><h3 id="use-${esc(c)}">Unused &amp; cold facts (${never.length} never read, ${cold.length} cold)</h3>
+    <p class="muted small">From local usage only, never synced. Read-only: a quiet fact may still be right.</p>
+    ${never.length ? `<h4>Never accessed</h4>${ids(never)}` : ''}${cold.length ? `<h4>Cold</h4>${ids(cold)}` : ''}</section>`;
+}
+
 function report(r) {
   const c = r.collection, o = r.obsolescence;
   const simple = (list, cols, row) => tableWrap(cols, list.map(row));
@@ -41,6 +52,7 @@ function report(r) {
     ${section(`soon-${esc(c)}`, 'Expiring soon', o.expiring_soon.length, simple(o.expiring_soon, ['Fact', 'Expires', 'Days left'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_left}</td></tr>`))}
     ${section(`nyv-${esc(c)}`, 'Not yet valid', o.not_yet_valid.length, simple(o.not_yet_valid, ['Fact', 'Valid from'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.valid_from)}</td></tr>`))}
     ${evidenceSection(c, r.evidence)}
+    ${usageSection(c, r.usage)}
     ${section(`old-${esc(c)}`, 'Possibly stale', o.possibly_stale.length, simple(o.possibly_stale, ['Fact', 'Last confirmed', 'Days old'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`))}
   </article>`;
 }

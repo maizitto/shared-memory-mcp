@@ -75,7 +75,7 @@ export function mount(router, deps) {
 
   router.get('/library/fact/:collection/:id', async ({ url, params }) => {
     const principal = await deps.principal();
-    const d = await readModel.factDetail(db, principal, { collection: params.collection, id: params.id });
+    const d = await readModel.factDetail(db, principal, { collection: params.collection, id: params.id, valid_at: queryOne(url, 'valid_at') ?? undefined, recorded_at: queryOne(url, 'recorded_at') ?? undefined });
     return deps.render(detailPage(d, { csrf: deps.csrf, notice: noticeFrom(url.searchParams) }));
   });
 
@@ -149,6 +149,37 @@ function relationsPanel(d) {
     <p class="muted small">Lexical hints only. You decide.</p></section>`;
 }
 
+/** Declared links and witnesses of the current version. Every value is untrusted text and escaped. */
+function evidencePanel(d) {
+  const links = Array.isArray(d.links) ? d.links : [], witnesses = Array.isArray(d.witnesses) ? d.witnesses : [];
+  if (!links.length && !witnesses.length) return '';
+  const linkItems = links.map(l => `<li>${text(String(l.type ?? '').replace('_', ' '))}: ${link(factHref(d.collection, l.target_id), l.target_id)}</li>`);
+  const witnessItems = witnesses.map(w => `<li>${text(String(w.kind ?? '').replace('_', ' '))}${Object.entries(w).filter(([k, v]) => k !== 'kind' && ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => ` <span class="mono small">${text(k)}=${text(clip(v, 120))}</span>`).join('')}</li>`);
+  return `<section class="panel" aria-labelledby="ev-h"><h2 id="ev-h">Links &amp; evidence</h2>
+    ${linkItems.length ? `<h3>Links</h3><ul class="content-list">${linkItems.join('')}</ul>` : ''}
+    ${witnessItems.length ? `<h3>Witnesses</h3><ul class="content-list">${witnessItems.join('')}</ul>` : ''}
+    <p class="muted small">Declared by the fact. Read-only here; drift shows up in Health.</p></section>`;
+}
+
+const ASOF_ERRORS = { NOT_FOUND: 'No version of this fact was recorded then.', NOT_CURRENT: 'A version existed, but it was not valid at that time.', INVALID_TIME: 'That date is not valid. Use 2026-12-01 or 2026-12-01T10:00:00Z.' };
+
+/** Read-only bitemporal view: what was valid at a date, as recorded at a date. Never writes. */
+function timeTravelPanel(d) {
+  const a = d.asOf;
+  let result = '';
+  if (a) {
+    result = a.fact
+      ? `<div class="notice" role="status"><strong>Version ${esc(a.fact.version)}</strong> was valid at ${text(a.fact.as_of.valid_at)} as recorded by ${text(a.fact.as_of.recorded_at)}${a.fact.current_version !== a.fact.version ? ` (now v${esc(a.fact.current_version)})` : ''}.</div>${preText(a.fact.content)}<p class="mono small muted">source: ${text(a.fact.source)} · valid ${text(a.fact.valid_from)}${a.fact.expires_at ? ` → ${text(a.fact.expires_at)}` : ''} · ${text(a.fact.actor)}</p>`
+      : `<p class="notice" role="status">${text(ASOF_ERRORS[a.error] ?? 'Nothing to show for that time.')}</p>`;
+  }
+  return `<details class="panel"${a ? ' open' : ''}><summary>Time-travel (as_of)</summary>
+    <form class="filters" method="get" action="${esc(factHref(d.collection, d.id))}" aria-label="Time-travel">
+      ${textInput({ id: 'valid_at', name: 'valid_at', value: a?.valid_at ?? '', label: 'Valid at', placeholder: '2026-12-01', required: true })}
+      ${textInput({ id: 'recorded_at', name: 'recorded_at', value: a?.recorded_at ?? '', label: 'Recorded by', placeholder: 'empty = now' })}
+      <button class="button button-outline">Show</button></form>${result}
+    <p class="muted small">Read-only. Nothing is changed by looking.</p></details>`;
+}
+
 function detailPage(d, { csrf, notice }) {
   const crumb = `<p class="breadcrumb">${link('/library', 'Library')} / ${text(d.collection)} / ${text(d.id)}</p>`;
   if (d.state === 'deleted') {
@@ -158,7 +189,7 @@ function detailPage(d, { csrf, notice }) {
         ${metaList([['Collection', text(d.collection)], ['Last version', `v${d.current_version}`]])}
         <form method="post" action="/library/purge/preview">${hidden({ csrf, collection: d.collection, fact_id: d.id, expected_version: String(d.current_version) })}
         <div class="actions"><button class="button button-danger">Erase history for good…</button></div></form></section>
-        <h2>History</h2>${historyList(d)}` };
+        ${d.asOf ? timeTravelPanel(d) : ''}<h2>History</h2>${historyList(d)}` };
   }
   const f = d.fact;
   const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at) };
@@ -167,7 +198,7 @@ function detailPage(d, { csrf, notice }) {
     body: `${crumb}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">Current text</h2>${pill(`v${f.version}`, 'current')}</div>
       ${metaList([['Collection', text(f.collection)], ['Source', text(f.source)], ['Actor', text(f.actor)], ['Recorded', text(f.recorded_at_utc)], ['Observed', text(f.observed_at)], ['Valid from', text(f.valid_from)], ['Valid until', text(f.expires_at ?? 'No expiry')]])}
       ${preText(f.content)}</section>
-      ${relationsPanel(d)}
+      ${relationsPanel(d)}${evidencePanel(d)}${timeTravelPanel(d)}
       <section class="panel" aria-labelledby="edit-h"><h2 id="edit-h">Edit</h2>${factForm({ csrf, collections: [f.collection], values, creating: false, idPrefix: 'edit' })}</section>
       <section class="panel" aria-labelledby="danger-h"><h2 id="danger-h">Delete or erase</h2>
         <details><summary>Delete this fact</summary><p>The fact is marked as deleted and stops appearing in lists and search. Its ID can never be rewritten. Older versions stay in the ledger until you erase them.</p>

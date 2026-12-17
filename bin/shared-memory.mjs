@@ -38,13 +38,14 @@ const { status } = await import('../local/status.mjs');
 const { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } = await import('../local/ollama.mjs');
 const { runDoctor, doctorText, runChanges, changesText, runContext } = await import('../local/living.mjs');
 const { parseBudget } = await import('../src/memory/context.mjs');
-const { getFact, listFacts, currentRows, isCurrent, factView } = await import('../src/memory/ledger.mjs');
+const { getFact, listFacts, currentRows, isCurrent, factView, getCollectionCapacity, setCollectionCapacity } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
 const { evaluateFactDependencies } = await import('../src/memory/evidence.mjs');
 const { evaluateCollectionWorkspaceWitnesses } = await import('../local/witnesses.mjs');
 const { getFactAsOf, listFactsAsOf } = await import('../src/memory/bitemporal.mjs');
 const { resolveLayeredFact, resolveLayeredFacts } = await import('../src/memory/layers.mjs');
 const { exportCollectionToGitLedger, diffGitLedgerWithDb, proposeGitLedgerSync, serializeGitLedger } = await import('../local/git-ledger.mjs');
+const { pullSignedDelta, pushSignedDelta } = await import('../local/sync.mjs');
 
 const USAGE = `shared-memory: memory your assistants can read and propose to, and only you can approve.
 
@@ -63,6 +64,8 @@ Commands
   reindex              Build or refresh local vector embeddings via Ollama
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
+  capacity [--set <n>] [--collection <name>] [--json]
+                       Show or change the capacity (1..10000 live facts) of a collection
   doctor [--json] [--workspace <dir>] [--usage] [--unused-days <n>]
                        Read-only health check: duplicates, possible conflicts, expired / expiring / stale facts,
                        structural evidence drift, workspace witnesses and local usage
@@ -86,12 +89,17 @@ Commands
   keys revoke <key-id> Revoke a key; receipts signed after that moment no longer verify
   verify [--collection <names>] [--strict] [--json]  Check signed receipts against the stored facts. Exit 1 if tampered;
                        with --strict also if any receipt is unsigned or only partly signed
+  sync --remote <url> [--direction pull|push|both] [--since-seq <n>] [--limit <n>] [--token-env <var> | --token-file <file>] [--json]
+                       Exchange signed receipts with a /memory/sync endpoint. Pull verifies every signature and
+                       chain link before writing; conflicts become pending proposals for review (default direction: both,
+                       pull then push). The bearer token is never printed
 
 Options
   --db <path>          SQLite file (default ${defaultDatabasePath()})
   --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
   --client <label>     Name recorded as the proposer when serving
   --source <text>      Source label for "set" (default "owner terminal")
+  --set <n>            capacity: new live-facts limit for the collection (1..10000)
   --ollama <model>     Local Ollama embedding model for hybrid search / reindex (loopback by default)
   --ollama-host <url>  Ollama base URL (default http://127.0.0.1:11434)
   --allow-remote-ollama Allow non-loopback Ollama host URL
@@ -106,6 +114,11 @@ Options
   --layers <a,b,c>     layer resolve: ordered collections, lowest to highest precedence
   --in <file>          git diff / git import: ledger JSONL input file
   --since / --cursor / --topic / --budget / --limit / --json   see the commands above
+  --remote <url>       sync: base URL of the remote Worker (https, or http only on loopback)
+  --direction <mode>   sync: pull, push or both (default both: pull then push)
+  --since-seq <n>      sync: start after this receipt sequence (default 0)
+  --token-env <var>    sync: environment variable holding the bearer token (default SHARED_MEMORY_SYNC_TOKEN)
+  --token-file <path>  sync: read the bearer token from a file (trimmed); the token is never printed
   --web                Use the local browser review UI with "review"
   --keys-dir <dir>     Keystore folder (default ${defaultKeysDir()}; env SHARED_MEMORY_KEYS_DIR)
   --label <text>       Label for "keys init"
@@ -119,7 +132,8 @@ let parsed;
 try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
-    source: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
+    source: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
+    remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
     all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
@@ -606,6 +620,45 @@ async function verify() {
   } finally { db.close(); }
 }
 
+async function syncCommand() {
+  const usage = 'Usage: shared-memory sync --remote <url> [--direction pull|push|both] [--since-seq N] [--limit N] [--token-env VAR | --token-file FILE] [--collection <name>] [--json]';
+  if (!values.remote) { console.error(usage); process.exit(2); }
+  const direction = values.direction ?? 'both';
+  if (!['pull', 'push', 'both'].includes(direction)) { console.error('--direction is pull, push or both.'); process.exit(2); }
+  let sinceSeq = 0;
+  if (values['since-seq'] !== undefined) {
+    if (!/^\d{1,9}$/.test(values['since-seq'])) { console.error('--since-seq needs a non-negative integer.'); process.exit(2); }
+    sinceSeq = Number(values['since-seq']);
+  }
+  const limit = values.limit === undefined ? 100 : intOption('limit', 100);
+  if (limit > 200) { console.error('--limit must be between 1 and 200.'); process.exit(2); }
+  // Token from --token-file (trimmed) wins; otherwise from the named env var. Never echo it anywhere.
+  const tokenEnv = values['token-env'] ?? 'SHARED_MEMORY_SYNC_TOKEN';
+  let token;
+  if (values['token-file']) {
+    try { token = (await readFile(values['token-file'], 'utf8')).trim(); }
+    catch { console.error('Cannot read --token-file.'); process.exit(2); }
+    if (!token) { console.error('--token-file is empty.'); process.exit(2); }
+  } else {
+    token = String(process.env[tokenEnv] ?? '').trim();
+    if (!token) { console.error(`No sync token: set ${tokenEnv} or use --token-file.`); process.exit(2); }
+  }
+  const col = singleCollection();
+  const db = await openLocalDb(databasePath);
+  try {
+    const common = { remoteUrl: values.remote, token, collection: col, sinceSeq, limit, principal: owner([col]) };
+    const results = {};
+    if (direction === 'pull' || direction === 'both') results.pull = await pullSignedDelta(db, common);
+    if (direction === 'push' || direction === 'both') results.push = await pushSignedDelta(db, common);
+    if (values.json) {
+      console.log(JSON.stringify(direction === 'both' ? results : results[direction], null, 2));
+    } else {
+      if (results.pull) console.log(`pull ${sanitize(col)}: applied ${results.pull.applied}, skipped ${results.pull.skipped}, conflicts ${results.pull.conflicts}, last_seq ${results.pull.last_seq}${results.pull.has_more ? ', more available' : ''}`);
+      if (results.push) console.log(`push ${sanitize(col)}: sent ${results.push.sent}, remote applied ${results.push.remote?.applied ?? 0}, skipped ${results.push.remote?.skipped ?? 0}, conflicts ${results.push.remote?.conflicts ?? 0}, last_seq ${results.push.last_seq}${results.push.has_more ? ', more available' : ''}`);
+    }
+  } finally { db.close(); }
+}
+
 async function exportAll() {
   const format = values.format ?? 'json';
   if (!['json', 'markdown'].includes(format)) { console.error('--format is json or markdown'); process.exit(2); }
@@ -629,6 +682,31 @@ async function importFile(file) {
     console.log(`${result.proposed} proposal(s) created, ${result.already_known} already known.`);
     for (const skip of result.skipped) console.log(`skipped${skip.line ? ` line ${skip.line}` : ''}: ${skip.reason}`);
     if (result.proposed) console.log('Nothing is saved yet. Run "shared-memory review" within 7 days to approve or reject them.');
+  } finally { db.close(); }
+}
+
+async function capacity() {
+  const db = await openLocalDb(databasePath);
+  try {
+    if (values.set !== undefined) {
+      const raw = String(values.set);
+      if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1 || Number(raw) > 10000) { console.error('--set must be an integer from 1 to 10000.'); process.exit(2); }
+      const col = singleCollection();
+      const result = await setCollectionCapacity(db, owner([col]), { collection: col, capacity: Number(raw) });
+      if (values.json) console.log(JSON.stringify({ collection: result.collection, capacity: result.capacity, live_facts: result.live_facts }, null, 2));
+      else console.log(`collection ${sanitize(result.collection)}: capacity ${result.capacity}, live facts ${result.live_facts}`);
+      return;
+    }
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const active = owner(cols);
+    const entries = [];
+    for (const col of cols) {
+      const cap = await getCollectionCapacity(db, active.owner_id, col);
+      const live = (await currentRows(db, active.owner_id, col)).filter(row => isCurrent(row)).length;
+      entries.push({ collection: col, capacity: cap, live_facts: live });
+    }
+    if (values.json) console.log(JSON.stringify(entries.length === 1 ? entries[0] : entries, null, 2));
+    else for (const entry of entries) console.log(`collection ${sanitize(entry.collection)}: capacity ${entry.capacity}, live facts ${entry.live_facts}`);
   } finally { db.close(); }
 }
 
@@ -671,6 +749,7 @@ try {
     case 'reindex': await reindex(); break;
     case 'export': await exportAll(); break;
     case 'status': await showStatus(); break;
+    case 'capacity': await capacity(); break;
     case 'doctor': await doctor(); break;
     case 'verify-evidence': await verifyEvidence(); break;
     case 'as-of': await asOf(); break;
@@ -681,6 +760,7 @@ try {
     case 'purge': await purge(rest[0]); break;
     case 'keys': await keys(rest); break;
     case 'verify': await verify(); break;
+    case 'sync': await syncCommand(); break;
     default: console.error(`Unknown command: ${command}\n\n${USAGE}`); process.exit(1);
   }
 } catch (error) {

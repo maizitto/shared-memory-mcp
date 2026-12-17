@@ -5,6 +5,8 @@ import { normalizeLinks, normalizeWitnesses } from './evidence.mjs';
 export const PROPOSAL_TTL_MS = 86400000, APPROVAL_TTL_MS = 3600000;
 /** One fact holds one section of a document; sections of the owner's documents stay below this. */
 export const MAX_CONTENT = 8000, MAX_BATCH_APPROVALS = 60;
+/** Live facts a collection may hold: 200 unless the owner raised it (up to MAX_CAPACITY) in memory_collection_settings. */
+export const DEFAULT_CAPACITY = 200, MAX_CAPACITY = 10000;
 export class MemoryError extends Error { constructor(code) { super(code); this.code=code; } }
 const fail = code => { throw new MemoryError(code); };
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
@@ -59,6 +61,22 @@ function command(args) {
   if (witnesses!==undefined) out.witnesses=witnesses;
  } else if (['content','source','observed_at','valid_from','expires_at','links','witnesses'].some(k=>args[k]!==undefined)) fail('INVALID_ARGUMENTS');
  return out;
+}
+export async function getCollectionCapacity(db,owner,collection) {
+ try {
+  const row=await db.prepare('SELECT capacity FROM memory_collection_settings WHERE owner_id=? AND collection_id=?').bind(owner,collection).first();
+  return Number.isSafeInteger(row?.capacity)?row.capacity:DEFAULT_CAPACITY;
+ } catch { return DEFAULT_CAPACITY; } // table missing: database predates configurable capacity
+}
+export async function setCollectionCapacity(db,principal,args,now=Date.now()) {
+ strict(args,['collection','capacity'],['collection','capacity']);
+ const [owner,collection]=authorize(principal,args.collection,'memory:approve');
+ if(!Number.isSafeInteger(args.capacity)||args.capacity<1||args.capacity>MAX_CAPACITY)fail('INVALID_ARGUMENTS');
+ const live=(await db.prepare('SELECT COUNT(*) AS n FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0').bind(owner,collection).first()).n;
+ if(args.capacity<live)fail('CAPACITY_BELOW_LIVE');
+ await db.prepare(`INSERT INTO memory_collection_settings(owner_id,collection_id,capacity,updated_at_ms) VALUES(?,?,?,?)
+  ON CONFLICT(owner_id,collection_id) DO UPDATE SET capacity=excluded.capacity,updated_at_ms=excluded.updated_at_ms`).bind(owner,collection,args.capacity,now).run();
+ return {collection,capacity:args.capacity,live_facts:live,updated_at_ms:now};
 }
 const receipt = (db,owner,collection,requestId) => db.prepare('SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner,collection,requestId).first();
 /** Unapproved or unused proposals hold text that never became memory: remove them once expired. Bounded per call. */
@@ -152,7 +170,7 @@ export async function writeApproved(db,owner,collection,ids,now=Date.now()) {
   seen.add(r.fact_id);ready.push(r);
  }
  const live=(await db.prepare('SELECT COUNT(*) AS n FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0').bind(owner,collection).first()).n;
- let room=200-live;const writable=ready.filter(r=>r.operation!=='put'||r.head_version!==null||room-->0).map(r=>r.id);
+ const cap=await getCollectionCapacity(db,owner,collection);let room=cap-live;const writable=ready.filter(r=>r.operation!=='put'||r.head_version!==null||room-->0).map(r=>r.id);
  if(!writable.length)return [];
  try {
   await db.batch(chunked(writable).map(chunk=>db.prepare(`INSERT INTO memory_receipts(owner_id,collection_id,request_id,digest,proposal_id,approval_id,fact_id,operation,version,actor,committed_at_ms)
@@ -210,7 +228,7 @@ export async function getFact(db,principal,args) {
 export async function currentRows(db,owner,collection) {
  return (await db.prepare(`SELECT f.*,v.payload_json,v.actor,v.recorded_at_ms FROM memory_facts f
  JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
- WHERE f.owner_id=? AND f.collection_id=? AND f.deleted=0 ORDER BY f.id LIMIT 201`).bind(owner,collection).all()).results??[];
+ WHERE f.owner_id=? AND f.collection_id=? AND f.deleted=0 ORDER BY f.id LIMIT ${MAX_CAPACITY+1}`).bind(owner,collection).all()).results??[];
 }
 export async function listFacts(db,principal,args) {
  strict(args,['collection','limit'],['collection']);const [owner,collection]=authorize(principal,args.collection,'memory:read');
