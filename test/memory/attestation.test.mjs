@@ -417,3 +417,39 @@ test('H4: verifyFactAttestation includePayload also returns verified_meta (actor
   assert.match(v.verified_meta.recorded_at_utc, /^\d{4}-\d\d-\d\dT/);
   assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1)).verified_meta, undefined);
 });
+
+test('N3: mixed history (unsigned v1, signed v2, signed purge) is never verified; altered markers are tampered', async () => {
+  await write(put('m1', 'fact-m', 'Fictional mixed note.'));
+  const m2 = await write(put('m2', 'fact-m', 'Fictional mixed note, revised.', 1));
+  await sign(m2);
+  await purgeFact(db, owner, { collection: COL, fact_id: 'fact-m' });
+  await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-m', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: 2000 });
+  // (a) untouched: partial, v1 flagged unsigned, never verified
+  let r = await verify();
+  assert.equal(r.status, 'partial'); assert.equal(r.ok, false); assert.equal(r.unsigned_count, 1);
+  assert.ok(r.issues.some(i => i.code === 'UNSIGNED_RECEIPT' && i.request_id === 'm1'));
+  assert.ok(!codes(r).includes('CHAIN_HASH_MISMATCH'));
+  // (b) altered actor on the unsigned redacted receipt: tampered
+  db.raw.prepare("UPDATE memory_receipts SET actor='ALTERED' WHERE request_id='m1'").run();
+  r = await verify();
+  assert.equal(r.status, 'tampered'); assert.ok(codes(r).includes('CHAIN_HASH_MISMATCH'));
+  db.raw.prepare("UPDATE memory_receipts SET actor='purged' WHERE request_id='m1'").run();
+  assert.equal((await verify()).status, 'partial');
+  // (c) altered actor on the signed receipt: tampered
+  db.raw.prepare("UPDATE memory_receipts SET actor='ALTERED' WHERE request_id='m2'").run();
+  r = await verify();
+  assert.equal(r.status, 'tampered'); assert.ok(codes(r).includes('CHAIN_HASH_MISMATCH'));
+  db.raw.prepare("UPDATE memory_receipts SET actor='purged' WHERE request_id='m2'").run();
+  assert.equal((await verify()).status, 'partial');
+});
+
+test('N3: when every receipt and the purge are signed the chain stays verified', async () => {
+  const m1 = await write(put('m1', 'fact-m', 'Fictional mixed note.'));
+  await sign(m1);
+  const id2 = await write(put('m2', 'fact-m', 'Fictional mixed note, revised.', 1));
+  await sign(id2);
+  await purgeFact(db, owner, { collection: COL, fact_id: 'fact-m' });
+  await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-m', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: 2000 });
+  const r = await verify();
+  assert.equal(r.status, 'verified'); assert.equal(r.unsigned_count, 0);
+});

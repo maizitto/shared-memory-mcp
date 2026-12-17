@@ -242,6 +242,37 @@ test('H4: get_memory_changes blocks a created entry without content but with alt
   }
 });
 
+test('H4: get_memory_changes accepts only pure deleted/purged tombstones; any extra field is blocked in strict', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hardening-h4d-'));
+  const keysDir = join(root, 'keys');
+  const db = await openLocalDb(':memory:');
+  try {
+    await createLocalKey(db, { keysDir, label: 'h4 tombstone fictional key' });
+    const signer = await loadLocalSigner({ keysDir });
+    await setFactDirect(db, { collection: 'shared', fact_id: 'h4.tomb', content: 'Fictional H4 tombstone fact.' }, undefined, { signer });
+    const strict = createLocalContext(db, { client: 'h4-test', collections: ['shared'], attestationMode: 'strict' });
+    const request = JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'get_memory_changes', arguments: { collection: 'shared' } } });
+    const run = async entry => {
+      const body = JSON.stringify({ jsonrpc: '2.0', id: 42, result: { content: [{ type: 'text', text: JSON.stringify({ changes: [entry] }) }], structuredContent: { changes: [entry] } } });
+      return JSON.parse(await applyAttestation(body, request, strict, 'strict')).result.structuredContent;
+    };
+    for (const change of ['deleted', 'purged']) {
+      const ok = await run({ id: 'h4.tomb', version: 1, change });
+      assert.equal(ok.changes.length, 1); assert.equal(ok.tampered_blocked_count, 0);
+    }
+    const bad = [
+      { actor: 'ALTERED' }, { recorded_at_utc: 'ALTERED' }, { content: 'Fictional H4 tombstone fact.' },
+    ];
+    for (const change of ['deleted', 'purged']) for (const extra of bad) {
+      const out = await run({ id: 'h4.tomb', version: 1, change, ...extra });
+      assert.equal(out.changes.length, 0, JSON.stringify(extra)); assert.equal(out.tampered_blocked_count, 1);
+    }
+  } finally {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('N4: a strict verifier exception becomes JSON-RPC -32001 TAMPERED_RECORD/VERIFY_FAILED on every surface', async () => {
   const root = await mkdtemp(join(tmpdir(), 'hardening-n4-verifier-'));
   const keysDir = join(root, 'keys');

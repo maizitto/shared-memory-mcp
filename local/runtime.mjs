@@ -270,11 +270,10 @@ export async function applyAttestation(text, line, context, mode) {
       let blockedCount = 0;
       for (const entry of Array.isArray(data.changes) ? data.changes : []) {
         if (!entry || typeof entry !== 'object') { kept.push(entry); continue; }
-        const isDeleteTombstone = (entry.change === 'deleted' || entry.change === 'purged') && entry.content === undefined
-          && entry.source === undefined && entry.observed_at === undefined && entry.valid_from === undefined
-          && entry.expires_at === undefined && entry.links === undefined && entry.witnesses === undefined;
+        const isTombstoneChange = entry.change === 'deleted' || entry.change === 'purged';
+        const isDeleteTombstone = isTombstoneChange && Object.keys(entry).every(k => k === 'id' || k === 'change' || k === 'version');
         if (isDeleteTombstone) { kept.push(entry); continue; }
-        const incomplete = entry.change !== 'inactive' && entry.content === undefined;
+        const incomplete = isTombstoneChange || (entry.change !== 'inactive' && entry.content === undefined);
         const a = incomplete ? { status: 'tampered', reason: 'PAYLOAD_SNAPSHOT_MISMATCH' }
           : await check(entry.collection ?? args.collection, entry.id, entry.version, { expected: entry, requireLatestHead: true });
         if (mode === 'strict' && blocked(a)) { blockedCount++; continue; }

@@ -352,8 +352,12 @@ export async function verifyCollectionChain(db, owner, collection) {
     }
     expectedSeq = att.seq + 1; prevChain = att.chain_hash; tipSeq = att.seq; tipHash = att.chain_hash;
   }
-  const unsigned = receipts.filter(r => !attested.has(r.request_id) && !(r.digest === 'purged' && purgedFacts.has(r.fact_id)));
-  for (const r of unsigned) issue('UNSIGNED_RECEIPT', { request_id: r.request_id, fact_id: r.fact_id, version: r.version });
+  const unsigned = receipts.filter(r => !attested.has(r.request_id));
+  for (const r of unsigned) {
+    issue('UNSIGNED_RECEIPT', { request_id: r.request_id, fact_id: r.fact_id, version: r.version });
+    // An unsigned receipt of a purged fact must still carry the canonical redaction markers.
+    if (purgedFacts.has(r.fact_id) && (r.digest !== 'purged' || r.actor !== 'purged')) issue('CHAIN_HASH_MISMATCH', { request_id: r.request_id, fact_id: r.fact_id, version: r.version });
+  }
   // A purge nobody signed proves nothing about who authorised it: it counts as unsigned, never as verified.
   const unsignedPurges = purges.filter(p => !purgeAttested.has(p.fact_id));
   for (const p of unsignedPurges) issue('UNSIGNED_PURGE', { fact_id: p.fact_id, version: p.last_version });
