@@ -1,5 +1,6 @@
 /** Explicit fact registry. Principals are supplied by a trusted server auth adapter, never tool arguments. */
 import { SQL_NOW } from './schema.mjs';
+import { normalizeLinks, normalizeWitnesses } from './evidence.mjs';
 /** A client proposes, the owner approves when convenient, the client writes later: lifetimes sized for a human in the loop. */
 export const PROPOSAL_TTL_MS = 86400000, APPROVAL_TTL_MS = 3600000;
 /** One fact holds one section of a document; sections of the owner's documents stay below this. */
@@ -44,7 +45,7 @@ const today = () => `${new Date().toISOString().slice(0,10)}T00:00:00.000Z`;
 function text(value,max) { if (typeof value!=='string' || !value.trim() || value.includes('\0') || value.length>max) fail('INVALID_TEXT'); return value; }
 export function normalizeCommand(args) { return command(args); }
 function command(args) {
- strict(args,['collection','request_id','fact_id','operation','expected_version','content','source','observed_at','valid_from','expires_at'],['collection','request_id','fact_id','operation','expected_version']); // proposeFact supplies a missing request_id
+ strict(args,['collection','request_id','fact_id','operation','expected_version','content','source','observed_at','valid_from','expires_at','links','witnesses'],['collection','request_id','fact_id','operation','expected_version']); // proposeFact supplies a missing request_id
  const out={collection:identifier(args.collection),request_id:identifier(args.request_id),fact_id:identifier(args.fact_id),operation:args.operation,expected_version:args.expected_version};
  if (!['put','delete'].includes(out.operation) || !Number.isSafeInteger(out.expected_version) || out.expected_version<0 || out.expected_version>1e9) fail('INVALID_COMMAND');
  if (out.operation==='put') {
@@ -52,7 +53,11 @@ function command(args) {
   const observed=args.observed_at==null?today():instant(args.observed_at);
   Object.assign(out,{content:text(args.content,MAX_CONTENT),source:text(args.source,500),observed_at:observed,valid_from:args.valid_from==null?observed:instant(args.valid_from),expires_at:args.expires_at===undefined||args.expires_at===null?null:instant(args.expires_at)});
   if (out.expires_at && out.expires_at<=out.valid_from) fail('INVALID_VALIDITY');
- } else if (['content','source','observed_at','valid_from','expires_at'].some(k=>args[k]!==undefined)) fail('INVALID_ARGUMENTS');
+  // Optional evidence fields: absent keys stay absent, so the digest of a legacy payload is unchanged.
+  const links=normalizeLinks(args.links),witnesses=normalizeWitnesses(args.witnesses);
+  if (links!==undefined) out.links=links;
+  if (witnesses!==undefined) out.witnesses=witnesses;
+ } else if (['content','source','observed_at','valid_from','expires_at','links','witnesses'].some(k=>args[k]!==undefined)) fail('INVALID_ARGUMENTS');
  return out;
 }
 const receipt = (db,owner,collection,requestId) => db.prepare('SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner,collection,requestId).first();
@@ -68,7 +73,7 @@ export async function proposeFact(db,principal,args,{proposalTtlMs=PROPOSAL_TTL_
  if(!Number.isSafeInteger(proposalTtlMs)||proposalTtlMs<=0)fail('INVALID_ARGUMENTS');
  // Without a request_id, the key derives from what is proposed: the same proposal retried is the same request.
  if (args && typeof args==='object' && !Array.isArray(args) && args.request_id===undefined)
-  args={...args,request_id:`auto-${(await hash(JSON.stringify([args.collection,args.fact_id,args.operation,args.expected_version,args.content??null]))).slice(0,32)}`};
+  args={...args,request_id:`auto-${(await hash(JSON.stringify([args.collection,args.fact_id,args.operation,args.expected_version,args.content??null,...(args.links!==undefined||args.witnesses!==undefined?[args.links??null,args.witnesses??null]:[])]))).slice(0,32)}`};
  const c=command(args), [owner,collection]=authorize(principal,c.collection,'memory:write');
  await cleanupExpiredProposals(db,owner);
  const payload=JSON.stringify(c),digest=await hash(JSON.stringify({owner_id:owner,...c}));
@@ -163,7 +168,8 @@ const rowFor = (db,owner,collection,id) => db.prepare(`SELECT f.*,v.payload_json
 export function factView(row) {
  const c=JSON.parse(row.payload_json);
  return {id:row.id,collection:row.collection_id,version:row.version,content:c.content,source:c.source,observed_at:c.observed_at,valid_from:c.valid_from,expires_at:c.expires_at,
- recorded_at_utc:new Date(row.recorded_at_ms).toISOString(),actor:row.actor,index_status:row.indexed_version===row.version?'indexed':'pending'};
+ recorded_at_utc:new Date(row.recorded_at_ms).toISOString(),actor:row.actor,index_status:row.indexed_version===row.version?'indexed':'pending',
+ ...(c.links!==undefined&&{links:c.links}),...(c.witnesses!==undefined&&{witnesses:c.witnesses})};
 }
 export function isCurrent(row,now=Date.now()) { if(!row||row.deleted)return false;const c=JSON.parse(row.payload_json);return Date.parse(c.valid_from)<=now&&(!c.expires_at||Date.parse(c.expires_at)>now); }
 async function receiptView(db,r,replayed) {

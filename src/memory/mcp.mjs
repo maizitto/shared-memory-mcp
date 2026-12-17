@@ -1,6 +1,7 @@
 /** MCP boundary shared by registered bearer and optional OAuth clients. */
 import { readBody } from '../platform/http.mjs';
 import { MemoryError,authorize,proposeFact,commitProposal,getFact,listFacts,currentRows,isCurrent,factView } from './ledger.mjs';
+import { getFactAsOf, listFactsAsOf } from './bitemporal.mjs';
 import { searchFacts } from './indexer.mjs';
 import { SEARCH_MODES } from './search.mjs';
 import { getMemoryChanges } from './changes.mjs';
@@ -17,12 +18,14 @@ export const TOOLS=[
   operation:{enum:['put','delete']},expected_version:{type:'integer',minimum:0,description:'0 for a new fact; otherwise the current version read with get_fact.'},
   content:{type:'string',description:'Full text of the fact (put only), up to 8000 characters.'},source:{type:'string',description:'Where this comes from (put only), e.g. "owner conversation on 2026-10-23".'},
   observed_at:{type:'string',description:'Optional ISO 8601 date or date-time, e.g. 2026-10-23 or 2026-10-23T09:00:00Z. Default: today.'},
-  valid_from:{type:'string',description:'Optional, same format. Default: observed_at.'},expires_at:{type:['string','null'],description:'Optional end of validity, same format.'}},
+  valid_from:{type:'string',description:'Optional, same format. Default: observed_at.'},expires_at:{type:['string','null'],description:'Optional end of validity, same format.'},
+  links:{type:'array',maxItems:16,description:'Optional relations to other facts of this collection (put only): [{target_id, type}] with type depends_on, supersedes, contradicts or scoped_to. Part of the approved digest.',items:object({target_id:{type:'string',description:'fact_id of the related fact.'},type:{enum:['depends_on','supersedes','contradicts','scoped_to']}},['target_id','type'])},
+  witnesses:{type:'array',maxItems:8,description:'Optional deterministic evidence (put only). Each item has kind: fact_version {collection?, fact_id, version}, file_exists {path}, file_sha256 {path, sha256}, json_path {path, pointer, expected} or text_contains {path, needle}. Paths are workspace-relative. Part of the approved digest.',items:{type:'object',properties:{kind:{enum:['fact_version','file_exists','file_sha256','json_path','text_contains']}},required:['kind']}}},
   ['collection','fact_id','operation','expected_version']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
  {name:'put_fact',description:'Confirm an approved put proposal. Owner approval normally saves it already, and this returns status stored; APPROVAL_REQUIRED means it is not approved yet.',inputSchema:commitSchema,annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
  {name:'delete_fact',description:'Logically delete an independently approved record. Ordinary reads/search stop immediately. Version/receipt audit data is retained; this is not forensic erasure.',inputSchema:commitSchema,annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true}},
- {name:'get_fact',description:'Read an authorized current fact or explicit historical version from D1. Deleted IDs are not exposed through this tool.',inputSchema:object({collection,id:str,version:{type:'integer',minimum:1}},['collection','id']),annotations:{readOnlyHint:true}},
- {name:'list_facts',description:'Read current approved facts from D1. At most 50 returned; has_more signals truncation. The prototype caps each collection at 200 non-deleted IDs.',inputSchema:object({collection,limit:{type:'integer',minimum:1,maximum:50}},['collection']),annotations:{readOnlyHint:true}},
+ {name:'get_fact',description:'Read an authorized current fact or explicit historical version from D1. Deleted IDs are not exposed through this tool.',inputSchema:object({collection,id:str,version:{type:'integer',minimum:1},valid_at:{type:'string',description:'Optional ISO 8601 instant: read the fact as it was valid then (bitemporal). Not combinable with version.'},recorded_at:{type:'string',description:'Optional ISO 8601 instant, only with valid_at: the ledger as it was known then. Default: now.'}},['collection','id']),annotations:{readOnlyHint:true}},
+ {name:'list_facts',description:'Read current approved facts from D1. At most 50 returned; has_more signals truncation. The prototype caps each collection at 200 non-deleted IDs.',inputSchema:object({collection,limit:{type:'integer',minimum:1,maximum:50},valid_at:{type:'string',description:'Optional ISO 8601 instant: list the facts valid then (bitemporal).'},recorded_at:{type:'string',description:'Optional ISO 8601 instant, only with valid_at: the ledger as it was known then. Default: now.'}},['collection']),annotations:{readOnlyHint:true}},
  {name:'get_memory_changes',description:'Incremental changes of one collection since your last read. First call without cursor/since returns only a baseline next_cursor; later calls pass the returned next_cursor. Or pass since (ISO date or date-time) once. One entry per fact: created/updated carry the current text, deleted facts return only id and version, never text. Expiry by time is not a change. At most 50 per call; has_more signals more.',inputSchema:object({collection,cursor:{type:'string',description:'Opaque next_cursor from the previous call, for this same collection.'},since:{type:'string',description:'ISO 8601 date or date-time. Use it for a first sync instead of a cursor; not together with cursor.'},limit:{type:'integer',minimum:1,maximum:50}},['collection']),annotations:{readOnlyHint:true}},
  {name:'search_facts',description:'Find candidates, then use get_fact. Exact IDs win, including IDs mentioned in a question (e.g. "what does decision.002 say?"); mode exact uses only IDs. Lexical uses normalized words (BM25). Hybrid combines exact IDs, lexical and semantic results, reporting degradation if semantic search is unavailable. D1 excludes stale/deleted versions. Empty results are not proof of absence.',inputSchema:object({collection,query:str,mode:{enum:SEARCH_MODES},limit:{type:'integer',minimum:1,maximum:10}},['collection','query']),annotations:{readOnlyHint:true}},
 ];
@@ -33,7 +36,14 @@ export async function callMemoryTool(name,args,{db,principal,embedding,vectors,r
   // Local runtime: the owner approves in a terminal, so there is no URL to show.
   if(approvalHint&&p.status==='pending')return {...p,next_step:approvalHint};
   // A direct link for the owner: opening it shows this proposal; approving it saves it.
-  return reviewUrl&&p.status==='pending'?{...p,review_url:`${reviewUrl}?p=${p.proposal_id}`,next_step:'Show review_url to the owner. Approving saves the fact; then put_fact or get_fact confirms it.'}:p;}case 'put_fact':return commitProposal(db,principal,args,'put');case 'delete_fact':return commitProposal(db,principal,args,'delete');case 'get_fact':return getFact(db,principal,args);case 'list_facts':return listFacts(db,principal,args);case 'get_memory_changes':return getMemoryChanges(db,principal,args);case 'search_facts':return searchFacts(db,principal,args,{embedding,vectors,minSimilarity,defaultSearchMode,semanticCollections,lexicalIndex});default:throw new MemoryError('UNKNOWN_TOOL');}
+  return reviewUrl&&p.status==='pending'?{...p,review_url:`${reviewUrl}?p=${p.proposal_id}`,next_step:'Show review_url to the owner. Approving saves the fact; then put_fact or get_fact confirms it.'}:p;}case 'put_fact':return commitProposal(db,principal,args,'put');case 'delete_fact':return commitProposal(db,principal,args,'delete');case 'get_fact':return asOfArgs(args,true)?getFactAsOf(db,principal,args):getFact(db,principal,args);case 'list_facts':return asOfArgs(args,false)?listFactsAsOf(db,principal,args):listFacts(db,principal,args);case 'get_memory_changes':return getMemoryChanges(db,principal,args);case 'search_facts':return searchFacts(db,principal,args,{embedding,vectors,minSimilarity,defaultSearchMode,semanticCollections,lexicalIndex});default:throw new MemoryError('UNKNOWN_TOOL');}
+}
+/** Bitemporal reads are opt-in: valid_at selects them; recorded_at alone, or valid_at with a version, is refused. */
+function asOfArgs(args,single){
+ if(!args||typeof args!=='object'||Array.isArray(args))return false;
+ if(args.valid_at===undefined){if(args.recorded_at!==undefined)throw new MemoryError('INVALID_ARGUMENTS');return false;}
+ if(single&&args.version!==undefined)throw new MemoryError('INVALID_ARGUMENTS');
+ return true;
 }
 /** Advisory duplicate/conflict hints for a pending proposal. Computed after the proposal exists, never stored, never part of its digest. Needs read access. */
 async function withSuggestions(db,principal,args,p){
@@ -56,6 +66,9 @@ export const HINTS={
  INVALID_SINCE:'since must be ISO 8601, e.g. 2026-12-01 or 2026-12-01T09:00:00Z.',
  INVALID_LIMIT:'limit is an integer from 1 to 50.',
  INVALID_VALIDITY:'expires_at must be later than valid_from.',
+ INVALID_LINKS:'links is an array of at most 16 {target_id, type} items, type depends_on, supersedes, contradicts or scoped_to, with valid fact IDs and no duplicates.',
+ INVALID_WITNESSES:'witnesses is an array of at most 8 items: fact_version {fact_id, version}, file_exists {path}, file_sha256 {path, sha256}, json_path {path, pointer, expected} or text_contains {path, needle}. Paths are relative to the workspace, without .. or absolute parts.',
+ TAMPERED_RECORD:'The stored record does not match its signed receipt chain and was withheld. Do not rely on it: tell the owner to run shared-memory verify.',
  VERSION_CONFLICT:'The fact changed: read it with get_fact and propose again with expected_version equal to its current version.',
  IDEMPOTENCY_CONFLICT:'This request_id was already used for different content: omit request_id or use a new one.',
  APPROVAL_REQUIRED:'Not approved yet: the owner must open review_url and approve it.',

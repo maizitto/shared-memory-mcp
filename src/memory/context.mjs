@@ -3,9 +3,10 @@
  * Shared by the `memory-context` MCP prompt (local and cloud) and `shared-memory context`.
  * Facts are included whole and verbatim (control characters only are removed). A fact that does not fit is left out, never cut.
  */
-import { MemoryError, listFacts } from './ledger.mjs';
+import { MemoryError, listFacts, authorize, currentRows, isCurrent, factView } from './ledger.mjs';
 import { searchFacts } from './indexer.mjs';
 import { features, relate } from './living.mjs';
+import { resolveDependencyClosure } from './evidence.mjs';
 
 export const DEFAULT_BUDGET_TOKENS = 2000, MIN_BUDGET_TOKENS = 200, MAX_BUDGET_TOKENS = 32000;
 /** A rough estimate (characters / 4), not a tokenizer: the real count depends on the model. */
@@ -39,6 +40,24 @@ export function dedupe(facts) {
 }
 
 /**
+ * Facts that declare depends_on links pull their current dependencies (transitively) into the context, dependencies first.
+ * Without depends_on among the candidates nothing is read and nothing changes.
+ */
+async function withDependencies(ctx, collection, facts) {
+  const hasDeps = f => Array.isArray(f.links) && f.links.some(l => l.type === 'depends_on');
+  if (!facts.some(hasDeps)) return null;
+  const [owner, col] = authorize(ctx.principal, collection, 'memory:read');
+  const rows = new Map((await currentRows(ctx.db, owner, col)).filter(r => isCurrent(r)).map(r => [r.id, r]));
+  const seeds = facts.map(f => f.id);
+  // A candidate is always its own seed, even when its row is not current (it was just returned as readable).
+  for (const f of facts) if (!rows.has(f.id)) rows.set(f.id, { id: f.id, payload_json: JSON.stringify({ links: f.links ?? [] }) });
+  const closure = resolveDependencyClosure(seeds, rows);
+  const byId = new Map(facts.map(f => [f.id, f]));
+  const ordered = closure.ordered_ids.map(id => byId.get(id) ?? factView(rows.get(id)));
+  return { facts: ordered, dependencies_added: closure.dependencies_added, missing_dependencies: closure.missing_dependencies, cycles: closure.cycles };
+}
+
+/**
  * ctx: { db, principal, ...search options }. Without a budget the result is exactly the legacy prompt text.
  * With one, duplicates are removed and facts are added in relevance order while the whole text stays within the estimate.
  */
@@ -46,10 +65,12 @@ export async function buildMemoryContext(ctx, { collection, topic = '', budget }
   const query = String(topic ?? '').trim();
   if (query.length === 1) throw new MemoryError('INVALID_QUERY');
   const result = query ? await searchFacts(ctx.db, ctx.principal, { collection, query, limit: 10 }, ctx) : await listFacts(ctx.db, ctx.principal, { collection, limit: 50 });
-  const facts = result.candidates ?? result.facts;
+  const found = result.candidates ?? result.facts;
+  const closure = await withDependencies(ctx, collection, found);
+  const facts = closure ? closure.facts : found;
   const summary = query
-    ? (facts.length ? 'Up to 10 search candidates. Verify relevant facts with get_fact.' : 'No matches for this topic. Other approved facts may exist.')
-    : (result.has_more ? 'Showing the first 50 approved facts. Search by topic for others.' : facts.length ? 'Current approved facts.' : 'No approved facts yet.');
+    ? (found.length ? 'Up to 10 search candidates. Verify relevant facts with get_fact.' : 'No matches for this topic. Other approved facts may exist.')
+    : (result.has_more ? 'Showing the first 50 approved facts. Search by topic for others.' : found.length ? 'Current approved facts.' : 'No approved facts yet.');
   const description = `Approved memory context from "${collection}"`;
   if (budget === undefined) return { description, text: render(collection, facts, summary, result.degraded), stats: null };
   const unique = dedupe(facts), included = [], omitted = [];
@@ -61,6 +82,7 @@ export async function buildMemoryContext(ctx, { collection, topic = '', budget }
     else omitted.push(fact.id);
   }
   const text = render(collection, included, summary, result.degraded, budgetLine(included.length, omitted.length));
-  return { description, text, stats: { budget, estimated_tokens: estimateTokens(text), within_budget: estimateTokens(text) <= budget, candidates: facts.length,
-    included: included.map(f => f.id), omitted_for_budget: omitted, deduplicated: unique.removed } };
+  return { description, text, stats: { budget, estimated_tokens: estimateTokens(text), within_budget: estimateTokens(text) <= budget, candidates: found.length,
+    included: included.map(f => f.id), omitted_for_budget: omitted, deduplicated: unique.removed,
+    ...(closure && { dependencies_added: closure.dependencies_added, missing_dependencies: closure.missing_dependencies, cycles: closure.cycles }) } };
 }

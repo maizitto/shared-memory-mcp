@@ -5,6 +5,7 @@ import {chunkCount,MAX_CHUNKS} from './chunks.mjs';
 import {lexicalRanks} from './lexical.mjs';
 import {indexedSearch} from './indexed-search.mjs';
 import {DerivedIndexUnavailable,missingLexicalSchema,hydrateCandidates} from './lexical-index.mjs';
+import {applyAbstentionGate,gateResponseFields,normalizeAbstentionPolicy} from './abstention.mjs';
 export const SEARCH_MODES=['hybrid','semantic','lexical','exact'];
 const ID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/,MAX_MENTIONS=5;
 /** ID-shaped words inside a question ("what does decision.002 say?"): they need a separator, so ordinary words never qualify. */
@@ -30,12 +31,14 @@ const response=(candidates,method,pending,extra={})=>({candidates,method,pending
  * exactLookup=false is for evaluation only: it measures BM25 or semantic search alone, without the exact-ID channel
  * that every client request uses. Mode "exact" always looks up IDs: the whole query, or IDs mentioned in it.
  */
-export async function searchFacts(db,principal,args,{embedding,vectors,minSimilarity=0,defaultSearchMode='semantic',semanticCollections,lexicalIndex=false,exactLookup=true}={}){
+export async function searchFacts(db,principal,args,{embedding,vectors,minSimilarity=0,defaultSearchMode='semantic',semanticCollections,lexicalIndex=false,exactLookup=true,abstentionPolicy=null}={}){
  strict(args,['collection','query','limit','mode'],['collection','query']);const[owner,collection]=authorize(principal,args.collection,'memory:read');
  const limit=args.limit??5,mode=args.mode??defaultSearchMode,lookup=exactLookup||mode==='exact';
  if(!Number.isInteger(limit)||limit<1||limit>10||!SEARCH_MODES.includes(mode))throw new MemoryError('INVALID_ARGUMENTS');
  if(typeof args.query!=='string'||args.query.trim().length<2||args.query.length>500)throw new MemoryError('INVALID_QUERY');
  if(typeof minSimilarity!=='number'||!Number.isFinite(minSimilarity)||minSimilarity<0||minSimilarity>1)throw new MemoryError('INVALID_ARGUMENTS');
+ // Opt-in calibrated abstention (semantic and hybrid results only); null keeps the 0.8.0 behaviour exactly.
+ const policy=abstentionPolicy==null?null:normalizeAbstentionPolicy(abstentionPolicy);
  // Request-local only: never retain private text or rankings after a purge or across principals.
  const payloads=new WeakMap(),counts=new WeakMap();
  const payload=row=>{if(!payloads.has(row))payloads.set(row,JSON.parse(row.payload_json));return payloads.get(row);};
@@ -50,7 +53,13 @@ export async function searchFacts(db,principal,args,{embedding,vectors,minSimila
  }
  if(mode==='exact')return withMentions(response([],'exact',await pendingCount(db,owner,collection,embedding?.fingerprint),{degraded:false}));
  const result=await ranked();
- return lookup?withMentions(result):result;
+ return gate(lookup?await withMentions(result):result);
+ /** Last step, after mention merging and every external await, so exact_id candidates are known and always pass. A lexical fallback has no semantic evidence to calibrate: it is returned as is, still reported as degraded. */
+ function gate(result){
+  if(!policy||!['hybrid','semantic'].includes(result.method))return result;
+  const g=applyAbstentionGate(result.candidates,{query:args.query,mode:result.method,policy});
+  return {...result,candidates:g.candidates,evidence:g.candidates.length?'candidates':'no_candidates',...gateResponseFields(g)};
+ }
  /** Read after every other channel and external await, so a mentioned fact is the current canonical version. */
  async function withMentions(result){
   const ids=mentionedIds(args.query);if(!ids.length)return result;

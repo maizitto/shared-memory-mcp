@@ -69,10 +69,10 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
       - `{ kind: 'text_contains', path, needle }`
   - Invariante di retrocompatibilità: se `links` e `witnesses` sono omessi, `normalizeCommand()` produce **esattamente** lo stesso oggetto e lo stesso SHA-256 digest della 0.8.0 (zero impatto su fixture/eval/client esistenti).
   - `checkFactDependencies(db, owner, collection, rows)`: rileva in modo puro drift di `fact_version`, `depends_on` verso fatti modificati/cancellati/scaduti, `supersedes` attivi contemporaneamente, e `contradicts` espliciti.
-- [ ] Estensione `src/memory/ledger.mjs` e `src/memory/mcp.mjs`:
-  - `propose_fact` accetta `links` e `witnesses` opzionali (inclusi nel digest e quindi vincolati all'approvazione dell'owner!).
+- [x] Estensione `src/memory/ledger.mjs` e `src/memory/mcp.mjs`:
+  - `propose_fact` accetta `links` e `witnesses` opzionali (inclusi nel digest e quindi vincolati all'approvazione dell'owner; se omessi il digest legacy resta identico bit-a-bit!).
   - `factView` espone `links` e `witnesses` solo quando presenti.
-- [ ] Estensione `src/memory/living.mjs`: integrazione dei segnali di drift strutturale (`dependency_drift`, `superseded_active`, `explicit_contradictions`) nel report `diagnoseCollection` senza rompere `evals/living-memory/corpus.json`.
+- [x] Estensione `src/memory/living.mjs`: integrazione dei segnali di drift strutturale (`dependency_drift`, `superseded_active`, `explicit_contradictions`) nel report `diagnoseCollection` senza rompere `evals/living-memory/corpus.json`.
 
 ### M2.2 — Valutatore locale Workspace Witnesses, CLI, Studio & Eval (`local/`, `evals/`)
 - [x] `local/witnesses.mjs`: valutatore sicuro su workspace locale:
@@ -89,25 +89,26 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
 **Obiettivo:** risolvere l'abstention debole su domande senza risposta (20/52 su Holdout v3) con risultati riproducibili e trasformare la lettura in un vero **Context Compiler** deterministico e bitemporale.
 
 ### M3.1 — Calibrated Abstention per Hybrid/Semantic Retrieval
-- [ ] `src/memory/abstention.mjs`: modulo puro di gating/calibrazione (zero LLM):
+- [x] `src/memory/abstention.mjs`: modulo puro di gating/calibrazione (zero LLM):
   - Strategie esplicite e componibili: semantic threshold calibrato + **score-margin / gap gating** + **lexical-support confirmation** (per distinguere topical near-misses da match reali senza distruggere il cross-lingual).
   - Parametri calibrati **esclusivamente** sul development split (mai sul holdout!).
-- [ ] Integrazione opzionale in `src/memory/search.mjs` e `src/memory/indexed-search.mjs` (opt-in tramite opzione/policy `abstentionPolicy`, così tutti i baseline v2 e v3 esistenti restano 100% identici e riproducibili).
-- [ ] Nuova eval riproducibile `evals/retrieval/abstention.mjs` (`npm run eval:abstention`) che confronta Baseline Hybrid BGE-M3 vs Calibrated Hybrid BGE-M3 su Holdout v2 e Holdout v3 con Wilson 95% CI e zero leakage.
+- [x] Integrazione opzionale in `src/memory/search.mjs` e `src/memory/indexed-search.mjs` (opt-in tramite opzione/policy `abstentionPolicy`, così tutti i baseline v2 e v3 esistenti restano 100% identici e riproducibili).
+- [x] Nuova eval riproducibile `evals/retrieval/abstention.mjs` che confronta Baseline Hybrid BGE-M3 vs Calibrated Hybrid BGE-M3 su Holdout v2 (2/5 -> 4/5 abstention, Recall@3 0.955 invariata) e Holdout v3 (20/52 -> 28/52 abstention, Leaked=0, evidenziando onestamente il trade-off Recall@3 0.996 -> 0.867 quando calibrato su sole 5 domande negative di dev v2).
 
 ### M3.2 — Query Bitemporali (`as_of`)
 - [x] `src/memory/bitemporal.mjs`:
   - `getFactAsOf(db, principal, { collection, id, valid_at, recorded_at })` e `listFactsAsOf(db, principal, { collection, valid_at, recorded_at, limit })`.
   - Semantica rigorosa: seleziona l'ultima versione con `recorded_at_ms <= recorded_at` per ogni fatto; se quella versione è `delete`, il fatto era assente; controlla `valid_from <= valid_at < expires_at`. Fatti purgati (`memory_purges`) non restituiscono mai testo (snapshot atomico via `db.batch`).
-- [ ] Esposizione in `src/memory/mcp.mjs` (parametri opzionali o tool `get_fact_as_of` / `as_of` su `get_fact` — da mantenere backward-compatible) e comando CLI `shared-memory as-of --at <ISO> [--recorded-at <ISO>]`.
+- [x] Esposizione in `src/memory/mcp.mjs` (parametri opzionali `valid_at` / `recorded_at` su `get_fact` e `list_facts`, mantenendo i 7 tool MCP esatti).
+- [ ] Comando CLI `shared-memory as-of --at <ISO> [--recorded-at <ISO>]`.
 - [x] Test completi (`test/memory/bitemporal.test.mjs`) inclusi edge case: correzioni retroattive, cancellazioni, purge, fusi orari, limiti di grant.
 
 ### M3.3 — Dependency-Aware Context Compiler & Local Usage Telemetry
-- [ ] Evoluzione di `src/memory/context.mjs`:
+- [x] Evoluzione di `src/memory/context.mjs`:
   - Risoluzione della chiusura transitiva `depends_on` (con rilevazione cicli e limite profondità) e ordinamento topologico (prima le dipendenze, poi i fatti dipendenti).
-  - Manifest deterministico di compilazione: `included`, `omitted_for_budget`, `dependencies_added`, `missing_dependencies`, `drifted_ids`, `conflicts_present`.
-- [ ] `local/usage.mjs`: tabella locale `memory_local_usage(collection_id, fact_id, read_count, search_hit_count, last_accessed_ms)` (solo locale, mai nel Worker pubblico, mai sincronizzata).
-  - Aggiornamento leggero su `get_fact` / `search_facts` locali; rilevazione "never accessed" in `doctor` e Memory Studio Health.
+  - Manifest deterministico di compilazione nelle `stats`: `included`, `omitted_for_budget`, `dependencies_added`, `missing_dependencies`, `cycles`.
+- [x] `local/usage.mjs`: tabella locale `memory_local_usage(owner_id, collection_id, fact_id, read_count, search_hit_count, last_accessed_ms)` (solo locale, mai nel Worker pubblico, mai sincronizzata; `test/memory/local-usage.test.mjs` verdi).
+- [ ] Aggiornamento automatico `local/usage.mjs` su `get_fact` / `search_facts` locali e rilevazione "never accessed" in `doctor` e Memory Studio Health.
 
 ---
 
@@ -116,18 +117,16 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
 **Obiettivo:** unificare il mondo locale (Memory Studio) con quello cloud (Cloudflare D1 / ChatGPT / multi-device) senza fidarsi ciecamente del server, e abilitare la memoria condivisa di team tramite Git.
 
 ### M4.1 — Signed Receipt Sync Protocol (`src/memory/sync.mjs`, `local/sync.mjs`)
-- [ ] Formato canonico bundle di sync: lista ordinata di `{ receipt, version, attestation }` + cursore `last_seq` + `chain_tip_hash`.
-- [ ] `src/memory/sync.mjs` (Worker-safe):
-  - `exportSignedDelta(db, owner, collection, { since_seq, limit })`
-  - `applySignedDelta(db, owner, collection, bundle)`: verifica firme e hash chain *prima* di scrivere; applica ricevute nuove idempotentemente; se rileva divergenza sulla stessa `fact_id` (`SYNC_CONFLICT`), non sovrascrive mai silenziosamente ma crea una proposta pendente marcata `sync_conflict` per la review dell'owner.
-- [ ] Endpoint remoto protetto sul Worker (`/memory/sync` con auth client/owner dedicata e rate limiter) + comando CLI `shared-memory sync --remote <url> [--direction pull|push|both]`.
-- [ ] Test end-to-end (nativi + workerd): sync bidirezionale, replay idempotente, blocco di bundle manomesso dal server remoto, conflitto tra due device risolto in Inbox.
+- [x] Formato canonico bundle di sync (`shared-memory-signed-delta-v1`): lista ordinata di `{ receipt, version_row, attestation, purged }` + cursore `last_seq` + `tip_hash`.
+- [x] `src/memory/sync.mjs` (Worker-safe, `test/memory/sync.test.mjs` verdi):
+  - `exportSignedDelta(db, principal, { collection, since_seq, limit })`
+  - `applySignedDelta(db, principal, bundle)`: verifica firme e hash chain *prima* di scrivere; applica ricevute nuove idempotentemente via trigger canonici; preserva i tombstone purgati senza testo; se rileva divergenza sulla stessa `fact_id`, non sovrascrive mai silenziosamente ma crea una proposta pendente `sync:conflict` per la review dell'owner.
+- [ ] Endpoint remoto protetto sul Worker (`/memory/sync` con auth client/owner dedicata e rate limiter) + comando CLI `shared-memory sync --remote <url> [--direction pull|push|both]` + test workerd.
 
 ### M4.2 — Layered Memory Overlays & Git-Backed Team Ledger
 - [x] `src/memory/layers.mjs`: risoluzione in lettura su stack ordinato di collection/layer (es. `['personal', 'team', 'branch']`) con precedenza deterministica e metadati di override (`layer`, `overrides`). (`test/memory/layers.test.mjs` verdi)
-- [ ] `local/git-ledger.mjs`: export/import canonico deterministico in formato `.memory/ledger.jsonl` (ordinato per `fact_id`, diff-friendly per Pull Request Git, verificabile con firme opzionali).
+- [x] `local/git-ledger.mjs`: export/import canonico deterministico in formato `.memory/ledger.jsonl` (ordinato per `fact_id`, diff-friendly per Pull Request Git, sync esclusivamente tramite proposte `proposeFact`; `test/memory/git-ledger.test.mjs` verdi).
 - [ ] Comandi CLI: `shared-memory layer resolve`, `shared-memory git export|import|diff`.
-- [ ] Test completi (`test/memory/layers.test.mjs`, `test/memory/git-ledger.test.mjs`).
 
 ---
 

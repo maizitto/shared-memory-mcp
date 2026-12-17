@@ -4,6 +4,7 @@
  * Every result is a hint for the owner. Nothing here approves, merges, rewrites or deletes a fact.
  */
 import { queryTerms } from './lexical.mjs';
+import { evaluateFactDependencies } from './evidence.mjs';
 
 export const NEAR_DUPLICATE_MIN = 0.75;
 export const DAY_MS = 86400000;
@@ -96,12 +97,20 @@ export function diagnoseCollection(collection, rows, options = {}) {
   const valid = live.filter(r => { const p = contentOf(r), now = options.now ?? Date.now(); return Date.parse(p.valid_from) <= now && (!p.expires_at || Date.parse(p.expires_at) > now); });
   const relations = findRelations(valid), obsolescence = findObsolescence(live, options);
   const count = list => list.length;
-  return {
+  const report = {
     collection, facts_checked: live.length, ...relations, obsolescence,
     summary: { duplicates: count(relations.duplicates), possible_conflicts: count(relations.conflicts), expired: count(obsolescence.expired),
       expiring_soon: count(obsolescence.expiring_soon), not_yet_valid: count(obsolescence.not_yet_valid), possibly_stale: count(obsolescence.possibly_stale) },
     note: 'Lexical heuristics only: paraphrases and other languages are not compared. Every item is a question for the owner, not a conclusion. Nothing was changed.'
   };
+  // Structural evidence is added only when some fact declares links or witnesses: reports of legacy collections keep their exact shape.
+  if (live.some(r => { const p = contentOf(r); return p.links !== undefined || p.witnesses !== undefined; })) {
+    const evidence = evaluateFactDependencies(collection, live, options.allHeadsByCollection ?? null, { now: options.now ?? Date.now() });
+    report.evidence = evidence;
+    Object.assign(report.summary, { dependency_drift: evidence.summary.dependency_drift, superseded_active: evidence.summary.superseded_active,
+      explicit_contradictions: evidence.summary.explicit_contradictions });
+  }
+  return report;
 }
 
 /** Advisory suggestions for a proposed text against the current approved facts. Never touches the proposal itself. */
