@@ -160,3 +160,23 @@ test('C1/H1 over HTTP: only a signed purge event erases text on D1; an unsigned 
   assert.deepEqual([state.versions, state.purge_attestations, state.status], [1, 1, 'verified']);
   assert.deepEqual(state.text, ['The fictional team drinks green tea.']);
 });
+
+test('N1/N3 over HTTP: an empty D1 replica takes a purge page by page (limit=1) with redacted receipts that carry a purge_proof', async () => {
+  await admin({ action: 'sync', enabled: true });
+  const db = await signedLocal();
+  await purgeSigned(db, 'color'); // seq 3: the redacted receipt of 'color' is at seq 1, its signed purge 2 pages later
+  const first = await exportSignedDelta(db, owner, { collection: 'shared', limit: 1 });
+  assert.equal(first.entries[0].purged, true); assert.equal(first.entries[0].receipt.actor, 'purged'); assert.ok(first.entries[0].purge_proof);
+  const evil = structuredClone(first); evil.entries[0].receipt.actor = 'evil';
+  const refused = await post(PEER, evil);
+  assert.equal(refused.status, 400); assert.equal((await refused.json()).error, 'SYNC_TAMPERED');
+  let since = 0;
+  for (let page = 0; page < 5; page++) {
+    const r = await pushSignedDelta(db, peer(db, { sinceSeq: since, limit: 1 }));
+    since = r.last_seq;
+    if (!r.has_more) break;
+  }
+  assert.equal(since, 3);
+  const state = await admin({ action: 'state' });
+  assert.deepEqual([state.versions, state.purge_attestations, state.status], [1, 1, 'verified']);
+});

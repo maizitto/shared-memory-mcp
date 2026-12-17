@@ -6,6 +6,7 @@
 import { MemoryError, identifier } from '../src/memory/ledger.mjs';
 import { exportSignedDelta, applySignedDelta } from '../src/memory/sync.mjs';
 import { ownerPrincipal } from './runtime.mjs';
+import { purgeUsageForFact } from './usage.mjs';
 
 export const SYNC_PATH = '/memory/sync';
 const LOOPBACK = new Set(['127.0.0.1', '[::1]', 'localhost']);
@@ -86,7 +87,17 @@ export async function pullSignedDelta(db, { remoteUrl, token, collection, sinceS
   const query = new URLSearchParams({ collection, since_seq: String(sinceSeq), limit: String(limit) });
   const bundle = await call(fetchImpl, `${base}${SYNC_PATH}?${query}`, token);
   if (bundle.collection !== collection) fail('SYNC_TAMPERED');
+  // M04: the page must answer the cursor we asked for, and an empty page never advances it (whatever last_seq claims).
+  if (bundle.since_seq !== sinceSeq || !Array.isArray(bundle.entries)) fail('SYNC_TAMPERED');
   const applied = await applySignedDelta(db, who, bundle);
+  if (bundle.entries.length === 0) applied.last_seq = sinceSeq;
+  // L4: a purge must also clear derived local state (vectors, usage counters), best effort.
+  const owner = who.owner_id;
+  const purgedIds = new Set(bundle.entries.filter(e => e?.kind === 'purge' || e?.purged === true).map(e => e.purge?.fact_id ?? e.receipt?.fact_id).filter(id => typeof id === 'string'));
+  for (const factId of purgedIds) {
+    try { await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run(); } catch { /* table absent or locked: best effort */ }
+    try { await purgeUsageForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
+  }
   return { direction: 'pull', collection, ...applied, has_more: bundle.has_more === true, remote_tip_hash: bundle.tip_hash ?? null };
 }
 

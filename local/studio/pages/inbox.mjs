@@ -88,12 +88,15 @@ export function mount(router, deps) {
 
   router.post('/inbox/approve', async ({ form }) => {
     const result = await deps.actions.inboxApprove(deps.db, await deps.principal(), ids(form), deps.signerOptions?.() ?? {});
-    return result.ok ? redirect(noticeUrl('/inbox', result.outcome === 'saved' ? 'approved' : result.outcome)) : fail(result);
+    if (!result.ok) return fail(result);
+    if (result.outcome === 'saved') return redirect(noticeUrl('/inbox', result.signing_warning ? 'approved_unsigned' : 'approved'));
+    return redirect(noticeUrl('/inbox', result.outcome));
   });
   router.post('/inbox/edit', async ({ form }) => {
     const input = { ...ids(form), content: one(form, 'content') ?? '' };
     const result = await deps.actions.inboxEdit(deps.db, await deps.principal(), input, deps.signerOptions?.() ?? {});
-    return result.ok ? redirect(noticeUrl('/inbox', 'edited')) : fail(result, result.code === 'INVALID_TEXT' ? `<p class="muted small">Your text was not saved. The proposal is unchanged and still waiting.</p>` : '');
+    if (!result.ok) return fail(result, result.code === 'INVALID_TEXT' ? `<p class="muted small">Your text was not saved. The proposal is unchanged and still waiting.</p>` : '');
+    return redirect(noticeUrl('/inbox', result.signing_warning ? 'approved_unsigned' : 'edited'));
   });
   router.post('/inbox/reject', async ({ form }) => {
     const result = await deps.actions.inboxReject(deps.db, await deps.principal(), ids(form));
@@ -101,6 +104,8 @@ export function mount(router, deps) {
   });
   router.post('/inbox/approve-all', async ({ form }) => {
     const result = await deps.actions.inboxApproveAll(deps.db, await deps.principal(), { collection: one(form, 'collection') ?? '', items: many(form, 'item', SHOWN_MAX) }, deps.signerOptions?.() ?? {});
-    return result.ok ? redirect(noticeUrl('/inbox', 'bulk', result)) : fail(result);
+    if (!result.ok) return fail(result);
+    if (result.signing_warning) return redirect(noticeUrl('/inbox', 'approved_unsigned'));
+    return redirect(noticeUrl('/inbox', 'bulk', result));
   });
 }

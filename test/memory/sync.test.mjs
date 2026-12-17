@@ -319,3 +319,84 @@ test('M03/H2 client: the response limit counts real bytes and the owner id optio
   await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER,
     fetchImpl: async () => new Response(JSON.stringify(empty)) }), error('SYNC_TAMPERED')); // without ownerId the bundle's owner does not match
 });
+
+const jsonFrom = async (db, since_seq, limit) => new Response(JSON.stringify(await exportSignedDelta(db, REVIEWER, { collection: COL, since_seq, limit })));
+const pullFrom = (db, B, sinceSeq, limit = 100) => pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq, limit,
+  fetchImpl: async url => { const q = new URL(url).searchParams; return jsonFrom(db, Number(q.get('since_seq')), Number(q.get('limit'))); } });
+
+test('N1: an empty replica syncs a purge with limit=1 (redacted receipt carries purge_proof, then the purge event)', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'demo', 'Fictional Aurora.'));
+  await purgeSigned(A, 'demo');
+  const page1 = await exportSignedDelta(A, REVIEWER, { collection: COL, limit: 1 });
+  assert.equal(page1.entries.length, 1); assert.equal(page1.has_more, true);
+  assert.equal(page1.entries[0].purged, true);
+  assert.equal(page1.entries[0].receipt.actor, 'purged');
+  assert.equal(page1.entries[0].purge_proof.purge.fact_id, 'demo');
+  assert.equal((await applySignedDelta(B, REVIEWER, page1)).applied, 1);
+  const page2 = await exportSignedDelta(A, REVIEWER, { collection: COL, since_seq: 1, limit: 1 });
+  assert.equal(page2.entries[0].kind, 'purge');
+  assert.equal((await applySignedDelta(B, REVIEWER, page2)).applied, 1);
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
+  assert.equal(tableCount(B, 'memory_versions'), 0);
+  // a forged proof (different fact) never authenticates a redacted receipt
+  const C = await createDb();
+  const forged = structuredClone(page1); forged.entries[0].purge_proof.purge.fact_id = 'other';
+  await assert.rejects(applySignedDelta(C, REVIEWER, forged), error('SYNC_UNAUTHENTICATED_PURGE'));
+  const bare = structuredClone(page1); delete bare.entries[0].purge_proof;
+  await assert.rejects(applySignedDelta(C, REVIEWER, bare), error('SYNC_UNAUTHENTICATED_PURGE'));
+  assert.equal(tableCount(C, 'memory_receipts'), 0);
+});
+
+test('N3: a redacted receipt with a modified actor is refused', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'demo', 'Fictional Aurora.'));
+  await purgeSigned(A, 'demo');
+  const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  assert.equal(bundle.entries[0].receipt.actor, 'purged');
+  const evil = structuredClone(bundle); evil.entries[0].receipt.actor = 'evil';
+  await assert.rejects(applySignedDelta(B, REVIEWER, evil), error('SYNC_TAMPERED'));
+  assert.equal(tableCount(B, 'memory_receipts'), 0);
+  await applySignedDelta(B, REVIEWER, bundle);
+  assert.equal(B.raw.prepare("SELECT actor FROM memory_receipts WHERE request_id='r1'").get().actor, 'purged');
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
+});
+
+test('M04: an empty page never advances the cursor, whatever last_seq claims', async () => {
+  const B = await createDb();
+  const bogus = { format: SYNC_BUNDLE_FORMAT, owner_id: OWNER, collection: COL, since_seq: 0, last_seq: 99, tip_hash: '0'.repeat(64), has_more: false, keys: [], entries: [] };
+  const r = await pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq: 0,
+    fetchImpl: async () => new Response(JSON.stringify(bogus)) });
+  assert.equal(r.last_seq, 0);
+  await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq: 0,
+    fetchImpl: async () => new Response(JSON.stringify({ ...bogus, since_seq: 5 })) }), error('SYNC_TAMPERED'));
+});
+
+test('M05: a sync:conflict proposal keeps links and witnesses', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('seed-1', 'fact-a', 'Fictional shared base.'));
+  await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL }));
+  const extra = { links: [{ type: 'depends_on', target_id: 'fact-b' }], witnesses: [{ kind: 'file_exists', path: 'docs/fictional.md' }] };
+  const remote = { ...put('a-update', 'fact-a', 'Fictional remote v2.', 1), ...extra };
+  await writeSigned(A, remote);
+  await writeSigned(B, put('b-update', 'fact-a', 'Fictional local v2.', 1));
+  const result = await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL, since_seq: 1 }));
+  assert.equal(result.conflicts, 1);
+  const payload = JSON.parse(B.raw.prepare("SELECT payload_json FROM memory_proposals WHERE creator='sync:conflict'").get().payload_json);
+  assert.deepEqual(payload.links, [{ target_id: 'fact-b', type: 'depends_on' }]);
+  assert.deepEqual(payload.witnesses, [{ kind: 'file_exists', path: 'docs/fictional.md' }]);
+});
+
+test('L4: pulling a purge removes local usage counters and local vectors', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'demo', 'Fictional Aurora.'));
+  assert.equal((await pullFrom(A, B, 0)).applied, 1);
+  B.raw.prepare("INSERT INTO memory_local_usage(owner_id,collection_id,fact_id,read_count,search_hit_count,last_accessed_ms) VALUES(?,?,?,?,?,?)").run(OWNER, COL, 'demo', 1, 1, 1);
+  B.raw.prepare("INSERT INTO local_memory_vectors(id,namespace,owner_id,collection_id,fact_id,version,chunk,embedding_version,dimensions,values_json) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    .run('v-1', 'ns', OWNER, COL, 'demo', 1, 0, 'e1', 2, '[0.1,0.2]');
+  await purgeSigned(A, 'demo');
+  const r = await pullFrom(A, B, 1);
+  assert.equal(r.applied, 1);
+  assert.equal(tableCount(B, 'memory_local_usage'), 0);
+  assert.equal(tableCount(B, 'local_memory_vectors'), 0);
+});

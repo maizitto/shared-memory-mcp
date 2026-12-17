@@ -88,6 +88,12 @@ async function versionAttested(db, owner, collection, factId, version) {
     ON a.owner_id=r.owner_id AND a.collection_id=r.collection_id AND a.request_id=r.request_id
     WHERE r.owner_id=? AND r.collection_id=? AND r.fact_id=? AND r.version=?`).bind(owner, collection, factId, version).first());
 }
+async function purgeAttested(db, owner, collection, factId) {
+  try {
+    return !!(await db.prepare('SELECT 1 AS ok FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?')
+      .bind(owner, collection, factId).first());
+  } catch { return false; }
+}
 
 /** Propose as the owner's own Studio session, approve at once, and never leave an approved-but-unwritten proposal behind. */
 async function proposeAndWrite(db, principal, collection, command, options = {}) {
@@ -176,13 +182,16 @@ export const purgeFactDirect = guarded(undefined, async (db, principal, input, o
   await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run();
   try { await purgeUsageForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
   const signerState = await signerFrom(db, principal, options);
-  let signed = false, signing_warning = signerState.warning;
-  if (!result.already_purged && signerState.signer) {
+  const alreadyAttested = await purgeAttested(db, owner, collection, factId);
+  let signed = alreadyAttested, signing_warning = signerState.warning;
+  // Also retry after an already_purged result when the signed purge event is still missing.
+  if (!alreadyAttested && signerState.signer) {
     try {
       await attachPurgeAttestation(db, { owner_id: owner, collection_id: collection, fact_id: factId, key_id: signerState.signer.key_id, signer: signerState.signer.sign });
       signed = true;
     } catch (error) {
-      signing_warning = error?.code ?? 'SIGNING_FAILED';
+      if (error?.code === 'ALREADY_ATTESTED') signed = true;
+      else signing_warning = error?.code ?? 'SIGNING_FAILED';
     }
   }
   return withSigning({ ok: true, id: factId, collection, already_purged: result.already_purged },

@@ -17,9 +17,13 @@ const SHORTCUTS = [['g o', 'Overview'], ['g l', 'Library'], ['g i', 'Inbox'], ['
 /** Outcome messages are chosen from this list by a code in the URL; nothing from the request is echoed. */
 const NOTICES = {
   saved: () => 'Fact saved.',
+  saved_unsigned: () => 'Saved, but receipt signing failed (record is unsigned).',
   deleted: () => 'Fact marked as deleted. Its ID can never be reused.',
+  deleted_unsigned: () => 'Fact marked as deleted, but receipt signing failed (record is unsigned).',
   purged: () => 'Fact erased for good.',
+  purged_unsigned: () => 'Fact erased for good, but purge signing failed (record is unsigned).',
   approved: () => 'Proposal approved and saved.',
+  approved_unsigned: () => 'Proposal approved and saved, but receipt signing failed (record is unsigned).',
   approved_not_written: () => 'Proposal approved but not written: the fact changed meanwhile. The assistant must propose again.',
   edited: () => 'Edited text saved.',
   rejected: () => 'Proposal rejected.',

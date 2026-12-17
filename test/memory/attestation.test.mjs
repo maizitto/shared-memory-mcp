@@ -105,7 +105,7 @@ test('a chain of signed create/update/delete receipts verifies; each fact versio
   for (let i = 1; i < 4; i++) assert.equal(rows[i].prev_hash, rows[i - 1].chain_hash);
   assert.equal(r.tip_hash, rows[3].chain_hash);
   for (const [fact, version] of [['fact-a', 1], ['fact-a', 2], ['fact-b', 1], ['fact-b', 2]]) {
-    const v = await verifyFactAttestation(db, OWNER, COL, fact, version);
+    const v = await verifyFactAttestation(db, OWNER, COL, fact, version, { requireLatestHead: false });
     assert.equal(v.status, 'verified', `${fact}@${version}`); assert.equal(v.key_id, kp.key_id); assert.match(v.chain_hash, /^[0-9a-f]{64}$/);
   }
   assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 9)).status, 'unsigned');
@@ -142,7 +142,7 @@ test('direct SQL tamper of memory_versions.payload_json is detected', async () =
   assert.equal(r.status, 'tampered'); assert.equal(r.ok, false); assert.ok(codes(r).includes('PAYLOAD_DIGEST_MISMATCH'));
   const v = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 2);
   assert.equal(v.status, 'tampered'); assert.equal(v.reason, 'PAYLOAD_DIGEST_MISMATCH');
-  assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1)).status, 'verified');
+  assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { requireLatestHead: false })).status, 'verified');
 });
 
 test('direct SQL tamper of memory_receipts is detected', async () => {
@@ -304,4 +304,34 @@ test('H5: head rollback, missing head and version metadata mismatch are detected
   db.raw.prepare("UPDATE memory_facts SET version=2 WHERE id='fact-a'").run();
   db.raw.prepare("DELETE FROM memory_facts WHERE id='fact-b'").run();
   assert.ok(codes(await verify()).includes('MISSING_HEAD'));
+});
+
+test('N2: a receipt and a purge signed concurrently get distinct seq [2, 3] and a continuous chain', async () => {
+  const [r1, r2] = [await write(put('r1', 'fact-a', 'Fictional alpha note.')), await write(put('r2', 'fact-b', 'Fictional beta note.'))];
+  await sign(r1);
+  await purgeFact(db, owner, { collection: COL, fact_id: 'fact-a' });
+  // A slow external signer widens the window: both read the same tip before either one inserts.
+  const slow = async digest => { await new Promise(r => setTimeout(r, 15)); return signChainHash(kp.private_jwk, digest); };
+  const base = { owner_id: OWNER, collection_id: COL, key_id: kp.key_id, signer: slow, signed_at_ms: 2000 };
+  const [rec, pur] = await Promise.all([
+    attachReceiptAttestation(db, { ...base, request_id: r2 }),
+    attachPurgeAttestation(db, { ...base, fact_id: 'fact-a' }),
+  ]);
+  assert.deepEqual([rec.seq, pur.seq].sort(), [2, 3]);
+  const v = await verify();
+  assert.equal(v.status, 'verified'); assert.deepEqual(v.issues, []); assert.equal(v.tip_seq, 3);
+  // the reservation table makes a duplicate seq impossible at the database level
+  assert.throws(() => db.raw.prepare("INSERT INTO memory_chain_links(owner_id,collection_id,seq,kind,ref_id,prev_hash,chain_hash) VALUES(?,?,?,?,?,?,?)").run(OWNER, COL, 2, 'purge', 'x', GENESIS_HASH, GENESIS_HASH), /UNIQUE|PRIMARY/);
+  assert.equal(one('SELECT COUNT(*) AS n FROM memory_chain_links').n, 3);
+});
+
+test('H5: verifyFactAttestation reports HEAD_VERSION_ROLLBACK when the head was rolled back behind the receipts', async () => {
+  await chain();
+  assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 2)).status, 'verified');
+  assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1)).reason, 'HEAD_VERSION_ROLLBACK');
+  db.raw.exec('PRAGMA foreign_keys=OFF');
+  db.raw.prepare("UPDATE memory_facts SET version=1 WHERE id='fact-a'").run();
+  const v = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1);
+  assert.equal(v.status, 'tampered'); assert.equal(v.reason, 'HEAD_VERSION_ROLLBACK');
+  assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { requireLatestHead: false })).status, 'verified');
 });

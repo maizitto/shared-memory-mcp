@@ -32,7 +32,7 @@ export function parseAsOfInstant(value, code = 'INVALID_TIME') {
  if (check.getUTCFullYear() !== parts[0] || check.getUTCMonth() !== parts[1] || check.getUTCDate() !== parts[2] ||
   check.getUTCHours() !== parts[3] || check.getUTCMinutes() !== parts[4] || check.getUTCSeconds() !== parts[5]) bad();
  const offset = zone === 'Z' ? 0 : (zone[0] === '-' ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2)));
- if (Math.abs(offset) > 14 * 60) bad();
+ if (zone !== 'Z' && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(-2)) > 59 || Math.abs(offset) > 14 * 60)) bad();
  const ms = Date.UTC(...parts, frac ? Number(frac.padEnd(3, '0').slice(0, 3)) : 0) - offset * 60000;
  return { iso: new Date(ms).toISOString(), ms };
 }

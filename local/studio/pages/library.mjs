@@ -83,7 +83,7 @@ export function mount(router, deps) {
     const principal = await deps.principal();
     const values = fromForm(form);
     const result = await actions.saveFactDirect(db, principal, values, deps.signerOptions?.() ?? {});
-    if (result.ok) return redirect(noticeUrl(factHref(result.collection, result.id), 'saved'));
+    if (result.ok) return redirect(noticeUrl(factHref(result.collection, result.id), result.signing_warning ? 'saved_unsigned' : 'saved'));
     const creating = values.expected_version === '0';
     const errors = result.field ? { [result.field]: result.message } : {};
     const conflict = result.status === 409;
@@ -98,7 +98,7 @@ export function mount(router, deps) {
     const values = fromForm(form);
     if (one(form, 'confirm') !== 'delete') throw new deps.errors.StudioError('INVALID_INPUT', { field: 'confirm' });
     const result = await actions.deleteFactDirect(db, principal, values, deps.signerOptions?.() ?? {});
-    if (result.ok) return redirect(noticeUrl(factHref(result.collection, result.id), 'deleted'));
+    if (result.ok) return redirect(noticeUrl(factHref(result.collection, result.id), result.signing_warning ? 'deleted_unsigned' : 'deleted'));
     return failurePage(deps, result, values);
   });
 
@@ -120,7 +120,7 @@ export function mount(router, deps) {
     const principal = await deps.principal();
     const values = { ...fromForm(form), confirm: one(form, 'confirm') };
     const result = await actions.purgeFactDirect(db, principal, values, deps.signerOptions?.() ?? {});
-    if (result.ok) return redirect(noticeUrl('/library', 'purged'));
+    if (result.ok) return redirect(noticeUrl('/library', result.signing_warning ? 'purged_unsigned' : 'purged'));
     return failurePage(deps, result, values);
   });
 }

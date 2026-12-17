@@ -40,7 +40,7 @@ function instant(value) {
  const check=new Date(Date.UTC(...parts));
  if (check.getUTCFullYear()!==parts[0]||check.getUTCMonth()!==parts[1]||check.getUTCDate()!==parts[2]||check.getUTCHours()!==parts[3]||check.getUTCMinutes()!==parts[4]||check.getUTCSeconds()!==parts[5]) fail('INVALID_TIME');
  const offset=zone==='Z'?0:(zone[0]==='-'?-1:1)*(Number(zone.slice(1,3))*60+Number(zone.slice(-2)));
- if (Math.abs(offset)>14*60) fail('INVALID_TIME');
+ if (zone!=='Z'&&(Number(zone.slice(1,3))>14||Number(zone.slice(-2))>59||Math.abs(offset)>14*60)) fail('INVALID_TIME');
  return new Date(Date.UTC(...parts,frac?Number(frac.padEnd(3,'0').slice(0,3)):0)-offset*60000).toISOString();
 }
 const today = () => `${new Date().toISOString().slice(0,10)}T00:00:00.000Z`;

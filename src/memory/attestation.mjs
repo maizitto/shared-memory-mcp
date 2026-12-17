@@ -163,6 +163,8 @@ export async function chainTip(db, owner, collection) {
   const tip = purge && (!receipt || purge.seq > receipt.seq) ? purge : receipt;
   return { seq: tip?.seq ?? 0, chain_hash: tip?.chain_hash ?? GENESIS_HASH };
 }
+const ATTACH_RETRIES = 4;
+const isConflict = error => String(error).includes('UNIQUE') || String(error).includes('PRIMARY');
 const signWithSource = (args, envelope) => typeof args.signer === 'function'
   ? signerCall(args.signer, envelope) : signEnvelope(args.private_jwk, envelope);
 /** The signer receives the 64-hex envelope digest, exactly like a chain hash for external signers. */
@@ -183,17 +185,25 @@ export async function attachReceiptAttestation(db, args) {
   if (key.revoked_at_ms !== null) fail('KEY_REVOKED');
   if (await db.prepare('SELECT 1 FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner, collection, requestId).first()) fail('ALREADY_ATTESTED');
   if (signedAt < key.created_at_ms) fail('KEY_NOT_YET_VALID');
-  const tip = await chainTip(db, owner, collection);
-  const seq = tip.seq + 1, prevHash = tip.chain_hash;
-  const chainHash = await computeChainHash(receipt, prevHash);
-  const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind: 'receipt', chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt };
-  const signature = await signWithSource(args, envelope);
-  if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
-  try {
-    await db.prepare(`INSERT INTO memory_receipt_attestations(owner_id,collection_id,request_id,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, requestId, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt).run();
-  } catch (error) { fail(String(error).includes('UNIQUE') || String(error).includes('PRIMARY') ? 'ATTESTATION_CONFLICT' : 'ATTESTATION_FAILED'); }
-  return { seq, prev_hash: prevHash, chain_hash: chainHash, key_id: keyId, alg: ATTESTATION_ALG, signature_b64: signature, signed_at_ms: signedAt };
+  // N2: a concurrent signer (receipt or purge) can take our seq while we wait for the signature: re-read the tip and re-sign.
+  for (let attempt = 1; ; attempt++) {
+    const tip = await chainTip(db, owner, collection);
+    const seq = tip.seq + 1, prevHash = tip.chain_hash;
+    const chainHash = await computeChainHash(receipt, prevHash);
+    const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind: 'receipt', chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt };
+    const signature = await signWithSource(args, envelope);
+    if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
+    try {
+      await db.prepare(`INSERT INTO memory_receipt_attestations(owner_id,collection_id,request_id,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, requestId, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt).run();
+    } catch (error) {
+      if (!isConflict(error)) fail('ATTESTATION_FAILED');
+      if (await db.prepare('SELECT 1 FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner, collection, requestId).first()) fail('ALREADY_ATTESTED');
+      if (attempt >= ATTACH_RETRIES) fail('ATTESTATION_CONFLICT');
+      continue;
+    }
+    return { seq, prev_hash: prevHash, chain_hash: chainHash, key_id: keyId, alg: ATTESTATION_ALG, signature_b64: signature, signed_at_ms: signedAt };
+  }
 }
 
 export async function attachPurgeAttestation(db, args) {
@@ -210,17 +220,24 @@ export async function attachPurgeAttestation(db, args) {
   if (key.revoked_at_ms !== null) fail('KEY_REVOKED');
   if (signedAt < key.created_at_ms) fail('KEY_NOT_YET_VALID');
   if (await db.prepare('SELECT 1 FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).first()) fail('ALREADY_ATTESTED');
-  const tip = await chainTip(db, owner, collection);
-  const seq = tip.seq + 1, prevHash = tip.chain_hash;
-  const chainHash = await computePurgeChainHash(purge, prevHash);
-  const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind: 'purge', chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt };
-  const signature = await signWithSource(args, envelope);
-  if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
-  try {
-    await db.prepare(`INSERT INTO memory_purge_attestations(owner_id,collection_id,fact_id,last_version,purged_by,purged_at_ms,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, factId, purge.last_version, purge.purged_by, purge.purged_at_ms, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt).run();
-  } catch (error) { fail(String(error).includes('UNIQUE') || String(error).includes('PRIMARY') ? 'ATTESTATION_CONFLICT' : 'ATTESTATION_FAILED'); }
-  return { kind: 'purge', fact_id: factId, seq, prev_hash: prevHash, chain_hash: chainHash, key_id: keyId, alg: ATTESTATION_ALG, signature_b64: signature, signed_at_ms: signedAt };
+  for (let attempt = 1; ; attempt++) {
+    const tip = await chainTip(db, owner, collection);
+    const seq = tip.seq + 1, prevHash = tip.chain_hash;
+    const chainHash = await computePurgeChainHash(purge, prevHash);
+    const envelope = { v: SIGNATURE_ENVELOPE_VERSION, kind: 'purge', chain_hash: chainHash, seq, key_id: keyId, alg: ATTESTATION_ALG, signed_at_ms: signedAt };
+    const signature = await signWithSource(args, envelope);
+    if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
+    try {
+      await db.prepare(`INSERT INTO memory_purge_attestations(owner_id,collection_id,fact_id,last_version,purged_by,purged_at_ms,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, factId, purge.last_version, purge.purged_by, purge.purged_at_ms, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt).run();
+    } catch (error) {
+      if (!isConflict(error)) fail('ATTESTATION_FAILED');
+      if (await db.prepare('SELECT 1 FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).first()) fail('ALREADY_ATTESTED');
+      if (attempt >= ATTACH_RETRIES) fail('ATTESTATION_CONFLICT');
+      continue;
+    }
+    return { kind: 'purge', fact_id: factId, seq, prev_hash: prevHash, chain_hash: chainHash, key_id: keyId, alg: ATTESTATION_ALG, signature_b64: signature, signed_at_ms: signedAt };
+  }
 }
 
 /** Installations without the retention schema have no purges. */
@@ -339,7 +356,7 @@ export async function verifyCollectionChain(db, owner, collection) {
   return { ok: status === 'verified', status, verified_count: verified, unsigned_count: unsignedCount, purged_count: purgedCount, tip_seq: tipSeq, tip_hash: tipHash, links, issues };
 }
 
-export async function verifyFactAttestation(db, owner, collection, factId, version) {
+export async function verifyFactAttestation(db, owner, collection, factId, version, { requireLatestHead = true } = {}) {
   identifier(owner); identifier(collection); identifier(factId);
   if (!Number.isSafeInteger(version) || version < 1) fail('INVALID_VERSION');
   const one = (sql, ...args) => db.prepare(sql).bind(...args).first();
@@ -370,6 +387,13 @@ export async function verifyFactAttestation(db, owner, collection, factId, versi
   const key = await one('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?', owner, att.key_id);
   const vrow = await one('SELECT operation,actor,recorded_at_ms,payload_json FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?', owner, collection, factId, version);
   const codes = await checkLink(owner, att, receipt, key, vrow, false, prevChain, new Map());
+  if (requireLatestHead === true) {
+    // H5: an authentic old version must never pass as the current head. Compare against the highest receipt, not just this one.
+    if (vrow && (vrow.operation !== receipt.operation || vrow.actor !== receipt.actor || vrow.recorded_at_ms !== receipt.committed_at_ms) && !codes.includes('VERSION_METADATA_MISMATCH')) codes.push('VERSION_METADATA_MISMATCH');
+    const max = await one('SELECT MAX(version) AS max_v FROM memory_receipts WHERE owner_id=? AND collection_id=? AND fact_id=?', owner, collection, factId);
+    const head = await one('SELECT version FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?', owner, collection, factId);
+    if (version !== max?.max_v || (head && head.version !== max?.max_v)) codes.push('HEAD_VERSION_ROLLBACK');
+  }
   const base = { key_id: att.key_id, seq: att.seq, chain_hash: att.chain_hash };
   if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, ...base };
   return { status: 'verified', ...base };

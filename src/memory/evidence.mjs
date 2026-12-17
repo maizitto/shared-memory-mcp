@@ -263,7 +263,23 @@ export function resolveDependencyClosure(seedIds, rowsById, { maxDepth = 8 } = {
   return [...deps].sort(cmp);
  };
 
- const visit = (id, depth) => {
+ // Minimum depth at which each node is reachable from any seed within maxDepth.
+ // Precomputing this avoids permanently marking a node complete when it was first reached at the limit.
+ const depthOf = new Map(), queue = [];
+ for (const seed of seeds) {
+  if (!rows.has(seed)) { missing.add(seed); continue; }
+  if (!depthOf.has(seed)) { depthOf.set(seed, 0); queue.push(seed); }
+ }
+ for (let i = 0; i < queue.length; i++) {
+  const id = queue[i], depth = depthOf.get(id);
+  if (depth >= maxDepth) continue;
+  for (const dep of dependenciesOf(id)) {
+   if (!rows.has(dep)) { missing.add(dep); continue; }
+   if (!depthOf.has(dep)) { depthOf.set(dep, depth + 1); queue.push(dep); }
+  }
+ }
+
+ const visit = id => {
   if (!rows.has(id)) { missing.add(id); return; }
   const current = state.get(id);
   if (current === 1) {
@@ -282,18 +298,22 @@ export function resolveDependencyClosure(seedIds, rowsById, { maxDepth = 8 } = {
   if (current === 2) return;
   state.set(id, 1);
   stack.push(id);
-  if (depth < maxDepth) for (const dep of dependenciesOf(id)) visit(dep, depth + 1);
+  if ((depthOf.get(id) ?? maxDepth) < maxDepth) for (const dep of dependenciesOf(id)) visit(dep);
   stack.pop();
   state.set(id, 2);
   ordered.push(id);
   if (!seedSet.has(id)) added.add(id);
  };
 
- for (const seed of seeds) visit(seed, 0);
+ for (const seed of seeds) visit(seed);
+ const depth_truncated = ordered
+  .filter(id => rows.has(id) && depthOf.get(id) === maxDepth && dependenciesOf(id).length > 0)
+  .sort(cmp);
  return {
   ordered_ids: ordered,
   dependencies_added: [...added].sort(cmp),
   missing_dependencies: [...missing].sort(cmp),
+  depth_truncated,
   cycles: [...cycles.values()].sort((a, b) => cmp(a.join('\0'), b.join('\0')))
  };
 }

@@ -73,6 +73,23 @@ function buildLocalContext(db, options) {
   };
 }
 
+/** Strict fail-closed JSON-RPC error: never carries fact text, only a clean tamper status. */
+export function strictFailureResponse(id, reason = 'VERIFY_FAILED', status = 'tampered') {
+  return JSON.stringify({
+    jsonrpc: '2.0',
+    id: id ?? null,
+    error: { code: -32001, message: 'TAMPERED_RECORD', data: { error: 'TAMPERED_RECORD', reason, attestation_status: status } }
+  });
+}
+
+function requestIdOf(line) {
+  try {
+    const parsed = JSON.parse(line);
+    if (parsed && typeof parsed === 'object' && 'id' in parsed) return parsed.id;
+  } catch { /* unparseable line */ }
+  return null;
+}
+
 /** One JSON-RPC message in, at most one out. Notifications (no id) produce no output. */
 export async function handleLine(line, context) {
   let request;
@@ -83,7 +100,14 @@ export async function handleLine(line, context) {
   if (response.status === 202) return null;
   let text = await response.text();
   const mode = context.attestationMode ?? 'off';
-  if (mode !== 'off') text = await applyAttestation(text, line, context, mode);
+  if (mode !== 'off') {
+    try {
+      text = await applyAttestation(text, line, context, mode);
+    } catch {
+      // Strict must fail closed even on an unexpected exception while parsing, verifying or rewriting.
+      if (mode === 'strict') text = strictFailureResponse(requestIdOf(line), 'ATTESTATION_FAILED');
+    }
+  }
   // Local usage telemetry is best effort: it must never make a read fail.
   try { await recordUsageFromResponse(line, text, context); } catch { /* best effort */ }
   return text;
@@ -120,14 +144,34 @@ const ATTESTED_TOOLS = new Set([...READ_TOOLS, 'get_memory_changes', 'put_fact']
 
 /** Check every fact served on every MCP surface. Strict never passes unverified or purged-tombstone text on. */
 async function applyAttestation(text, line, context, mode) {
+  const failClosed = (id, reason, status = 'tampered') => strictFailureResponse(id, reason, status);
   let message, body;
-  try { message = JSON.parse(line); body = JSON.parse(text); } catch { return text; }
-  if (!message || !body) return text;
+  try { message = JSON.parse(line); } catch { return mode === 'strict' ? failClosed(null, 'UNPARSEABLE_REQUEST') : text; }
+  try { body = JSON.parse(text); } catch { return mode === 'strict' ? failClosed(message?.id ?? null, 'UNPARSEABLE_RESPONSE') : text; }
+  if (!message || !body) return mode === 'strict' ? failClosed(message?.id ?? body?.id ?? null, 'UNPARSEABLE_RESPONSE') : text;
   const owner = context.principal?.owner_id;
-  if (typeof owner !== 'string') return text;
-  const check = async (collection, id, version) => {
-    try { return await verifyFactAttestation(context.db, owner, collection, id, version); }
-    catch { return { status: 'tampered', reason: 'VERIFY_FAILED' }; }
+  const isAttestedSurface = message.method === 'resources/read' || message.method === 'prompts/get'
+    || (message.method === 'tools/call' && ATTESTED_TOOLS.has(message.params?.name));
+  if (typeof owner !== 'string') {
+    return mode === 'strict' && isAttestedSurface ? failClosed(body.id ?? message.id ?? null, 'OWNER_UNKNOWN') : text;
+  }
+  const check = async (collection, id, version, options = {}) => {
+    const requireLatestHead = options.requireLatestHead !== false;
+    try {
+      // Historical reads (get_fact with an explicit version) opt out of the head check.
+      const attestation = await verifyFactAttestation(context.db, owner, collection, id, version, { requireLatestHead });
+      if (requireLatestHead && attestation?.status === 'verified') {
+        // Pointwise verification must also reject an authentic older version masquerading as the head.
+        const head = await context.db.prepare(`SELECT
+          (SELECT MAX(version) FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=?) AS max_version,
+          (SELECT version FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?) AS head_version`)
+          .bind(owner, collection, id, owner, collection, id).first();
+        if (!head || head.max_version !== version || head.head_version !== version) {
+          return { status: 'tampered', reason: 'HEAD_VERSION_ROLLBACK' };
+        }
+      }
+      return attestation;
+    } catch { return { status: 'tampered', reason: 'VERIFY_FAILED' }; }
   };
   const view = a => ({ status: a.status, ...(a.key_id ? { key_id: a.key_id } : {}), ...(a.reason ? { reason: a.reason } : {}), ...(a.purged_tombstone ? { purged_tombstone: true } : {}) });
   const blocked = a => a.status !== 'verified' || a.purged_tombstone === true;
@@ -139,7 +183,9 @@ async function applyAttestation(text, line, context, mode) {
   if (message.method === 'tools/call') {
     if (!ATTESTED_TOOLS.has(message.params?.name) || !body?.result || body.result.isError) return text;
     const tool = message.params.name, data = body.result.structuredContent;
-    if (!data || typeof data !== 'object') return text;
+    if (!data || typeof data !== 'object') {
+      return mode === 'strict' ? failClosed(body.id ?? message.id ?? null, 'UNPARSEABLE_TOOL_RESPONSE') : text;
+    }
     const args = message.params.arguments ?? {};
     const reply = out => {
       body.result = { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false };
@@ -151,7 +197,8 @@ async function applyAttestation(text, line, context, mode) {
       return JSON.stringify(body);
     };
     if (tool === 'get_fact') {
-      const a = await check(data.collection, data.id, data.version);
+      const historical = args.version !== undefined;
+      const a = await check(data.collection, data.id, data.version, { requireLatestHead: !historical });
       if (mode === 'strict' && blocked(a)) return refuse(a);
       return reply({ ...data, attestation: view(a) });
     }
@@ -160,7 +207,7 @@ async function applyAttestation(text, line, context, mode) {
       const kept = [];
       let blockedCount = 0;
       for (const fact of Array.isArray(data[key]) ? data[key] : []) {
-        const a = await check(fact.collection ?? args.collection, fact.id, fact.version);
+        const a = await check(fact.collection ?? args.collection, fact.id, fact.version, { requireLatestHead: true });
         if (mode === 'strict' && blocked(a)) { blockedCount++; continue; }
         kept.push({ ...fact, attestation: view(a) });
       }
@@ -176,7 +223,7 @@ async function applyAttestation(text, line, context, mode) {
       let blockedCount = 0;
       for (const entry of Array.isArray(data.changes) ? data.changes : []) {
         if (!entry || typeof entry !== 'object' || entry.content === undefined) { kept.push(entry); continue; }
-        const a = await check(entry.collection ?? args.collection, entry.id, entry.version);
+        const a = await check(entry.collection ?? args.collection, entry.id, entry.version, { requireLatestHead: true });
         if (mode === 'strict' && blocked(a)) { blockedCount++; continue; }
         kept.push({ ...entry, attestation: view(a) });
       }
@@ -187,7 +234,7 @@ async function applyAttestation(text, line, context, mode) {
     if (tool === 'put_fact') {
       if (data.fact === undefined || data.fact === null) return text;
       const fact = data.fact;
-      const a = await check(fact.collection ?? args.collection, fact.id ?? data.id, fact.version);
+      const a = await check(fact.collection ?? args.collection, fact.id ?? data.id, fact.version, { requireLatestHead: true });
       if (mode === 'strict' && blocked(a)) return refuse(a);
       return reply({ ...data, fact: { ...fact, attestation: view(a) } });
     }
@@ -203,15 +250,17 @@ async function applyAttestation(text, line, context, mode) {
     try {
       collection = decodeURIComponent(match[1]);
       factId = match[2] === undefined ? null : decodeURIComponent(match[2]);
-    } catch { return text; }
+    } catch { return mode === 'strict' ? tamperedError({ status: 'tampered', reason: 'UNPARSEABLE_RESOURCE' }) : text; }
     const contents = body.result.contents;
-    if (!Array.isArray(contents) || !contents[0] || typeof contents[0].text !== 'string') return text;
+    if (!Array.isArray(contents) || !contents[0] || typeof contents[0].text !== 'string') {
+      return mode === 'strict' ? tamperedError({ status: 'tampered', reason: 'UNPARSEABLE_RESOURCE' }) : text;
+    }
     if (factId !== null) {
       let fact;
       try { fact = JSON.parse(contents[0].text); } catch {
         return mode === 'strict' ? tamperedError({ status: 'tampered', reason: 'UNPARSEABLE_RESOURCE' }) : text;
       }
-      const a = await check(collection, fact?.id ?? factId, fact?.version);
+      const a = await check(collection, fact?.id ?? factId, fact?.version, { requireLatestHead: true });
       if (mode === 'strict' && blocked(a)) return tamperedError(a);
       if (mode === 'advisory') {
         contents[0].text = JSON.stringify({ ...fact, attestation: view(a) }, null, 2);
@@ -224,7 +273,7 @@ async function applyAttestation(text, line, context, mode) {
       const kept = [];
       let blockedCount = 0;
       for (const fact of facts) {
-        const a = await check(collection, fact.id, fact.version);
+        const a = await check(collection, fact.id, fact.version, { requireLatestHead: true });
         if (mode === 'strict' && blocked(a)) { blockedCount++; continue; }
         kept.push(fact);
       }
@@ -237,20 +286,25 @@ async function applyAttestation(text, line, context, mode) {
       else if (mode === 'advisory') {
         let unverified = 0;
         for (const fact of kept) {
-          const a = await check(collection, fact.id, fact.version);
+          const a = await check(collection, fact.id, fact.version, { requireLatestHead: true });
           if (blocked(a)) unverified++;
         }
         if (unverified > 0) outText += `\nAttestation (advisory): ${unverified} fact(s) not verified.\n`;
       }
       contents[0].text = outText;
       return JSON.stringify(body);
-    } catch { return text; }
+    } catch {
+      // Strict fail-closed: a failed re-read must never fall back to the unverified MCP response.
+      return mode === 'strict' ? tamperedError({ status: 'tampered', reason: 'READ_FAILED' }) : text;
+    }
   }
 
   if (message.method === 'prompts/get') {
     if (body.error || !body.result || message.params?.name !== 'memory-context') return text;
     const content = body.result.messages?.[0]?.content;
-    if (!content || typeof content.text !== 'string') return text;
+    if (!content || typeof content.text !== 'string') {
+      return mode === 'strict' ? tamperedError({ status: 'tampered', reason: 'UNPARSEABLE_CONTEXT' }) : text;
+    }
     const block = /<shared_memory_data(?: collection="([^"]*)")?>\n([\s\S]*?)\n<\/shared_memory_data>/.exec(content.text);
     if (!block) return mode === 'strict' ? tamperedError({ status: 'tampered', reason: 'UNPARSEABLE_CONTEXT' }) : text;
     let facts;
@@ -263,7 +317,7 @@ async function applyAttestation(text, line, context, mode) {
     const collection = block[1] || message.params?.arguments?.collection || context.principal?.collections?.[0] || DEFAULT_COLLECTION;
     if (mode === 'strict') {
       for (const fact of facts) {
-        const a = await check(collection, fact?.id, fact?.version);
+        const a = await check(collection, fact?.id, fact?.version, { requireLatestHead: true });
         if (blocked(a)) return tamperedError(a);
       }
     }

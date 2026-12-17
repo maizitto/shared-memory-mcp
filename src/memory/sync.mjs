@@ -89,14 +89,26 @@ export async function exportSignedDelta(db, principal, args = {}) {
       const receipt = {
         owner_id: owner, collection_id: collection, request_id: row.request_id, digest: row.digest,
         proposal_id: row.proposal_id, approval_id: row.approval_id, fact_id: row.fact_id,
-        operation: row.operation, version: row.version, actor: row.actor, committed_at_ms: row.committed_at_ms,
-      };
+        operation: row.operation, version: row.version, actor: purged ? 'purged' : row.actor, committed_at_ms: row.committed_at_ms,
+      }; // N3: a redacted receipt keeps no verifiable actor, so none is attributed
+      let purgeProof = null;
+      if (purged) {
+        // N1: ship the signed purge event with the redacted receipt, so a page never depends on a later page to be authentic.
+        const pa = await db.prepare(`SELECT last_version,purged_by,purged_at_ms,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms
+          FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?`).bind(owner, collection, row.fact_id).first()
+          .catch(error => { if (String(error).includes('no such table')) return null; throw error; });
+        if (pa) purgeProof = {
+          purge: { owner_id: owner, collection_id: collection, fact_id: row.fact_id, last_version: pa.last_version, purged_by: pa.purged_by, purged_at_ms: pa.purged_at_ms },
+          attestation: { seq: pa.seq, prev_hash: pa.prev_hash, chain_hash: pa.chain_hash, key_id: pa.key_id, alg: pa.alg, signature_b64: pa.signature_b64, signed_at_ms: pa.signed_at_ms },
+        };
+      }
       const versionRow = purged ? null : {
         fact_id: row.fact_id, version: row.version, operation: row.v_operation,
         payload_json: row.payload_json, actor: row.v_actor, recorded_at_ms: row.recorded_at_ms,
       };
       attestation.request_id = row.request_id;
-      entries.push({ kind: 'receipt', seq: row.seq, prev_hash: row.prev_hash, chain_hash: row.chain_hash, receipt, version_row: versionRow, attestation, purged });
+      entries.push({ kind: 'receipt', seq: row.seq, prev_hash: row.prev_hash, chain_hash: row.chain_hash, receipt, version_row: versionRow, attestation, purged,
+        ...(purgeProof && { purge_proof: purgeProof }) });
     }
     if (!keys.has(row.key_id)) {
       let publicJwk = null;
@@ -272,6 +284,7 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
       redacted = entry.purged === true || receipt.digest === 'purged';
       if (redacted) {
         if (receipt.digest !== 'purged') fail('SYNC_TAMPERED');
+        if (receipt.actor !== 'purged') fail('SYNC_TAMPERED'); // N3: opaque, never an attributable actor
         if (versionRowRaw !== null && versionRowRaw !== undefined) fail('SYNC_TAMPERED'); // never accept payload for a purged fact
       } else {
         if (!HEX64.test(receipt.digest)) fail('SYNC_TAMPERED');
@@ -326,18 +339,43 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     }
     if (kind === 'purge') purgeFactsInBundle.add(purge.fact_id);
 
-    verified.push({ seq, kind, receipt, purge, attestation, versionRow, redacted });
+    verified.push({ seq, kind, receipt, purge, attestation, versionRow, redacted, purgeProof: entry.purge_proof });
     expectedPrev = attestation.chain_hash;
     previousSeq = seq;
   }
 
-  // C1: a redacted receipt is only a stand-in for history that a *signed purge event* removes. Without that event it is refused.
+  // C1/N1: a redacted receipt is only a stand-in for history that a *signed purge* removes. It needs one of:
+  // (a) a purge event in this page, (b) a purge attestation already local, (c) an embedded purge_proof that verifies.
+  const verifyPurgeProof = async (item) => {
+    const proof = item.purgeProof;
+    if (!isObject(proof) || !isObject(proof.purge) || !isObject(proof.attestation)) return false;
+    const { purge: pg, attestation: pa } = proof;
+    if (pg.owner_id !== owner || pg.collection_id !== collection || pg.fact_id !== item.receipt.fact_id) return false;
+    if (!Number.isSafeInteger(pg.last_version) || pg.last_version < item.receipt.version) return false;
+    if (typeof pg.purged_by !== 'string' || !pg.purged_by || !Number.isSafeInteger(pg.purged_at_ms) || pg.purged_at_ms < 0) return false;
+    if (!Number.isSafeInteger(pa.seq) || pa.seq < 1 || pa.alg !== ATTESTATION_ALG || typeof pa.key_id !== 'string' || !pa.key_id) return false;
+    if (typeof pa.prev_hash !== 'string' || !HEX64.test(pa.prev_hash) || typeof pa.chain_hash !== 'string' || !HEX64.test(pa.chain_hash)) return false;
+    if (typeof pa.signature_b64 !== 'string' || !pa.signature_b64 || !Number.isSafeInteger(pa.signed_at_ms) || pa.signed_at_ms < 0) return false;
+    try { authorize(principal, collection, 'memory:purge'); } catch { return false; }
+    if (await computePurgeChainHash(pg, pa.prev_hash) !== pa.chain_hash) return false;
+    const row = await db.prepare('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(owner, pa.key_id).first();
+    let jwk = null, revoked = null;
+    if (row) { if (row.alg !== ATTESTATION_ALG) return false; try { jwk = JSON.parse(row.public_key_jwk); } catch { return false; } revoked = row.revoked_at_ms; }
+    else {
+      const bundled = bundleKeys.get(pa.key_id);
+      if (trustRegisteredKeysOnly || !bundled || !isObject(bundled.public_jwk)) return false;
+      jwk = bundled.public_jwk; revoked = bundled.revoked_at_ms ?? null;
+    }
+    if (!keyUsableAt({ revoked_at_ms: revoked }, pa.signed_at_ms)) return false;
+    return verifyEnvelope(jwk, { v: SIGNATURE_ENVELOPE_VERSION, kind: 'purge', chain_hash: pa.chain_hash, seq: pa.seq, key_id: pa.key_id, alg: pa.alg, signed_at_ms: pa.signed_at_ms }, pa.signature_b64);
+  };
   for (const item of verified) {
     if (item.kind !== 'receipt' || !item.redacted) continue;
     if (purgeFactsInBundle.has(item.receipt.fact_id)) continue;
     const local = await db.prepare('SELECT 1 FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, item.receipt.fact_id).first()
       .catch(error => { if (String(error).includes('no such table')) return null; throw error; });
-    if (!local) fail('SYNC_UNAUTHENTICATED_PURGE');
+    if (local) continue;
+    if (!await verifyPurgeProof(item)) fail('SYNC_UNAUTHENTICATED_PURGE');
   }
 
   // Replays must match in every field; anything else is a conflict (no writes). A seq held by another entry is a conflict too.
@@ -353,7 +391,8 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
       const existing = await db.prepare('SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? AND request_id=?')
         .bind(owner, collection, item.receipt.request_id).first();
       if (existing) {
-        if (RECEIPT_COMPARE.some(k => existing[k] !== item.receipt[k])) fail('SYNC_CONFLICT');
+        // A redacted receipt carries no attributable actor (N3), so the actor is not compared for it.
+        if (RECEIPT_COMPARE.some(k => !(item.redacted && k === 'actor') && existing[k] !== item.receipt[k])) fail('SYNC_CONFLICT');
         if (!item.redacted && existing.digest !== item.receipt.digest) fail('SYNC_CONFLICT');
         if (item.redacted && existing.digest !== 'purged' && !HEX64.test(existing.digest)) fail('SYNC_CONFLICT');
       }
@@ -466,6 +505,9 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
         content: remote.content, source: remote.source, observed_at: remote.observed_at,
         valid_from: remote.valid_from, expires_at: remote.expires_at ?? null,
       });
+      // M05: carry links and witnesses into the proposal, never drop them.
+      if (remote.links !== undefined) payload.links = remote.links;
+      if (remote.witnesses !== undefined) payload.witnesses = remote.witnesses;
     }
     const digest = await hash(JSON.stringify({ owner_id: owner, ...payload }));
     const proposalId = crypto.randomUUID();
@@ -487,6 +529,6 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     break;
   }
 
-  const lastSeq = haltedAtSeq !== null ? lastApplied : (verified.length ? verified[verified.length - 1].seq : (bundle.last_seq ?? bundle.since_seq ?? 0));
+  const lastSeq = haltedAtSeq !== null ? lastApplied : (verified.length ? verified[verified.length - 1].seq : bundle.since_seq);
   return { ok: true, applied, skipped, conflicts, conflict_proposals: conflictProposals, last_seq: lastSeq, ...(haltedAtSeq !== null && { halted_at_seq: haltedAtSeq }) };
 }

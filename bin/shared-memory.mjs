@@ -416,7 +416,9 @@ async function verifyEvidence() {
       summary.drifted_facts += drifted_fact_ids.length;
       collectionsReport.push({ collection: col, drifted, drifted_fact_ids, evidence, workspace_evidence });
     }
-    const report = { workspace: workspaceDir, collections: collectionsReport, summary, drifted: anyDrifted };
+    const totalUnverifiable = summary.workspace_unverifiable;
+    const report = { workspace: workspaceDir, collections: collectionsReport, summary, drifted: anyDrifted,
+      complete: totalUnverifiable === 0, unverifiable_count: totalUnverifiable };
     if (values.json) console.log(JSON.stringify(report, null, 2));
     else {
       const out = [];
@@ -431,7 +433,9 @@ async function verifyEvidence() {
         for (const x of e.explicit_contradictions ?? []) out.push(`  explicit contradiction ${sanitize(x.fact_id)} ~ ${sanitize(x.target_id)} (v${x.target_version ?? '?'})`);
         for (const id of w.drifted_fact_ids ?? []) out.push(`  workspace drifted ${sanitize(id)}`);
       }
-      out.push('', anyDrifted ? 'Evidence drift detected.' : 'No evidence drift detected.');
+      out.push('');
+      if (totalUnverifiable > 0) out.push(`INCOMPLETE: ${totalUnverifiable} unverifiable witness(es)`);
+      out.push(anyDrifted ? 'Evidence drift detected.' : 'No evidence drift detected.');
       console.log(out.join('\n'));
     }
     if (anyDrifted) process.exitCode = 1;
@@ -573,13 +577,15 @@ async function purge(id) {
     const res = await purgeFact(db, principal, { collection: col, fact_id: id });
     await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(principal.owner_id, col, id).run();
     try { await purgeUsageForFact(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id }); } catch { /* best effort */ }
-    if (!res.already_purged) {
+    const purgeAttested = !!(await db.prepare('SELECT 1 AS ok FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?')
+      .bind(principal.owner_id, col, id).first().catch(() => null));
+    if (!purgeAttested) {
       const signer = await approvalSigner(rl);
       if (signer) {
         try {
           await attachPurgeAttestation(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id, key_id: signer.key_id, signer: signer.sign });
         } catch (error) {
-          console.error(`${error?.code ?? 'SIGNING_FAILED'}: purge saved without a signature.`);
+          if (error?.code !== 'ALREADY_ATTESTED') console.error(`${error?.code ?? 'SIGNING_FAILED'}: purge saved without a signature.`);
         }
       }
     }

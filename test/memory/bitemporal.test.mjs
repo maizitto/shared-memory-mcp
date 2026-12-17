@@ -206,3 +206,11 @@ test('listFactsAsOf orders by fact_id and paginates with has_more after filterin
  assert.equal(defaulted.facts.length, 5);
  assert.equal(defaulted.has_more, false);
 });
+
+test('L2: a timezone offset with minutes above 59 is refused by as-of parsing and by the ledger', async () => {
+ assert.throws(() => parseAsOfInstant('2025-01-01T00:00:00+01:75'), error('INVALID_TIME'));
+ assert.throws(() => parseAsOfInstant('2025-01-01T00:00:00+15:00'), error('INVALID_TIME'));
+ assert.equal(parseAsOfInstant('2025-01-01T00:00:00+01:30').iso, '2024-12-31T22:30:00.000Z');
+ await assert.rejects(proposeFact(db, WRITER, { collection: 'shared', request_id: 'bad-tz', fact_id: 'f-tz', operation: 'put', expected_version: 0,
+  content: 'fictional', source: 'fictional-source', observed_at: '2020-01-01T00:00:00+01:75', valid_from: '2020-01-01T00:00:00Z' }), error('INVALID_TIME'));
+});
