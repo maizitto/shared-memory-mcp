@@ -11,7 +11,7 @@ export function mount(router, deps) {
   async function page({ url, notice, error, status = 200, probe }) {
     const principal = await deps.principal();
     const o = deps.options;
-    const m = await deps.readModel.settingsModel(deps.db, principal, { dbPath: o.dbPath, explicitCollections: o.explicitCollections, ollamaModel: o.ollamaModel, ollamaHost: o.ollamaHost, allowRemoteOllama: o.allowRemoteOllama });
+    const m = await deps.readModel.settingsModel(deps.db, principal, { dbPath: o.dbPath, explicitCollections: o.explicitCollections, ollamaModel: o.ollamaModel, ollamaHost: o.ollamaHost, allowRemoteOllama: o.allowRemoteOllama, keysDir: o.keysDir });
     const overview = await deps.readModel.collectionsModel(deps.db, principal, {});
     const collections = `<section class="panel" aria-labelledby="col-h"><h2 id="col-h">Collections</h2>
       ${overview.length ? tableWrap(['Collection', 'Facts', 'Waiting'], overview.map(c => `<tr><th scope="row">${text(c.name)}</th><td>${c.facts} of ${c.capacity}</td><td>${c.pending}</td></tr>`)) : emptyState('No collections')}
@@ -21,6 +21,10 @@ export function mount(router, deps) {
       <p class="muted small">Read-only. Studio never edits your assistants' settings or writes a config file. Change them with the command line or environment variables.</p>
       <details><summary>Connect an assistant</summary>${m.clientConfig.map(c => `<h3>${text(c.kind)}</h3><p class="muted small">${text(c.title)}</p>${copyBlock(`cfg-${c.kind}`, `${c.kind} setup`, c.text)}`).join('')}</details>
       <details><summary>Instructions for assistants</summary><p class="muted small">Paste into AGENTS.md or CLAUDE.md.</p>${copyBlock('cfg-instructions', 'assistant instructions', m.instructions)}</details></section>`;
+    const keyRows = (m.keys ?? []).map(k => `<tr><th scope="row" class="mono">${text(k.key_id)}</th><td>${text(k.label)}</td><td>${k.revoked_at_ms ? pill('revoked', 'danger') : k.active ? pill('active', 'current') : pill('registered')}</td><td>${k.has_local_private_key ? (k.encrypted ? 'yes, passphrase protected' : 'yes') : 'no'}</td></tr>`);
+    const keys = `<section class="panel" aria-labelledby="keys-h"><h2 id="keys-h">Signing keys</h2>
+      ${keyRows.length ? tableWrap(['Key', 'Label', 'Status', 'Private key on this computer'], keyRows) : `<p>No signing key yet. Run <span class="mono">shared-memory keys init</span> to sign new receipts.</p>`}
+      <p class="muted small">Read-only. Only public keys are stored in the database; private keys stay in a local key folder and are never shown here.</p></section>`;
     const ol = m.ollama;
     const result = probe ? `<div class="notice" role="status">${probe.model_present ? `Ollama answered and the model ${text(ol.model)} is installed.` : `Ollama answered, but the model ${text(ol.model)} was not found.`}<ul class="content-list">${probe.models.map(x => `<li class="mono">${text(x)}</li>`).join('') || '<li>No models listed.</li>'}</ul></div>` : '';
     const ollama = `<section class="panel" aria-labelledby="ol-h"><h2 id="ol-h">Ollama (optional)</h2>
@@ -32,7 +36,7 @@ export function mount(router, deps) {
     const transfer = `<section class="panel" aria-labelledby="tr-h"><h2 id="tr-h">Import and export</h2>
       <p>Import a Markdown file as proposals you review, or export a collection.</p><div class="actions">${link('/settings/import', 'Import and export')}</div></section>`;
     return deps.render({ title: 'Settings', section: 'settings', index: '(07) Settings', heading: 'Settings',
-      description: '<span class="marker">Your local setup.</span> Collections, how assistants connect, optional Ollama, import and export.', body: `${collections}${config}${ollama}${transfer}`, notice: notice ?? noticeFrom(url.searchParams), error }, { status });
+      description: '<span class="marker">Your local setup.</span> Collections, how assistants connect, optional Ollama, import and export.', body: `${collections}${config}${keys}${ollama}${transfer}`, notice: notice ?? noticeFrom(url.searchParams), error }, { status });
   }
 
   router.get('/settings', async ({ url }) => page({ url }));

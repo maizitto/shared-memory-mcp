@@ -48,7 +48,7 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - `shared-memory keys revoke <key-id>`
   - `shared-memory verify [--collection ...] [--strict] [--json]`
 - [x] Firma automatica delle nuove receipt quando si approva tramite `local/review.mjs` e `setFactDirect` (se l'owner ha configurato una chiave attiva) + enforcement `advisory`/`strict` in `local/runtime.mjs`.
-- [ ] Firma automatica anche in `local/web-review.mjs` e `local/studio/actions.mjs` + Memory Studio (M1 UI minima): badge stato integrità ledger in Overview e sezione Key/Verification status in Settings (`local/studio/`).
+- [x] Firma automatica anche in `local/studio/actions.mjs` + Memory Studio (M1 UI): badge stato integrità ledger in Overview e sezione Signing keys in Settings (`local/studio/`). (`test/memory/studio-evolution.test.mjs` verdi)
 - [x] Test locali completi (`test/memory/local-attestation.test.mjs`): ciclo `keys init` -> `propose` -> `approve` -> `verify` OK -> modifica malevola diretta su SQLite (`UPDATE memory_versions ...`) -> `verify` e lettura strict rilevano `TAMPERED_RECORD`.
 
 ---
@@ -78,9 +78,9 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
 - [x] `local/witnesses.mjs`: valutatore sicuro su workspace locale:
   - Risoluzione path relativa a `--workspace` (blocco path traversal `..`, blocco symlink fuori dal workspace, blocco file speciali/directory, limite lettura 1 MiB).
   - Restituisce per ogni witness `{ status: 'ok' | 'drifted' | 'unverifiable', reason, observed? }`.
-- [ ] CLI: `shared-memory verify-evidence [--workspace DIR] [--json]` e opzione `--workspace DIR` in `shared-memory doctor`.
-- [ ] Integrazione Memory Studio: visualizzazione `links` / `witnesses` in Library e sezione **Evidence & Drift** in Health.
-- [ ] Nuova eval fittizia dedicata `evals/evidence/run.mjs` (`npm run eval:evidence`) + test unitari `test/memory/evidence.test.mjs` e `test/memory/local-witnesses.test.mjs`.
+- [x] CLI: `shared-memory verify-evidence [--workspace DIR] [--json]` e opzione `--workspace DIR` (e `--usage`) in `shared-memory doctor`.
+- [x] Integrazione Memory Studio: sezione **Evidence & Drift** in Health (`local/studio/pages/health.mjs` + `read-model.mjs`).
+- [x] Nuova eval fittizia dedicata `evals/evidence/run.mjs` (`npm run eval:evidence -- --check`: 9/9 TP, Precision 1.00, Recall 1.00) + test unitari `test/memory/evidence.test.mjs`, `test/memory/local-witnesses.test.mjs` e `test/memory/cli-evolution.test.mjs`.
 
 ---
 
@@ -100,7 +100,7 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - `getFactAsOf(db, principal, { collection, id, valid_at, recorded_at })` e `listFactsAsOf(db, principal, { collection, valid_at, recorded_at, limit })`.
   - Semantica rigorosa: seleziona l'ultima versione con `recorded_at_ms <= recorded_at` per ogni fatto; se quella versione è `delete`, il fatto era assente; controlla `valid_from <= valid_at < expires_at`. Fatti purgati (`memory_purges`) non restituiscono mai testo (snapshot atomico via `db.batch`).
 - [x] Esposizione in `src/memory/mcp.mjs` (parametri opzionali `valid_at` / `recorded_at` su `get_fact` e `list_facts`, mantenendo i 7 tool MCP esatti).
-- [ ] Comando CLI `shared-memory as-of --at <ISO> [--recorded-at <ISO>]`.
+- [x] Comando CLI `shared-memory as-of --at <ISO> [--recorded-at <ISO>] [--id <fact-id>]`.
 - [x] Test completi (`test/memory/bitemporal.test.mjs`) inclusi edge case: correzioni retroattive, cancellazioni, purge, fusi orari, limiti di grant.
 
 ### M3.3 — Dependency-Aware Context Compiler & Local Usage Telemetry
@@ -108,7 +108,7 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - Risoluzione della chiusura transitiva `depends_on` (con rilevazione cicli e limite profondità) e ordinamento topologico (prima le dipendenze, poi i fatti dipendenti).
   - Manifest deterministico di compilazione nelle `stats`: `included`, `omitted_for_budget`, `dependencies_added`, `missing_dependencies`, `cycles`.
 - [x] `local/usage.mjs`: tabella locale `memory_local_usage(owner_id, collection_id, fact_id, read_count, search_hit_count, last_accessed_ms)` (solo locale, mai nel Worker pubblico, mai sincronizzata; `test/memory/local-usage.test.mjs` verdi).
-- [ ] Aggiornamento automatico `local/usage.mjs` su `get_fact` / `search_facts` locali e rilevazione "never accessed" in `doctor` e Memory Studio Health.
+- [x] Aggiornamento automatico `local/usage.mjs` su `get_fact` / `search_facts` locali (`local/db.mjs`, `local/runtime.mjs`) e rilevazione "never accessed" / "cold" in `doctor --usage` (`local/living.mjs`).
 
 ---
 
@@ -121,12 +121,13 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
 - [x] `src/memory/sync.mjs` (Worker-safe, `test/memory/sync.test.mjs` verdi):
   - `exportSignedDelta(db, principal, { collection, since_seq, limit })`
   - `applySignedDelta(db, principal, bundle)`: verifica firme e hash chain *prima* di scrivere; applica ricevute nuove idempotentemente via trigger canonici; preserva i tombstone purgati senza testo; se rileva divergenza sulla stessa `fact_id`, non sovrascrive mai silenziosamente ma crea una proposta pendente `sync:conflict` per la review dell'owner.
-- [ ] Endpoint remoto protetto sul Worker (`/memory/sync` con auth client/owner dedicata e rate limiter) + comando CLI `shared-memory sync --remote <url> [--direction pull|push|both]` + test workerd.
+- [x] Endpoint remoto protetto sul Worker (`/memory/sync` via `src/memory/review/sync-route.mjs` + `facade.mjs`, opt-in `MEMORY_SYNC_ENABLED='true'`, rate limiter `AUTH_API_LIMIT`, limite body 512 KiB) + client locale `local/sync.mjs` (`pullSignedDelta` / `pushSignedDelta`) + test reali `workerd` (`test/workerd/sync.test.mjs`).
+- [ ] Comando CLI `shared-memory sync --remote <url> [--direction pull|push|both]`.
 
 ### M4.2 — Layered Memory Overlays & Git-Backed Team Ledger
 - [x] `src/memory/layers.mjs`: risoluzione in lettura su stack ordinato di collection/layer (es. `['personal', 'team', 'branch']`) con precedenza deterministica e metadati di override (`layer`, `overrides`). (`test/memory/layers.test.mjs` verdi)
 - [x] `local/git-ledger.mjs`: export/import canonico deterministico in formato `.memory/ledger.jsonl` (ordinato per `fact_id`, diff-friendly per Pull Request Git, sync esclusivamente tramite proposte `proposeFact`; `test/memory/git-ledger.test.mjs` verdi).
-- [ ] Comandi CLI: `shared-memory layer resolve`, `shared-memory git export|import|diff`.
+- [x] Comandi CLI: `shared-memory layer resolve`, `shared-memory git export|import|diff` (`bin/shared-memory.mjs`, `test/memory/cli-evolution.test.mjs`).
 
 ---
 

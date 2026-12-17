@@ -28,7 +28,7 @@ const { parseArgs } = await import('node:util');
 const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, parseCollections, discoverCollections } = await import('../local/db.mjs');
 const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
-const { ownerPrincipal } = await import('../local/runtime.mjs');
+const { ownerPrincipal, assistantPrincipal } = await import('../local/runtime.mjs');
 const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
 const { clientConfig, CLIENTS } = await import('../local/config.mjs');
 const { instructionsText } = await import('../local/instructions.mjs');
@@ -40,6 +40,11 @@ const { runDoctor, doctorText, runChanges, changesText, runContext } = await imp
 const { parseBudget } = await import('../src/memory/context.mjs');
 const { getFact, listFacts, currentRows, isCurrent, factView } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
+const { evaluateFactDependencies } = await import('../src/memory/evidence.mjs');
+const { evaluateCollectionWorkspaceWitnesses } = await import('../local/witnesses.mjs');
+const { getFactAsOf, listFactsAsOf } = await import('../src/memory/bitemporal.mjs');
+const { resolveLayeredFact, resolveLayeredFacts } = await import('../src/memory/layers.mjs');
+const { exportCollectionToGitLedger, diffGitLedgerWithDb, proposeGitLedgerSync, serializeGitLedger } = await import('../local/git-ledger.mjs');
 
 const USAGE = `shared-memory: memory your assistants can read and propose to, and only you can approve.
 
@@ -58,7 +63,21 @@ Commands
   reindex              Build or refresh local vector embeddings via Ollama
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
-  doctor [--json]      Read-only health check: duplicates, possible conflicts, expired / expiring / stale facts
+  doctor [--json] [--workspace <dir>] [--usage] [--unused-days <n>]
+                       Read-only health check: duplicates, possible conflicts, expired / expiring / stale facts,
+                       structural evidence drift, workspace witnesses and local usage
+  verify-evidence [--workspace <dir>] [--collection <names>] [--json]
+                       Check fact links, fact_version witnesses and workspace witnesses. Exit 1 on drift
+  as-of --at <ISO> [--recorded-at <ISO>] [--id <fact-id>] [--collection <name>] [--limit <n>] [--json]
+                       Bitemporal read: facts valid at --at and known at --recorded-at
+  layer resolve --layers <a,b,c> [--id <fact-id>] [--limit <n>] [--json]
+                       Resolve overlapping facts across an ordered layer stack (lowest to highest precedence)
+  git export [--out <file>] [--collection <name>]
+                       Export approved facts to the deterministic team ledger JSONL (stdout without --out)
+  git diff --in <file> [--collection <name>] [--json]
+                       Compare a Git ledger file with approved facts in the database
+  git import --in <file> [--collection <name>] [--json]
+                       Propose ledger changes for owner review (never writes approved facts directly)
   changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
   context --topic <t> [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens
   purge <fact-id>      Erase a fact for good (needs a terminal)
@@ -78,6 +97,14 @@ Options
   --allow-remote-ollama Allow non-loopback Ollama host URL
   --stale-days <n>     doctor: facts unconfirmed for n days are possibly stale (default 180)
   --expiring-days <n>  doctor: expiring within n days (default 14)
+  --workspace <dir>    doctor / verify-evidence: local workspace folder for witness evaluation (default current directory)
+  --usage              doctor: include local usage telemetry and dead-memory findings
+  --unused-days <n>    doctor --usage: a fact unused for n days is cold (default 90)
+  --at <ISO>           as-of: validity instant (ISO 8601 date or date-time)
+  --recorded-at <ISO>  as-of: transaction-time instant (default now)
+  --id <fact-id>       as-of / layer resolve: read a single fact id
+  --layers <a,b,c>     layer resolve: ordered collections, lowest to highest precedence
+  --in <file>          git diff / git import: ledger JSONL input file
   --since / --cursor / --topic / --budget / --limit / --json   see the commands above
   --web                Use the local browser review UI with "review"
   --keys-dir <dir>     Keystore folder (default ${defaultKeysDir()}; env SHARED_MEMORY_KEYS_DIR)
@@ -93,7 +120,7 @@ try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
     source: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
-    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
 const { values, positionals } = parsed;
@@ -332,8 +359,164 @@ async function doctor() {
   const db = await openLocalDb(databasePath);
   try {
     const cols = explicitCollections ?? await discoverCollections(db);
-    const reports = await runDoctor(db, owner(cols), cols, { staleDays: intOption('stale-days', undefined), expiringDays: intOption('expiring-days', undefined) });
+    const options = {
+      staleDays: intOption('stale-days', undefined),
+      expiringDays: intOption('expiring-days', undefined),
+      ...(values.workspace ? { workspaceDir: values.workspace } : {}),
+      ...(values.usage ? { includeUsage: true } : {}),
+      ...(values['unused-days'] !== undefined ? { unusedDays: intOption('unused-days', 90) } : {})
+    };
+    const reports = await runDoctor(db, owner(cols), cols, options);
     console.log(values.json ? JSON.stringify(reports, null, 2) : doctorText(reports));
+  } finally { db.close(); }
+}
+
+async function verifyEvidence() {
+  const db = await openLocalDb(databasePath);
+  try {
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const active = owner(cols);
+    const workspaceDir = values.workspace ?? process.cwd();
+    const rowsByCollection = new Map();
+    for (const col of cols) rowsByCollection.set(col, await currentRows(db, active.owner_id, col));
+    const allHeadsByCollection = new Map(rowsByCollection);
+    const now = Date.now();
+    const collectionsReport = [];
+    const summary = { dependency_drift: 0, superseded_active: 0, explicit_contradictions: 0, workspace_drifted: 0, workspace_unverifiable: 0, drifted_facts: 0 };
+    let anyDrifted = false;
+    for (const col of cols) {
+      const rows = rowsByCollection.get(col);
+      const evidence = evaluateFactDependencies(col, rows, allHeadsByCollection, { now });
+      const workspace_evidence = await evaluateCollectionWorkspaceWitnesses(rows, { workspaceDir });
+      const drifted_fact_ids = [...new Set([...(evidence.drifted_fact_ids ?? []), ...(workspace_evidence.drifted_fact_ids ?? [])])].sort();
+      const drifted = drifted_fact_ids.length > 0;
+      if (drifted) anyDrifted = true;
+      summary.dependency_drift += evidence.summary.dependency_drift;
+      summary.superseded_active += evidence.summary.superseded_active;
+      summary.explicit_contradictions += evidence.summary.explicit_contradictions;
+      summary.workspace_drifted += workspace_evidence.drifted;
+      summary.workspace_unverifiable += workspace_evidence.unverifiable;
+      summary.drifted_facts += drifted_fact_ids.length;
+      collectionsReport.push({ collection: col, drifted, drifted_fact_ids, evidence, workspace_evidence });
+    }
+    const report = { workspace: workspaceDir, collections: collectionsReport, summary, drifted: anyDrifted };
+    if (values.json) console.log(JSON.stringify(report, null, 2));
+    else {
+      const out = [];
+      for (const c of collectionsReport) {
+        const e = c.evidence, w = c.workspace_evidence;
+        out.push(`collection ${sanitize(c.collection)}: ${e.summary.dependency_drift} dependency drift, ${e.summary.superseded_active} active supersedes, ${e.summary.explicit_contradictions} explicit contradiction(s); workspace ${w.checked_witnesses} witness(es) checked, ${w.drifted} drifted, ${w.unverifiable} unverifiable`);
+        for (const x of e.dependency_drift ?? []) {
+          const targetCollection = x.collection && x.collection !== c.collection ? ` (${sanitize(x.collection)})` : '';
+          out.push(`  dependency drift ${sanitize(x.fact_id)} [${sanitize(x.kind)}] -> ${sanitize(x.target_id)}${targetCollection}: ${sanitize(x.reason)}`);
+        }
+        for (const x of e.superseded_active ?? []) out.push(`  active supersedes ${sanitize(x.fact_id)} -> ${sanitize(x.target_id)} (v${x.target_version ?? '?'})`);
+        for (const x of e.explicit_contradictions ?? []) out.push(`  explicit contradiction ${sanitize(x.fact_id)} ~ ${sanitize(x.target_id)} (v${x.target_version ?? '?'})`);
+        for (const id of w.drifted_fact_ids ?? []) out.push(`  workspace drifted ${sanitize(id)}`);
+      }
+      out.push('', anyDrifted ? 'Evidence drift detected.' : 'No evidence drift detected.');
+      console.log(out.join('\n'));
+    }
+    if (anyDrifted) process.exitCode = 1;
+  } finally { db.close(); }
+}
+
+async function asOf() {
+  if (!values.at) { console.error('Usage: shared-memory as-of --at <ISO> [--recorded-at <ISO>] [--id <fact-id>] [--collection <name>] [--limit <n>] [--json]'); process.exit(2); }
+  const col = singleCollection();
+  const db = await openLocalDb(databasePath);
+  try {
+    const principal = owner([col]);
+    const base = { collection: col, valid_at: values.at };
+    if (values['recorded-at'] !== undefined) base.recorded_at = values['recorded-at'];
+    if (values.id) {
+      const fact = await getFactAsOf(db, principal, { ...base, id: values.id });
+      if (values.json) console.log(JSON.stringify(fact, null, 2));
+      else console.log(`${sanitize(fact.id)} (v${fact.version}, collection ${sanitize(fact.collection)}, recorded ${fact.recorded_at_utc})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n  as of valid ${sanitize(fact.as_of.valid_at)}, recorded ${sanitize(fact.as_of.recorded_at)}`);
+    } else {
+      const limit = values.limit !== undefined ? intOption('limit', undefined) : undefined;
+      const result = await listFactsAsOf(db, principal, { ...base, ...(limit !== undefined && { limit }) });
+      if (values.json) console.log(JSON.stringify(result, null, 2));
+      else {
+        console.log(`collection ${sanitize(result.collection)} as of valid ${sanitize(result.as_of.valid_at)}, recorded ${sanitize(result.as_of.recorded_at)}: ${result.facts.length} fact(s)${result.has_more ? ', more available' : ''}`);
+        for (const fact of result.facts) console.log(`${sanitize(fact.id)} (v${fact.version})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}`);
+      }
+    }
+  } finally { db.close(); }
+}
+
+async function layerCommand(args) {
+  const [sub] = args;
+  if (sub !== 'resolve') { console.error('Usage: shared-memory layer resolve --layers <a,b,c> [--id <fact-id>] [--limit <n>] [--json]'); process.exit(2); }
+  if (!values.layers) { console.error('Usage: shared-memory layer resolve --layers <a,b,c> [--id <fact-id>] [--limit <n>] [--json]'); process.exit(2); }
+  const layers = String(values.layers).split(',').map(part => part.trim()).filter(Boolean);
+  if (!layers.length) { console.error('--layers needs at least one collection.'); process.exit(2); }
+  const db = await openLocalDb(databasePath);
+  try {
+    const principal = owner(layers);
+    const formatFact = fact => {
+      const overrides = Array.isArray(fact.overrides) && fact.overrides.length
+        ? ` overrides ${fact.overrides.map(o => `${sanitize(o.layer)} v${o.version}`).join(', ')}` : '';
+      return `${sanitize(fact.id)} (v${fact.version}, layer ${sanitize(fact.layer)}${overrides})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}`;
+    };
+    if (values.id) {
+      const fact = await resolveLayeredFact(db, principal, { layers, id: values.id });
+      if (values.json) console.log(JSON.stringify(fact, null, 2));
+      else console.log(formatFact(fact));
+    } else {
+      const limit = values.limit !== undefined ? intOption('limit', undefined) : undefined;
+      const result = await resolveLayeredFacts(db, principal, { layers, ...(limit !== undefined && { limit }) });
+      if (values.json) console.log(JSON.stringify(result, null, 2));
+      else {
+        console.log(`layers ${result.layers.map(sanitize).join(' < ')}: ${result.total_facts} fact(s), ${result.override_count} overridden${result.has_more ? ', more available' : ''}`);
+        for (const fact of result.facts) console.log(formatFact(fact));
+      }
+    }
+  } finally { db.close(); }
+}
+
+async function gitCommand(args) {
+  const [sub] = args;
+  if (!['export', 'diff', 'import'].includes(sub)) { console.error('Usage: shared-memory git <export|diff|import> ...'); process.exit(2); }
+  const col = singleCollection();
+  if (sub === 'export') {
+    const db = await openLocalDb(databasePath);
+    try {
+      if (values.out) {
+        const result = await exportCollectionToGitLedger(db, owner([col]), { collection: col, filePath: values.out });
+        console.error(`Wrote ${values.out} (${result.fact_count} fact(s))`);
+      } else {
+        const rows = (await currentRows(db, 'local-owner', col)).filter(row => isCurrent(row));
+        process.stdout.write(serializeGitLedger(rows, { collection: col }));
+      }
+    } finally { db.close(); }
+    return;
+  }
+  const file = values['in'];
+  if (!file) { console.error(`Usage: shared-memory git ${sub} --in <file> [--collection <name>] [--json]`); process.exit(2); }
+  const db = await openLocalDb(databasePath);
+  try {
+    const jsonlText = await readFile(file, 'utf8');
+    if (sub === 'diff') {
+      const diff = await diffGitLedgerWithDb(db, owner([col]), { collection: col, jsonlText });
+      if (values.json) console.log(JSON.stringify(diff, null, 2));
+      else {
+        const out = [`collection ${sanitize(col)}: ${diff.added.length} added, ${diff.updated.length} updated, ${diff.removed.length} removed, ${diff.unchanged.length} unchanged`];
+        for (const f of diff.added) out.push(`  added ${sanitize(f.id)} (v${f.version})`);
+        for (const u of diff.updated) out.push(`  updated ${sanitize(u.id)} (db v${u.db.version} -> ledger v${u.ledger.version})`);
+        for (const f of diff.removed) out.push(`  removed ${sanitize(f.id)} (db v${f.version})`);
+        console.log(out.join('\n'));
+      }
+      return;
+    }
+    const importer = assistantPrincipal({ client: 'git-import', collections: [col] });
+    const result = await proposeGitLedgerSync(db, importer, { collection: col, jsonlText });
+    if (values.json) console.log(JSON.stringify(result, null, 2));
+    else {
+      console.log(`collection ${sanitize(result.collection)}: ${result.proposed.length} proposal(s) created (${result.counts.added} added, ${result.counts.updated} updated, ${result.counts.removed} removed).`);
+      for (const p of result.proposed) console.log(`  ${sanitize(p.change)} ${sanitize(p.fact_id)} [${sanitize(p.operation)}, ${sanitize(p.status)}]`);
+      if (result.proposed.length) console.log('Nothing is saved yet. Run "shared-memory review" within 7 days to approve or reject them.');
+    }
   } finally { db.close(); }
 }
 
@@ -489,6 +672,10 @@ try {
     case 'export': await exportAll(); break;
     case 'status': await showStatus(); break;
     case 'doctor': await doctor(); break;
+    case 'verify-evidence': await verifyEvidence(); break;
+    case 'as-of': await asOf(); break;
+    case 'layer': await layerCommand(rest); break;
+    case 'git': await gitCommand(rest); break;
     case 'changes': await changes(); break;
     case 'context': await context(); break;
     case 'purge': await purge(rest[0]); break;

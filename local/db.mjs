@@ -11,6 +11,7 @@ import { SCHEMA } from '../src/memory/schema.mjs';
 import { LEXICAL_SCHEMA } from '../src/memory/lexical-schema.mjs';
 import { RETENTION_SCHEMA } from '../src/memory/retention.mjs';
 import { ATTESTATION_SCHEMA } from '../src/memory/attestation-schema.mjs';
+import { LOCAL_USAGE_SCHEMA } from './usage.mjs';
 import { identifier, MemoryError } from '../src/memory/ledger.mjs';
 
 /**
@@ -136,7 +137,7 @@ export class LocalDb {
   }
 
   async init() {
-    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA]) await this.prepare(sql).run();
+    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA, LOCAL_USAGE_SCHEMA]) await this.prepare(sql).run();
     // Backfill only when installing the local triggers. Opening an existing file
     // must not finish another process's running leases or cancel queued retries.
     if (!this.raw.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='local_job_done'").get()) {

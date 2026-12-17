@@ -1,0 +1,67 @@
+{
+  "format": "evidence-eval-v1",
+  "note": "Fictional Aurora station fixtures and frozen drift labels. Never edit labels to fit results; this eval uses no real data.",
+  "collection": "aurora",
+  "now": "2026-01-01T00:00:00.000Z",
+  "workspace_files": {
+    "config/stations.json": "{\n  \"project\": \"aurora\",\n  \"stations\": [\"north-ridge\", \"lake-echo\", \"pine-hollow\"],\n  \"active_station\": \"lake-echo\",\n  \"protocol\": {\"version\": 2, \"mode\": \"standard\"}\n}\n",
+    "docs/runbook.md": "# Aurora fictional runbook\n\nCheck station north-ridge at dawn.\nLake-echo calibration uses protocol version 2.\n",
+    "config/beacon.txt": "beacon=aurora-9\n"
+  },
+  "facts": [
+    {"id": "station.protocol", "version": 2, "content": "Aurora station protocol is at version 2."},
+    {"id": "station.schedule", "version": 1, "content": "Aurora station schedule follows the protocol.",
+      "links": [{"type": "depends_on", "target_id": "station.protocol"}],
+      "witnesses": [{"kind": "fact_version", "fact_id": "station.protocol", "version": 1}]},
+    {"id": "station.routing", "version": 1, "content": "Aurora routing depends on the retired beacon and the ghost relay.",
+      "links": [{"type": "depends_on", "target_id": "station.retired"}, {"type": "depends_on", "target_id": "station.ghost"}]},
+    {"id": "station.retired", "version": 1, "deleted": true, "content": "Retired fictional station beacon."},
+    {"id": "station.v1", "version": 1, "content": "Aurora station ledger v1 is the old station plan."},
+    {"id": "station.v2", "version": 1, "content": "Aurora station ledger v2 replaces v1.",
+      "links": [{"type": "supersedes", "target_id": "station.v1"}]},
+    {"id": "station.route.a", "version": 1, "content": "Aurora uses north-ridge as the primary route.",
+      "links": [{"type": "contradicts", "target_id": "station.route.b"}]},
+    {"id": "station.route.b", "version": 1, "content": "Aurora uses lake-echo as the primary route."},
+    {"id": "station.clean.dep", "version": 1, "content": "Aurora clean dependency references protocol.",
+      "links": [{"type": "depends_on", "target_id": "station.protocol"}]},
+    {"id": "station.scoped", "version": 1, "content": "Aurora scoped note references protocol.",
+      "links": [{"type": "scoped_to", "target_id": "station.protocol"}]},
+    {"id": "station.plain", "version": 1, "content": "Aurora plain note without evidence."},
+    {"id": "ws.missing", "version": 1, "content": "Aurora request says the retired config exists.",
+      "witnesses": [{"kind": "file_exists", "path": "config/retired-station.conf"}]},
+    {"id": "ws.sha", "version": 1, "content": "Aurora runbook hash matches the release.",
+      "witnesses": [{"kind": "file_sha256", "path": "docs/runbook.md", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}]},
+    {"id": "ws.json", "version": 1, "content": "Aurora active station is north-ridge.",
+      "witnesses": [{"kind": "json_path", "path": "config/stations.json", "pointer": "/active_station", "expected": "north-ridge"}]},
+    {"id": "ws.text", "version": 1, "content": "Aurora runbook documents protocol version 3.",
+      "witnesses": [{"kind": "text_contains", "path": "docs/runbook.md", "needle": "protocol version 3"}]},
+    {"id": "ws.ok.exists", "version": 1, "content": "Aurora stations config exists.",
+      "witnesses": [{"kind": "file_exists", "path": "config/stations.json"}]},
+    {"id": "ws.ok.sha", "version": 1, "content": "Aurora runbook hash is ef8a73f4.",
+      "witnesses": [{"kind": "file_sha256", "path": "docs/runbook.md", "sha256": "ef8a73f4c7032460b444819634fbf06733e8decfa0020651227b24f681c2f1a9"}]},
+    {"id": "ws.ok.json", "version": 1, "content": "Aurora protocol version is 2 in config.",
+      "witnesses": [{"kind": "json_path", "path": "config/stations.json", "pointer": "/protocol/version", "expected": 2}]},
+    {"id": "ws.ok.text", "version": 1, "content": "Aurora runbook mentions north-ridge at dawn.",
+      "witnesses": [{"kind": "text_contains", "path": "docs/runbook.md", "needle": "station north-ridge at dawn"}]},
+    {"id": "ws.ok.factversion", "version": 1, "content": "Aurora protocol version witness matches current head.",
+      "witnesses": [{"kind": "fact_version", "fact_id": "station.protocol", "version": 2}]}
+  ],
+  "labels": {
+    "dependency_drift": [
+      {"fact_id": "station.schedule", "kind": "fact_version", "target_id": "station.protocol", "reason": "version_changed"},
+      {"fact_id": "station.routing", "kind": "depends_on", "target_id": "station.retired", "reason": "deleted"},
+      {"fact_id": "station.routing", "kind": "depends_on", "target_id": "station.ghost", "reason": "missing"}
+    ],
+    "superseded_active": [
+      {"fact_id": "station.v2", "target_id": "station.v1"}
+    ],
+    "explicit_contradictions": [
+      {"fact_id": "station.route.a", "target_id": "station.route.b"}
+    ],
+    "workspace_drifted_fact_ids": ["ws.json", "ws.missing", "ws.sha", "ws.text"],
+    "clean_fact_ids": [
+      "station.protocol", "station.clean.dep", "station.scoped", "station.plain",
+      "ws.ok.exists", "ws.ok.sha", "ws.ok.json", "ws.ok.text", "ws.ok.factversion"
+    ]
+  }
+}

@@ -8,14 +8,16 @@ import { grantPrincipal } from './identity.mjs';
 import { handleMemoryMcp } from '../mcp.mjs';
 import { hash } from '../ledger.mjs';
 import { primary } from '../../platform/d1.mjs';
+import { handleMemorySyncRoute, MEMORY_SYNC_PATH } from './sync-route.mjs';
 import { memorySearch } from '../search-runtime.mjs';
 import { BEARER_TTL_MS, withinLifetime } from '../../platform/credentials.mjs';
 
 export const MEMORY_MCP_PATH = '/memory/mcp';
+export { MEMORY_SYNC_PATH };
 const BEARER = /^Bearer (pmm_[A-Za-z0-9_-]{43})$/;
 /** Select an authenticator only; matching a format never authenticates the token. */
 export const isRegisteredMemoryBearer = request => BEARER.test(request.headers.get('authorization') ?? '');
-export const isMemoryRoute = pathname => pathname === '/review' || pathname.startsWith('/review/') || pathname === MEMORY_MCP_PATH;
+export const isMemoryRoute = pathname => pathname === '/review' || pathname.startsWith('/review/') || pathname === MEMORY_MCP_PATH || pathname === MEMORY_SYNC_PATH;
 
 const denied = status => new Response(status === 429 ? 'Request limit reached. Try later.' : 'Request guard unavailable.',
   { status, headers: { 'cache-control': 'no-store', 'retry-after': '60' } });
@@ -49,6 +51,14 @@ export async function handleMemoryRoute(request, env, { githubFetcher } = {}) {
     if (rejected) return rejected;
     const db = primary(env.DB);
     return handleMemoryMcp(request, { db, principal: await bearerPrincipal(db, app.config, request), allowedOrigins: [], reviewUrl: `${app.config.origin}/review`, ...memorySearch(env) });
+  }
+  if (pathname === MEMORY_SYNC_PATH) {
+    // Opt-in: existing deployments expose nothing new until the operator sets MEMORY_SYNC_ENABLED=true.
+    if (env.MEMORY_SYNC_ENABLED !== 'true') return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+    const rejected = await guard(env, 'AUTH_API_LIMIT', 'memory-sync');
+    if (rejected) return rejected;
+    const db = primary(env.DB);
+    return handleMemorySyncRoute(request, { db, principal: await bearerPrincipal(db, app.config, request), allowedOrigins: [] });
   }
   const login = pathname === '/review/login' || pathname === '/review/github/callback';
   const rejected = await guard(env, login ? 'AUTH_LOGIN_LIMIT' : 'AUTH_API_LIMIT', login ? 'memory-review-login' : 'memory-review');

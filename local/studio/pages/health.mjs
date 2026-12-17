@@ -12,6 +12,24 @@ function pairRows(col, list, withReasons) {
 }
 const section = (id, title, count, inner) => `<section class="report-section" aria-labelledby="${id}"><h3 id="${id}">${esc(title)} (${count})</h3>${count ? inner : '<p class="muted small">None.</p>'}</section>`;
 
+const REASONS = { missing: 'target is missing', deleted: 'target was deleted', version_changed: 'target version changed', expired: 'target has expired', not_yet_valid: 'target is not yet valid' };
+const reasonText = reason => REASONS[reason] ?? String(reason ?? 'unknown');
+
+/** Evidence & Drift: structural findings from declared links and witnesses. Every value is escaped. */
+function evidenceSection(c, ev) {
+  if (!ev || !ev.summary) return '';
+  const drift = Array.isArray(ev.dependency_drift) ? ev.dependency_drift : [];
+  const superseded = Array.isArray(ev.superseded_active) ? ev.superseded_active : [];
+  const contradictions = Array.isArray(ev.explicit_contradictions) ? ev.explicit_contradictions : [];
+  if (!drift.length && !superseded.length && !contradictions.length) return '';
+  const pair = list => tableWrap(['Fact', 'Target', 'Target version'], list.map(x => `<tr><td>${link(factHref(c, x.fact_id), x.fact_id)}</td><td class="mono">${text(x.target_id)}</td><td class="mono">${text(x.target_version ?? '')}</td></tr>`));
+  return `<section class="report-section" aria-labelledby="ev-${esc(c)}"><h3 id="ev-${esc(c)}">Evidence &amp; Drift (${drift.length + superseded.length + contradictions.length})</h3>
+    <p class="muted small">Declared links and witnesses that no longer hold. Read-only: you decide what to update.</p>
+    ${section(`drift-${esc(c)}`, 'Dependency drift', drift.length, tableWrap(['Fact', 'Kind', 'Target', 'Why'], drift.map(x => `<tr><td>${link(factHref(c, x.fact_id), x.fact_id)}</td><td>${text(String(x.kind ?? '').replace('_', ' '))}</td><td class="mono">${text(x.collection && x.collection !== c ? `${x.collection}/${x.target_id}` : x.target_id)}</td><td>${text(reasonText(x.reason))}${x.expected_version != null ? ` <span class="mono small">(expected v${esc(x.expected_version)}, now ${x.actual_version == null ? 'none' : `v${esc(x.actual_version)}`})</span>` : ''}</td></tr>`)))}
+    ${section(`sup-${esc(c)}`, 'Superseded but still active', superseded.length, pair(superseded))}
+    ${section(`ctr-${esc(c)}`, 'Explicit contradictions', contradictions.length, pair(contradictions))}</section>`;
+}
+
 function report(r) {
   const c = r.collection, o = r.obsolescence;
   const simple = (list, cols, row) => tableWrap(cols, list.map(row));
@@ -22,6 +40,7 @@ function report(r) {
     ${section(`exp-${esc(c)}`, 'Expired', o.expired.length, simple(o.expired, ['Fact', 'Expired', 'Days ago'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_ago}</td></tr>`))}
     ${section(`soon-${esc(c)}`, 'Expiring soon', o.expiring_soon.length, simple(o.expiring_soon, ['Fact', 'Expires', 'Days left'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_left}</td></tr>`))}
     ${section(`nyv-${esc(c)}`, 'Not yet valid', o.not_yet_valid.length, simple(o.not_yet_valid, ['Fact', 'Valid from'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.valid_from)}</td></tr>`))}
+    ${evidenceSection(c, r.evidence)}
     ${section(`old-${esc(c)}`, 'Possibly stale', o.possibly_stale.length, simple(o.possibly_stale, ['Fact', 'Last confirmed', 'Days old'], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`))}
   </article>`;
 }

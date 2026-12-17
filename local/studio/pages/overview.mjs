@@ -1,10 +1,30 @@
 /** Overview: local file, collections, waiting proposals, health summary, quick links. Read-only. */
-import { esc, text, link, emptyState, metaList, tableWrap } from '../components.mjs';
+import { esc, text, link, pill, emptyState, metaList, tableWrap } from '../components.mjs';
 import { noticeFrom } from '../layout.mjs';
 
 export const nav = { id: 'overview', label: 'Overview', href: '/', order: 1 };
 
 const bytesText = n => n === null ? 'unknown' : n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(1)} MiB`;
+
+const TRUST = { verified: ['verified', 'current'], partial: ['partial', 'pending'], unsigned: ['unsigned', ''], tampered: ['tampered', 'danger'] };
+const TRUST_HINT = {
+  verified: 'Every receipt is signed and the hash chain checks out.',
+  partial: 'Some receipts are signed, others are not yet. Nothing is broken.',
+  unsigned: 'No signed receipts yet. Run shared-memory keys init to start signing new writes.',
+  tampered: 'The signed chain does not match the stored data. Do not trust this file until you know why.'
+};
+/** Compact ledger-integrity row. Status words come from a fixed table, counts are numbers; nothing user-supplied is rendered. */
+function trustPanel(trust) {
+  if (!trust) return '';
+  const cols = Array.isArray(trust.collections) ? trust.collections : [];
+  const sum = key => cols.reduce((n, c) => n + (Number(c[key]) || 0), 0);
+  const total = sum('verified_count') + sum('unsigned_count') + sum('purged_count');
+  if (!total && trust.status !== 'tampered') return '';
+  const [label, kind] = TRUST[trust.status] ?? TRUST.unsigned;
+  return `<section class="panel" aria-labelledby="trust-h"><h2 id="trust-h">Ledger integrity</h2>
+    <p>${pill(label, kind)} <span class="muted small">${sum('verified_count')} verified, ${sum('unsigned_count')} unsigned</span></p>
+    <p class="muted small">${esc(TRUST_HINT[trust.status] ?? TRUST_HINT.unsigned)}</p></section>`;
+}
 
 export function mount(router, deps) {
   router.get('/', async ({ url }) => {
@@ -20,6 +40,7 @@ export function mount(router, deps) {
     const h = m.healthSummary;
     const body = `${empty ? emptyState('Nothing here yet', 'Ask an assistant to propose a fact, <a href="/library">add one in Library</a>, or <a href="/settings/import">import a Markdown file</a>. Proposals appear in the <a href="/inbox">Inbox</a>.') : ''}
       ${stats}
+      ${trustPanel(m.trust)}
       <section class="panel" aria-labelledby="file-h"><div class="panel-head"><h2 id="file-h">Local memory file</h2>${link('/settings', 'Settings')}</div>
         ${metaList([['Database', `<span class="mono">${text(m.database)}</span>`], ['Size', esc(bytesText(m.bytes))], ['Node', esc(m.node)], ['Last write', esc(m.recentHint.last_write_utc ?? 'none yet')]])}
         <p class="muted small"><strong>Local only.</strong> This page and everything it shows stay on this computer. There is no cloud service in Studio.</p></section>

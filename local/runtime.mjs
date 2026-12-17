@@ -6,6 +6,7 @@
 import { handleMemoryMcp } from '../src/memory/mcp.mjs';
 import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, parseOwnerCollections } from './db.mjs';
 import { verifyFactAttestation, ATTESTATION_MODES } from '../src/memory/attestation.mjs';
+import { recordFactRead, recordSearchHits } from './usage.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore } from './ollama.mjs';
 
 export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
@@ -78,10 +79,38 @@ export async function handleLine(line, context) {
   } catch { return null; }
   const response = await handleMemoryMcp(request, context);
   if (response.status === 202) return null;
-  const text = await response.text();
+  let text = await response.text();
   const mode = context.attestationMode ?? 'off';
-  if (mode === 'off') return text;
-  return await applyAttestation(text, line, context, mode);
+  if (mode !== 'off') text = await applyAttestation(text, line, context, mode);
+  // Local usage telemetry is best effort: it must never make a read fail.
+  try { await recordUsageFromResponse(line, text, context); } catch { /* best effort */ }
+  return text;
+}
+
+/** Update local-only usage counters after a successful read tool response. */
+async function recordUsageFromResponse(line, text, context) {
+  let message, body;
+  try { message = JSON.parse(line); body = JSON.parse(text); } catch { return; }
+  if (message?.method !== 'tools/call') return;
+  const tool = message.params?.name;
+  if (tool !== 'get_fact' && tool !== 'search_facts') return;
+  const result = body?.result;
+  if (!result || result.isError) return;
+  const data = result.structuredContent;
+  if (!data || typeof data !== 'object' || data.error) return;
+  const owner = context.principal?.owner_id;
+  if (typeof owner !== 'string') return;
+  if (tool === 'get_fact') {
+    if (typeof data.id !== 'string' || typeof data.collection !== 'string') return;
+    await recordFactRead(context.db, { owner_id: owner, collection_id: data.collection, fact_id: data.id });
+    return;
+  }
+  const collection = typeof data.collection === 'string' ? data.collection : message.params?.arguments?.collection;
+  const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+  if (typeof collection !== 'string' || !candidates.length) return;
+  const factIds = candidates.map(candidate => candidate?.id).filter(id => typeof id === 'string');
+  if (!factIds.length) return;
+  await recordSearchHits(context.db, { owner_id: owner, collection_id: collection, fact_ids: factIds });
 }
 
 const READ_TOOLS = new Set(['get_fact', 'list_facts', 'search_facts']);

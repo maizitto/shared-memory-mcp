@@ -4,6 +4,8 @@ import { diagnoseCollection, DEFAULT_STALE_DAYS, DEFAULT_EXPIRING_DAYS } from '.
 import { getMemoryChanges } from '../src/memory/changes.mjs';
 import { buildMemoryContext, DEFAULT_BUDGET_TOKENS } from '../src/memory/context.mjs';
 import { createLocalContext } from './runtime.mjs';
+import { evaluateCollectionWorkspaceWitnesses } from './witnesses.mjs';
+import { getUsageReport } from './usage.mjs';
 import { sanitize } from './review.mjs';
 
 /** `--since` as typed: an ISO date/date-time, or a relative age such as 90m, 24h, 7d. */
@@ -14,11 +16,31 @@ export function resolveSince(text, now = Date.now()) {
 }
 
 /** Only SELECTs: facts, versions, proposals and receipts are not modified. */
-export async function runDoctor(db, principal, collections, { staleDays = DEFAULT_STALE_DAYS, expiringDays = DEFAULT_EXPIRING_DAYS, now = Date.now() } = {}) {
+export async function runDoctor(db, principal, collections, {
+  staleDays = DEFAULT_STALE_DAYS, expiringDays = DEFAULT_EXPIRING_DAYS, now = Date.now(),
+  workspaceDir, includeUsage = false, unusedDays = 90
+} = {}) {
+  const owner = principal.owner_id;
+  const rowsByCollection = new Map();
+  for (const col of collections) rowsByCollection.set(col, await currentRows(db, owner, col));
+  const allHeadsByCollection = new Map(rowsByCollection);
   const reports = [];
   for (const col of collections) {
-    const [owner] = [principal.owner_id];
-    reports.push(diagnoseCollection(col, await currentRows(db, owner, col), { now, staleDays, expiringDays }));
+    const rows = rowsByCollection.get(col);
+    const report = diagnoseCollection(col, rows, { now, staleDays, expiringDays, allHeadsByCollection });
+    if (workspaceDir) {
+      const workspaceEvidence = await evaluateCollectionWorkspaceWitnesses(rows, { workspaceDir });
+      report.workspace_evidence = workspaceEvidence;
+      report.summary.workspace_drifted = workspaceEvidence.drifted;
+      report.summary.workspace_unverifiable = workspaceEvidence.unverifiable;
+    }
+    if (includeUsage) {
+      const usage = await getUsageReport(db, { owner_id: owner, collection_id: col, currentRows: rows, unusedDays, now });
+      report.usage = usage;
+      report.summary.never_accessed = usage.never_accessed.length;
+      report.summary.cold_facts = usage.cold_facts.length;
+    }
+    reports.push(report);
   }
   return reports;
 }
@@ -35,6 +57,29 @@ export function doctorText(reports) {
     for (const x of r.obsolescence.expiring_soon) out.push(`  expiring ${sanitize(x.id)} (v${x.version}) in ${x.days_left} day(s)`);
     for (const x of r.obsolescence.not_yet_valid) out.push(`  not yet valid ${sanitize(x.id)} (v${x.version}) from ${sanitize(x.valid_from)}`);
     for (const x of r.obsolescence.possibly_stale) out.push(`  possibly stale ${sanitize(x.id)} (v${x.version}) last confirmed ${x.days_old} day(s) ago`);
+    if (r.evidence) {
+      for (const x of r.evidence.dependency_drift ?? []) {
+        const targetCollection = x.collection && x.collection !== r.collection ? ` (${sanitize(x.collection)})` : '';
+        out.push(`  dependency drift ${sanitize(x.fact_id)} [${sanitize(x.kind)}] -> ${sanitize(x.target_id)}${targetCollection}: ${sanitize(x.reason)}`);
+      }
+      for (const x of r.evidence.superseded_active ?? []) {
+        out.push(`  active supersedes ${sanitize(x.fact_id)} -> ${sanitize(x.target_id)} (v${x.target_version ?? '?'})`);
+      }
+      for (const x of r.evidence.explicit_contradictions ?? []) {
+        out.push(`  explicit contradiction ${sanitize(x.fact_id)} ~ ${sanitize(x.target_id)} (v${x.target_version ?? '?'})`);
+      }
+    }
+    if (r.workspace_evidence) {
+      const w = r.workspace_evidence;
+      out.push(`  workspace evidence (${sanitize(w.workspace)}): ${w.checked_witnesses} witness(es) checked, ${w.drifted} drifted, ${w.unverifiable} unverifiable`);
+      for (const id of w.drifted_fact_ids ?? []) out.push(`  workspace drifted ${sanitize(id)}`);
+    }
+    if (r.usage) {
+      const u = r.usage;
+      out.push(`  usage: ${u.accessed_facts}/${u.total_facts} fact(s) accessed, ${(u.never_accessed ?? []).length} never accessed, ${(u.cold_facts ?? []).length} cold`);
+      for (const id of u.never_accessed ?? []) out.push(`  never accessed ${sanitize(id)}`);
+      for (const id of u.cold_facts ?? []) out.push(`  cold ${sanitize(id)}`);
+    }
   }
   out.push('', 'Read-only: nothing was changed. These are lexical hints (paraphrases and other languages are not compared); the owner decides.');
   return out.join('\n');

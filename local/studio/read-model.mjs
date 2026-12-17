@@ -17,6 +17,7 @@ import { parseMarkdown, toMarkdown } from '../markdown.mjs';
 import { clientConfig, CLIENTS } from '../config.mjs';
 import { instructionsText } from '../instructions.mjs';
 import { validateOllamaHost } from '../ollama.mjs';
+import { listLocalKeys, verifyLocalDatabase } from '../keys.mjs';
 import { StudioError } from './errors.mjs';
 
 export const CAPACITY = 200;
@@ -57,6 +58,8 @@ export async function collectionsModel(db, principal, options = {}) {
   return out;
 }
 
+const hasAttestation = async db => Boolean(await db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='memory_attestation_keys'").first().catch(() => null));
+
 export async function overviewModel(db, principal, options = {}) {
   const collections = await collectionsModel(db, principal, options);
   const reports = await runDoctor(db, principal, collections.map(c => c.name), { staleDays: DEFAULT_STALE_DAYS, expiringDays: DEFAULT_EXPIRING_DAYS });
@@ -65,7 +68,12 @@ export async function overviewModel(db, principal, options = {}) {
   let bytes = null;
   if (db.path && db.path !== ':memory:') try { bytes = statSync(db.path).size; } catch { /* file vanished */ }
   const last = await db.prepare('SELECT MAX(committed_at_ms) AS at FROM memory_receipts WHERE owner_id=?').bind(principal.owner_id).first();
-  return { database: db.path ?? ':memory:', bytes, node: process.version, collections, totals,
+  // Ledger integrity (signed receipt chain). Null when this file predates attestation or verification cannot run.
+  let trust = null;
+  if (await hasAttestation(db)) {
+    try { trust = await verifyLocalDatabase(db, { collections: collections.map(c => c.name), owner: principal.owner_id }); } catch { trust = null; }
+  }
+  return { database: db.path ?? ':memory:', bytes, node: process.version, collections, totals, trust,
     pending: totals.pending, healthSummary: { ...health, findings: Object.values(health).reduce((a, b) => a + b, 0) },
     recentHint: { last_write_utc: last?.at ? new Date(last.at).toISOString() : null } };
 }
@@ -218,7 +226,12 @@ export async function settingsModel(db, principal, options = {}) {
   if (options.ollamaModel) {
     try { validateOllamaHost(options.ollamaHost, { allowRemote: false }); loopback = true; } catch { loopback = false; }
   }
-  return { database: db.path ?? ':memory:', collections: cols, node: process.version, clientConfig: configs, instructions: instructionsText({ collections: cols }),
+  // Registered signing keys (public data only). With no keysDir the filesystem is never touched.
+  let keys = [];
+  if (await hasAttestation(db)) {
+    try { keys = await listLocalKeys(db, { keysDir: options.keysDir, owner: principal.owner_id }); } catch { keys = []; }
+  }
+  return { database: db.path ?? ':memory:', collections: cols, node: process.version, keys, clientConfig: configs, instructions: instructionsText({ collections: cols }),
     ollama: { configured: Boolean(options.ollamaModel), model: options.ollamaModel ?? null, host: options.ollamaHost ?? null, allowRemote: Boolean(options.allowRemoteOllama), loopback } };
 }
 

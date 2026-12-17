@@ -62,7 +62,9 @@
     "backup": "node scripts/backup.mjs",
     "evaluate:retrieval": "node --experimental-sqlite examples/evaluate-retrieval.mjs",
     "eval": "node --experimental-sqlite evals/retrieval/run.mjs",
-    "eval:living": "node --experimental-sqlite evals/living-memory/run.mjs"
+    "eval:living": "node --experimental-sqlite evals/living-memory/run.mjs",
+    "eval:evidence": "node --experimental-sqlite evals/evidence/run.mjs",
+    "eval:abstention": "node --experimental-sqlite evals/retrieval/abstention.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.4",
