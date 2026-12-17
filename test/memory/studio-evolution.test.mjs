@@ -140,7 +140,7 @@ test('facade: /memory/sync is a memory route but answers 404 unless MEMORY_SYNC_
   assert.equal(isMemoryRoute('/memory/sync'), true);
   const db = await new LocalD1().init(); await installReviewSchema(db); open.push(db);
   const token = `pmm_${'s'.repeat(43)}`;
-  db.raw.prepare('INSERT INTO memory_clients(id,label,token_sha256,scopes,created_at_ms,revoked_at_ms) VALUES(?,?,?,?,?,?)').run('reader', 'reader', await hash(token), 'memory:read', Date.now(), null);
+  db.raw.prepare('INSERT INTO memory_clients(id,label,token_sha256,scopes,created_at_ms,revoked_at_ms) VALUES(?,?,?,?,?,?)').run('reader', 'reader', await hash(token), 'memory:sync memory:read', Date.now(), null); // replica peers carry memory:sync
   db.raw.prepare("INSERT INTO memory_client_grants(client_id,collection_id,scopes) VALUES('reader','synthetic','memory:read')").run();
   const base = { DB: db, MEMORY_PUBLIC_ORIGIN: REMOTE, GITHUB_OWNER_ID: '12345', GITHUB_CLIENT_ID: 'synthetic-app', GITHUB_CLIENT_SECRET: 'synthetic-not-a-secret',
     MEMORY_REVIEW_ENABLED: 'true', MEMORY_REVIEW_COLLECTIONS: 'synthetic' };
@@ -148,6 +148,11 @@ test('facade: /memory/sync is a memory route but answers 404 unless MEMORY_SYNC_
   for (const flag of [undefined, 'false', '1', 'TRUE']) assert.equal((await get({ ...base, MEMORY_SYNC_ENABLED: flag })).status, 404, String(flag));
   const on = await get({ ...base, MEMORY_SYNC_ENABLED: 'true' });
   assert.equal(on.status, 200); assert.equal((await on.json()).entries.length, 0);
+  // an ordinary MCP client (no memory:sync) is refused even for the read-only GET
+  const plain = `pmm_${'p'.repeat(43)}`;
+  db.raw.prepare('INSERT INTO memory_clients(id,label,token_sha256,scopes,created_at_ms,revoked_at_ms) VALUES(?,?,?,?,?,?)').run('plain', 'plain', await hash(plain), 'memory:read memory:write', Date.now(), null);
+  db.raw.prepare("INSERT INTO memory_client_grants(client_id,collection_id,scopes) VALUES('plain','synthetic','memory:read memory:write')").run();
+  assert.equal((await handleMemoryRoute(new Request(`${REMOTE}/memory/sync?collection=synthetic`, { headers: { authorization: `Bearer ${plain}` } }), { ...base, MEMORY_SYNC_ENABLED: 'true' })).status, 403);
   const anonymous = await handleMemoryRoute(new Request(`${REMOTE}/memory/sync?collection=synthetic`), { ...base, MEMORY_SYNC_ENABLED: 'true' });
   assert.equal(anonymous.status, 401);
   // A registered bearer client can never approve, so it cannot apply a delta.

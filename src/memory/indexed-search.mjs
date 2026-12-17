@@ -1,12 +1,14 @@
 /** Compact ranking metadata followed by final canonical hydration; at most one retry for racing heads. */
-import {factView,isCurrent} from './ledger.mjs';
+import {factView,isCurrent,getCollectionCapacity,MAX_CAPACITY} from './ledger.mjs';
 import {queryTerms,rankDocuments} from './lexical.mjs';
 import {chunkCount} from './chunks.mjs';
 import {searchSnapshot,snapshotDocuments,hydrateCandidates,DerivedIndexUnavailable} from './lexical-index.mjs';
 export async function indexedSearch(db,{owner,collection,query,limit,mode,matches,semanticError,embedding,minSimilarity,response}){
  const terms=mode==='semantic'?[]:queryTerms(query),semanticIds=[...new Set(matches.map(m=>m.metadata.fact_id))];
+ // The snapshot covers every live fact of the collection (capacity is the ceiling), never a fixed 201.
+ const snapshotLimit=Math.min(await getCollectionCapacity(db,owner,collection),MAX_CAPACITY)+1;
  for(let attempt=0;attempt<2;attempt++){
-  const rows=await searchSnapshot(db,{owner,collection,terms,semanticIds,needWords:mode!=='semantic'&&terms.length>0});
+  const rows=await searchSnapshot(db,{owner,collection,terms,semanticIds,needWords:mode!=='semantic'&&terms.length>0,limit:snapshotLimit});
   const payloads=new WeakMap(),payload=row=>{if(!payloads.has(row))payloads.set(row,JSON.parse(row.payload_json));return payloads.get(row);};
   const pending=rows.filter(r=>r.indexed_version!==r.version||r.indexed_fingerprint!==embedding?.fingerprint).length;
   const byId=new Map(rows.map(r=>[r.id,r])),best=new Map();

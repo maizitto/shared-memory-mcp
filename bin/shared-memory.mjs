@@ -25,7 +25,7 @@ const { createInterface } = await import('node:readline/promises');
 const { readFile, writeFile } = await import('node:fs/promises');
 const { basename } = await import('node:path');
 const { parseArgs } = await import('node:util');
-const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, parseCollections, discoverCollections } = await import('../local/db.mjs');
+const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, parseCollections, discoverCollections, discoverReceiptCollections } = await import('../local/db.mjs');
 const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal, assistantPrincipal } = await import('../local/runtime.mjs');
@@ -40,6 +40,8 @@ const { runDoctor, doctorText, runChanges, changesText, runContext } = await imp
 const { parseBudget } = await import('../src/memory/context.mjs');
 const { getFact, listFacts, currentRows, isCurrent, factView, getCollectionCapacity, setCollectionCapacity } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
+const { attachPurgeAttestation } = await import('../src/memory/attestation.mjs');
+const { purgeUsageForFact } = await import('../local/usage.mjs');
 const { evaluateFactDependencies } = await import('../src/memory/evidence.mjs');
 const { evaluateCollectionWorkspaceWitnesses } = await import('../local/witnesses.mjs');
 const { getFactAsOf, listFactsAsOf } = await import('../src/memory/bitemporal.mjs');
@@ -89,7 +91,7 @@ Commands
   keys revoke <key-id> Revoke a key; receipts signed after that moment no longer verify
   verify [--collection <names>] [--strict] [--json]  Check signed receipts against the stored facts. Exit 1 if tampered;
                        with --strict also if any receipt is unsigned or only partly signed
-  sync --remote <url> [--direction pull|push|both] [--since-seq <n>] [--limit <n>] [--token-env <var> | --token-file <file>] [--json]
+  sync --remote <url> [--direction pull|push|both] [--since-seq <n>] [--limit <n>] [--owner-id <id>] [--token-env <var> | --token-file <file>] [--json]
                        Exchange signed receipts with a /memory/sync endpoint. Pull verifies every signature and
                        chain link before writing; conflicts become pending proposals for review (default direction: both,
                        pull then push). The bearer token is never printed
@@ -117,6 +119,7 @@ Options
   --remote <url>       sync: base URL of the remote Worker (https, or http only on loopback)
   --direction <mode>   sync: pull, push or both (default both: pull then push)
   --since-seq <n>      sync: start after this receipt sequence (default 0)
+  --owner-id <id>      sync: owner_id used for the signed delta (default the local owner)
   --token-env <var>    sync: environment variable holding the bearer token (default SHARED_MEMORY_SYNC_TOKEN)
   --token-file <path>  sync: read the bearer token from a file (trimmed); the token is never printed
   --web                Use the local browser review UI with "review"
@@ -133,7 +136,7 @@ try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
     source: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
-    remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
+    remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'owner-id': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
     all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
@@ -147,7 +150,7 @@ const ollamaModel = values.ollama ?? process.env.SHARED_MEMORY_OLLAMA_MODEL ?? n
 const ollamaHost = values['ollama-host'] ?? process.env.SHARED_MEMORY_OLLAMA_HOST;
 const allowRemoteOllama = Boolean(values['allow-remote-ollama']);
 const keysDir = values['keys-dir'] ?? process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir();
-const attestationMode = values.attestation ?? process.env.SHARED_MEMORY_ATTESTATION ?? (values.strict && command === 'serve' ? 'strict' : 'off');
+const attestationMode = values.attestation ?? (values.strict && command === 'serve' ? 'strict' : (process.env.SHARED_MEMORY_ATTESTATION ?? 'off'));
 if (!['off', 'advisory', 'strict'].includes(attestationMode)) { console.error('--attestation is off, advisory or strict.'); process.exit(2); }
 /** Signer for approvals: the active key, unlocked with SHARED_MEMORY_KEY_PASSPHRASE or an interactive prompt. Null when no key exists. */
 async function approvalSigner(rl) {
@@ -182,7 +185,7 @@ async function review() {
   if (values.web) {
     try {
       const { startLocalWebReview } = await import('../local/web-review.mjs');
-      await startLocalWebReview(db, { collections: explicitCollections ?? await discoverCollections(db), openBrowser: !values['no-open'] });
+      await startLocalWebReview(db, { collections: explicitCollections ?? await discoverCollections(db), openBrowser: !values['no-open'], keysDir });
     } finally { db.close(); }
     return;
   }
@@ -237,7 +240,7 @@ async function ui() {
   try {
     const { startStudioServer } = await import('../local/studio-server.mjs');
     const found = explicitCollections ?? await discoverCollections(db);
-    const server = await startStudioServer(db, { dbPath: databasePath, collections: found, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !values['no-open'] });
+    const server = await startStudioServer(db, { dbPath: databasePath, collections: found, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !values['no-open'], keysDir });
     await server.done;
   } finally { db.close(); }
 }
@@ -566,8 +569,20 @@ async function purge(id) {
   try {
     const answer = await ask(rl, `Erase "${sanitize(id)}" and all its versions for good? Type the fact ID to confirm > `);
     if (answer !== id.toLowerCase()) { console.log('Cancelled.'); return; }
-    const res = await purgeFact(db, owner([col]), { collection: col, fact_id: id });
-    await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind('local-owner', col, id).run();
+    const principal = owner([col]);
+    const res = await purgeFact(db, principal, { collection: col, fact_id: id });
+    await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(principal.owner_id, col, id).run();
+    try { await purgeUsageForFact(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id }); } catch { /* best effort */ }
+    if (!res.already_purged) {
+      const signer = await approvalSigner(rl);
+      if (signer) {
+        try {
+          await attachPurgeAttestation(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id, key_id: signer.key_id, signer: signer.sign });
+        } catch (error) {
+          console.error(`${error?.code ?? 'SIGNING_FAILED'}: purge saved without a signature.`);
+        }
+      }
+    }
     console.log(JSON.stringify(res));
   } finally { rl.close(); db.close(); }
 }
@@ -605,7 +620,7 @@ async function keys(args) {
 async function verify() {
   const db = await openLocalDb(databasePath);
   try {
-    const cols = explicitCollections ?? await discoverCollections(db);
+    const cols = explicitCollections ?? await discoverReceiptCollections(db);
     const result = await keysMod.verifyLocalDatabase(db, { collections: cols });
     const failed = result.status === 'tampered' || (values.strict && !result.ok);
     if (values.json) console.log(JSON.stringify(result, null, 2));
@@ -621,7 +636,7 @@ async function verify() {
 }
 
 async function syncCommand() {
-  const usage = 'Usage: shared-memory sync --remote <url> [--direction pull|push|both] [--since-seq N] [--limit N] [--token-env VAR | --token-file FILE] [--collection <name>] [--json]';
+  const usage = 'Usage: shared-memory sync --remote <url> [--direction pull|push|both] [--since-seq N] [--limit N] [--owner-id ID] [--token-env VAR | --token-file FILE] [--collection <name>] [--json]';
   if (!values.remote) { console.error(usage); process.exit(2); }
   const direction = values.direction ?? 'both';
   if (!['pull', 'push', 'both'].includes(direction)) { console.error('--direction is pull, push or both.'); process.exit(2); }
@@ -646,7 +661,8 @@ async function syncCommand() {
   const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
-    const common = { remoteUrl: values.remote, token, collection: col, sinceSeq, limit, principal: owner([col]) };
+    const common = { remoteUrl: values.remote, token, collection: col, sinceSeq, limit, principal: owner([col]),
+      ...(values['owner-id'] !== undefined && { ownerId: values['owner-id'] }) };
     const results = {};
     if (direction === 'pull' || direction === 'both') results.pull = await pullSignedDelta(db, common);
     if (direction === 'push' || direction === 'both') results.push = await pushSignedDelta(db, common);

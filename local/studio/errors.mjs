@@ -28,7 +28,7 @@ const TABLE = {
   UNSUPPORTED_MEDIA_TYPE: [415, 'Content type not supported.'],
   VERSION_CONFLICT: [409, 'The fact changed. Reload it and try again.'],
   DELETED_ID: [409, 'This ID was deleted and cannot be rewritten.'],
-  CAPACITY_REACHED: [409, 'This collection already holds 200 facts.'],
+  CAPACITY_REACHED: [409, 'This collection reached its capacity limit.'],
   DIGEST_MISMATCH: [409, 'The proposal changed or is no longer available. Reload the inbox.'],
   APPROVAL_MISMATCH: [409, 'The proposal changed or is no longer available. Reload the inbox.'],
   PROPOSAL_UNAVAILABLE: [409, 'The proposal changed or is no longer available. Reload the inbox.'],

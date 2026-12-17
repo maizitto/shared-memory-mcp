@@ -47,13 +47,12 @@ async function withDependencies(ctx, collection, facts) {
   const hasDeps = f => Array.isArray(f.links) && f.links.some(l => l.type === 'depends_on');
   if (!facts.some(hasDeps)) return null;
   const [owner, col] = authorize(ctx.principal, collection, 'memory:read');
+  // One fresh canonical snapshot: text and links of every fact come from the same row, never from a mix of versions.
   const rows = new Map((await currentRows(ctx.db, owner, col)).filter(r => isCurrent(r)).map(r => [r.id, r]));
-  const seeds = facts.map(f => f.id);
-  // A candidate is always its own seed, even when its row is not current (it was just returned as readable).
-  for (const f of facts) if (!rows.has(f.id)) rows.set(f.id, { id: f.id, payload_json: JSON.stringify({ links: f.links ?? [] }) });
+  // A candidate whose head is no longer current (changed or deleted since it was read) is left out, not resurrected from stale text.
+  const seeds = facts.map(f => f.id).filter(id => rows.has(id));
   const closure = resolveDependencyClosure(seeds, rows);
-  const byId = new Map(facts.map(f => [f.id, f]));
-  const ordered = closure.ordered_ids.map(id => byId.get(id) ?? factView(rows.get(id)));
+  const ordered = closure.ordered_ids.filter(id => rows.has(id)).map(id => factView(rows.get(id)));
   return { facts: ordered, dependencies_added: closure.dependencies_added, missing_dependencies: closure.missing_dependencies, cycles: closure.cycles };
 }
 
@@ -73,16 +72,21 @@ export async function buildMemoryContext(ctx, { collection, topic = '', budget }
     : (result.has_more ? 'Showing the first 50 approved facts. Search by topic for others.' : found.length ? 'Current approved facts.' : 'No approved facts yet.');
   const description = `Approved memory context from "${collection}"`;
   if (budget === undefined) return { description, text: render(collection, facts, summary, result.degraded), stats: null };
-  const unique = dedupe(facts), included = [], omitted = [];
+  const unique = dedupe(facts), included = [], omitted = [], addedDeps = new Set([...(closure?.dependencies_added ?? []),
+    // a dependency that was also a search hit is just as required by the facts that depend on it
+    ...facts.flatMap(f => (f.links ?? []).filter(l => l.type === 'depends_on').map(l => l.target_id))]);
   // Counts only (ids go to stats): the text stays small, and the worst case used while fitting is never exceeded.
-  const budgetLine = (shown, omittedCount) => ` Budget ~${budget} estimated tokens (characters/4, an estimate): ${shown} of ${facts.length} facts included, whole and unedited. Omitted for budget: ${omittedCount}. Repeated facts removed: ${unique.removed.length}.`;
+  const budgetLine = (shown, omittedCount, omittedDeps = 0) => ` Budget ~${budget} estimated tokens (characters/4, an estimate): ${shown} of ${facts.length} facts included, whole and unedited. Omitted for budget: ${omittedCount}. Repeated facts removed: ${unique.removed.length}.${omittedDeps ? ` Required dependencies omitted for budget: ${omittedDeps}. A fact may depend on facts that are not shown.` : ''}`;
   for (const fact of unique.facts) {
     const next = [...included, fact];
-    if (estimateTokens(render(collection, next, summary, result.degraded, budgetLine(next.length, unique.facts.length - next.length))) <= budget) included.push(fact);
+    // Worst case for the summary line: every dependency not yet included ends up omitted.
+    const depsLeft = unique.facts.filter(f => addedDeps.has(f.id) && !next.includes(f)).length;
+    if (estimateTokens(render(collection, next, summary, result.degraded, budgetLine(next.length, unique.facts.length - next.length, depsLeft))) <= budget) included.push(fact);
     else omitted.push(fact.id);
   }
-  const text = render(collection, included, summary, result.degraded, budgetLine(included.length, omitted.length));
+  const omittedDependencies = omitted.filter(id => addedDeps.has(id));
+  const text = render(collection, included, summary, result.degraded, budgetLine(included.length, omitted.length, omittedDependencies.length));
   return { description, text, stats: { budget, estimated_tokens: estimateTokens(text), within_budget: estimateTokens(text) <= budget, candidates: found.length,
     included: included.map(f => f.id), omitted_for_budget: omitted, deduplicated: unique.removed,
-    ...(closure && { dependencies_added: closure.dependencies_added, missing_dependencies: closure.missing_dependencies, cycles: closure.cycles }) } };
+    ...(closure && { dependencies_added: closure.dependencies_added, omitted_dependencies: omittedDependencies, missing_dependencies: closure.missing_dependencies, cycles: closure.cycles }) } };
 }

@@ -11,11 +11,11 @@ export function mount(router, deps) {
   async function page({ url, notice, error, status = 200, probe }) {
     const principal = await deps.principal();
     const o = deps.options;
-    const m = await deps.readModel.settingsModel(deps.db, principal, { dbPath: o.dbPath, explicitCollections: o.explicitCollections, ollamaModel: o.ollamaModel, ollamaHost: o.ollamaHost, allowRemoteOllama: o.allowRemoteOllama, keysDir: o.keysDir });
+    const m = await deps.readModel.settingsModel(deps.db, principal, { dbPath: o.dbPath, explicitCollections: o.explicitCollections, ollamaModel: o.ollamaModel, ollamaHost: o.ollamaHost, allowRemoteOllama: o.allowRemoteOllama, keysDir: o.keysDir ?? deps.keysDir });
     const overview = await deps.readModel.collectionsModel(deps.db, principal, {});
     const collections = `<section class="panel" aria-labelledby="col-h"><h2 id="col-h">Collections</h2>
       ${overview.length ? tableWrap(['Collection', 'Facts', 'Waiting'], overview.map(c => `<tr><th scope="row">${text(c.name)}</th><td>${c.facts} of ${c.capacity}</td><td>${c.pending}</td></tr>`)) : emptyState('No collections')}
-      <p class="muted small">${o.explicitCollections ? 'Studio was started with fixed collections (--collection).' : 'Studio lists every collection that has facts or waiting proposals in this file.'} To start a new collection, let an assistant propose into it or start Studio with <span class="mono">--collection name</span>. A collection holds up to 200 facts.</p></section>`;
+      <p class="muted small">${o.explicitCollections ? 'Studio was started with fixed collections (--collection).' : 'Studio lists every collection that has facts or waiting proposals in this file.'} To start a new collection, let an assistant propose into it or start Studio with <span class="mono">--collection name</span>. Each collection has a configurable capacity (default 200 facts; raise it with <span class="mono">shared-memory capacity --set N</span>).</p></section>`;
     const config = `<section class="panel" aria-labelledby="cfg-h"><h2 id="cfg-h">Configuration</h2>
       ${metaList([['Database', `<span class="mono">${text(m.database)}</span>`], ['Node', esc(m.node)], ['Where', 'Local file on this computer. No cloud.']])}
       <p class="muted small">Read-only. Studio never edits your assistants' settings or writes a config file. Change them with the command line or environment variables.</p>

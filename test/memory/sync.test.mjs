@@ -8,8 +8,9 @@ import {
 } from '../../src/memory/ledger.mjs';
 import { purgeFact } from '../../src/memory/retention.mjs';
 import {
-  generateOwnerKeyPair, registerOwnerKey, attachReceiptAttestation, verifyCollectionChain,
+  generateOwnerKeyPair, registerOwnerKey, attachReceiptAttestation, attachPurgeAttestation, verifyCollectionChain,
 } from '../../src/memory/attestation.mjs';
+import { pullSignedDelta } from '../../local/sync.mjs';
 import { SYNC_BUNDLE_FORMAT, exportSignedDelta, applySignedDelta } from '../../src/memory/sync.mjs';
 
 const OWNER = 'owner-demo', COL = 'shared';
@@ -40,6 +41,11 @@ async function writeSigned(db, command) {
     owner_id: OWNER, collection_id: COL, request_id: command.request_id,
     key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: ++signedAt,
   });
+}
+
+async function purgeSigned(db, fact_id) {
+  await purgeFact(db, REVIEWER, { collection: COL, fact_id });
+  return attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id, key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: ++signedAt });
 }
 
 const tableCount = (db, table) => db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
@@ -188,34 +194,128 @@ test('concurrent divergence on the same fact creates a pending sync-conflict pro
   assert.equal(chainB.verified_count, 2);
 });
 
-test('purged facts travel as signed tombstones with no payload text and stay verified on the receiver', async () => {
+test('purged facts travel as redacted receipts plus a signed purge event, with no payload text', async () => {
   const A = await createDb(), B = await createDb();
   await writeSigned(A, put('secret-1', 'fact-secret', 'Fictional purged secret.'));
-  await purgeFact(A, REVIEWER, { collection: COL, fact_id: 'fact-secret' });
+  await purgeSigned(A, 'fact-secret');
 
   const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
-  assert.equal(bundle.entries.length, 1);
-  const entry = bundle.entries[0];
-  assert.equal(entry.purged, true);
-  assert.equal(entry.version_row, null);
-  assert.equal(entry.receipt.digest, 'purged');
+  assert.deepEqual(bundle.entries.map(e => [e.kind, e.seq]), [['receipt', 1], ['purge', 2]]);
+  const [receiptEntry, purgeEntry] = bundle.entries;
+  assert.equal(receiptEntry.purged, true);
+  assert.equal(receiptEntry.version_row, null);
+  assert.equal(receiptEntry.receipt.digest, 'purged');
+  assert.equal(purgeEntry.purge.fact_id, 'fact-secret');
+  assert.equal(purgeEntry.purge.last_version, 1);
   assert.ok(!JSON.stringify(bundle).includes('Fictional purged secret'));
 
   const result = await applySignedDelta(B, REVIEWER, bundle);
-  assert.equal(result.applied, 1);
+  assert.equal(result.applied, 2);
   const chain = await verifyCollectionChain(B, OWNER, COL);
   assert.equal(chain.ok, true);
   assert.equal(chain.status, 'verified');
   assert.equal(chain.purged_count, 1);
-  assert.equal(chain.links[0].status, 'purged_tombstone');
+  assert.deepEqual(chain.links.map(l => l.status), ['purged_tombstone', 'purge_event']);
   await assert.rejects(getFact(B, WRITER, { collection: COL, id: 'fact-secret' }), error('NOT_FOUND'));
   assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM memory_versions WHERE fact_id='fact-secret'").get().n, 0);
   assert.equal(B.raw.prepare("SELECT deleted FROM memory_facts WHERE id='fact-secret'").get().deleted, 1);
   assert.ok(B.raw.prepare("SELECT 1 FROM memory_purges WHERE fact_id='fact-secret'").get());
+  assert.ok(B.raw.prepare("SELECT 1 FROM memory_purge_attestations WHERE fact_id='fact-secret'").get());
   assert.ok(!JSON.stringify(B.raw.prepare('SELECT payload_json FROM memory_versions').all()).includes('Fictional purged secret'));
+  assert.equal((await applySignedDelta(B, REVIEWER, bundle)).skipped, 2); // idempotent replay
+});
+
+test('C1: an unsigned tombstone is refused and nothing is deleted', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('secret-1', 'fact-secret', 'Fictional purged secret.'));
+  await writeSigned(A, put('keep-1', 'fact-keep', 'Fictional kept note.'));
+  await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL }));
+  await purgeFact(A, REVIEWER, { collection: COL, fact_id: 'fact-secret' }); // purged at the source, never signed
+  const unsigned = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  assert.ok(unsigned.entries.every(e => e.kind === 'receipt'));
+  assert.ok(unsigned.entries.some(e => e.purged));
+  const before = state(B);
+  await assert.rejects(applySignedDelta(B, REVIEWER, unsigned), error('SYNC_UNAUTHENTICATED_PURGE'));
+  assert.deepEqual(state(B), before);
+  assert.equal((await getFact(B, WRITER, { collection: COL, id: 'fact-secret' })).content, 'Fictional purged secret.');
+  // a hand-forged purge event is refused as tampered and deletes nothing
+  const forged = await exportSignedDelta(A, REVIEWER, { collection: COL, since_seq: 2 });
+  assert.equal(forged.entries.length, 0);
+  await purgeSigned(A, 'fact-secret');
+  const delta = await exportSignedDelta(A, REVIEWER, { collection: COL, since_seq: 2 });
+  assert.equal(delta.entries[0].kind, 'purge');
+  const wrongFact = structuredClone(delta); wrongFact.entries[0].purge.fact_id = 'fact-keep';
+  await assert.rejects(applySignedDelta(B, REVIEWER, wrongFact), error('SYNC_TAMPERED'));
+  const retimed = structuredClone(delta); retimed.entries[0].attestation.signed_at_ms += 1;
+  await assert.rejects(applySignedDelta(B, REVIEWER, retimed), error('SYNC_TAMPERED'));
+  assert.deepEqual(state(B), before);
+  // the receiver needs memory:purge, not only approve
+  const approveOnly = { ...REVIEWER, scopes: ['memory:read', 'memory:approve'] };
+  await assert.rejects(applySignedDelta(B, approveOnly, delta), error('FORBIDDEN'));
+  assert.deepEqual(state(B), before);
+});
+
+test('H1: a replica already at seq 1 receives the signed purge (seq 2) and converges to zero versions', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'demo', 'Fictional Aurora.'));
+  assert.equal((await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL }))).applied, 1);
+  assert.equal(tableCount(B, 'memory_versions'), 1);
+  const p = await purgeSigned(A, 'demo');
+  assert.equal(p.seq, 2);
+  const delta = await exportSignedDelta(A, REVIEWER, { collection: COL, since_seq: 1 });
+  assert.equal(delta.entries.length, 1);
+  assert.equal(delta.entries[0].kind, 'purge');
+  assert.equal(delta.entries[0].seq, 2);
+  const result = await applySignedDelta(B, REVIEWER, delta);
+  assert.equal(result.applied, 1);
+  assert.equal(result.last_seq, 2);
+  assert.equal(tableCount(B, 'memory_versions'), 0);
+  assert.equal(B.raw.prepare("SELECT deleted FROM memory_facts WHERE id='demo'").get().deleted, 1);
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
+  // a full replay from 0 (redacted receipt vs the real one B had) stays idempotent
+  const full = await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL }));
+  assert.equal(full.applied, 0);
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
+});
+
+test('M04: a page must start at since_seq + 1; M02: a replay with different receipt fields is a conflict', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'fact-a', 'Fictional alpha.'));
+  await writeSigned(A, put('r2', 'fact-b', 'Fictional beta.'));
+  const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  const skipped = structuredClone(bundle); skipped.since_seq = 1;
+  await assert.rejects(applySignedDelta(B, REVIEWER, skipped), error('SYNC_TAMPERED'));
+  await applySignedDelta(B, REVIEWER, bundle);
+  B.raw.prepare("UPDATE memory_receipts SET actor='other-actor' WHERE request_id='r1'").run();
+  await assert.rejects(applySignedDelta(B, REVIEWER, bundle), error('SYNC_CONFLICT'));
+});
+
+test('M01: a conflict stops the page; independent writes on different ids compete for a seq without breaking the local chain', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('a-1', 'fact-a', 'Fictional alpha remote.'));
+  await writeSigned(B, put('b-1', 'fact-b', 'Fictional beta local.'));
+  const result = await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL }));
+  assert.equal(result.conflicts, 1);
+  assert.equal(result.applied, 0);
+  assert.equal(result.halted_at_seq, 1);
+  assert.equal(result.last_seq, 0);
+  assert.equal(B.raw.prepare("SELECT COUNT(*) n FROM memory_facts WHERE id='fact-a'").get().n, 0);
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
 });
 
 test('signed delta module is Worker-safe: no Node built-in imports', () => {
   const src = readFileSync(new URL('../../src/memory/sync.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /node:|Buffer|require\(/);
+});
+
+test('M03/H2 client: the response limit counts real bytes and the owner id option scopes the pull', async () => {
+  const B = await createDb();
+  const huge = new Response('"' + 'é'.repeat(5 * 1024 * 1024) + '"', { status: 200, headers: { 'content-type': 'application/json' } }); // 5M UTF-16 units, 10 MiB of bytes
+  await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, fetchImpl: async () => huge }), error('SYNC_REMOTE_ERROR'));
+  const empty = { format: SYNC_BUNDLE_FORMAT, owner_id: 'github-1', collection: COL, since_seq: 0, last_seq: 0, tip_hash: '0'.repeat(64), has_more: false, keys: [], entries: [] };
+  const ok = await pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, ownerId: 'github-1',
+    fetchImpl: async () => new Response(JSON.stringify(empty), { headers: { 'content-type': 'application/json' } }) });
+  assert.equal(ok.applied, 0);
+  await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER,
+    fetchImpl: async () => new Response(JSON.stringify(empty)) }), error('SYNC_TAMPERED')); // without ownerId the bundle's owner does not match
 });

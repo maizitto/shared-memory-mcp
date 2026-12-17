@@ -5,6 +5,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { MemoryError, MAX_CONTENT, authorize, identifier, strict, currentRows, isCurrent, proposeFact } from '../src/memory/ledger.mjs';
+import { LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
 
 export const GIT_LEDGER_FORMAT = 'shared-memory-git-ledger-v1';
 
@@ -12,16 +13,29 @@ const fail = code => { throw new MemoryError(code); };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const LINK_TYPES = ['depends_on', 'supersedes', 'contradicts', 'scoped_to'];
-const TIME_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:?\d\d)?)?$/;
+const TIME_RE = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?(Z|[+-]\d\d:?\d\d)?)?$/;
 
 function validText(value, max) {
   return typeof value === 'string' && value.trim().length > 0 && !value.includes('\0') && value.length <= max;
 }
+/** Ledger-consistent ISO 8601: a date or a zone-less date-time is UTC; impossible calendar values and offsets are refused. */
 function canonicalTime(value) {
-  if (typeof value !== 'string' || !TIME_RE.test(value.trim())) fail('INVALID_GIT_LEDGER');
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) fail('INVALID_GIT_LEDGER');
-  return new Date(ms).toISOString();
+  const match = typeof value === 'string' ? TIME_RE.exec(value.trim()) : null;
+  if (!match) fail('INVALID_GIT_LEDGER');
+  const [, y, mo, d, h = '00', mi = '00', sec = '00', frac = '', zone = 'Z'] = match;
+  const parts = [+y, +mo - 1, +d, +h, +mi, +sec];
+  const check = new Date(Date.UTC(...parts));
+  if (check.getUTCFullYear() !== parts[0] || check.getUTCMonth() !== parts[1] || check.getUTCDate() !== parts[2]
+    || check.getUTCHours() !== parts[3] || check.getUTCMinutes() !== parts[4] || check.getUTCSeconds() !== parts[5]) fail('INVALID_GIT_LEDGER');
+  let offsetMinutes = 0;
+  if (zone !== 'Z') {
+    const digits = zone.slice(1).replace(':', '');
+    const hours = Number(digits.slice(0, 2)), minutes = Number(digits.slice(2, 4));
+    if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours > 14 || minutes > 59 || (hours === 14 && minutes !== 0)) fail('INVALID_GIT_LEDGER');
+    offsetMinutes = (zone[0] === '-' ? -1 : 1) * (hours * 60 + minutes);
+  }
+  const milliseconds = frac ? Number(frac.padEnd(3, '0').slice(0, 3)) : 0;
+  return new Date(Date.UTC(...parts, milliseconds) - offsetMinutes * 60000).toISOString();
 }
 
 function normalizeLinks(links) {
@@ -134,6 +148,19 @@ async function approvedFacts(db, owner, collection) {
   return rows.map(row => canonicalFact(row)).sort((a, b) => cmp(a.id, b.id));
 }
 
+/** Semantic content of a fact, independent of the local version number so identical re-imports stay unchanged. */
+function semanticComparable(fact) {
+  return JSON.stringify({
+    content: fact.content,
+    source: fact.source,
+    observed_at: fact.observed_at,
+    valid_from: fact.valid_from,
+    expires_at: fact.expires_at,
+    links: fact.links ?? [],
+    witnesses: fact.witnesses ?? []
+  });
+}
+
 function computeDiff(dbFacts, ledgerFacts) {
   const dbMap = new Map(dbFacts.map(f => [f.id, f]));
   const ledgerMap = new Map(ledgerFacts.map(f => [f.id, f]));
@@ -141,7 +168,7 @@ function computeDiff(dbFacts, ledgerFacts) {
   for (const fact of ledgerFacts) {
     const local = dbMap.get(fact.id);
     if (!local) added.push(fact);
-    else if (JSON.stringify(local) !== JSON.stringify(fact)) updated.push({ id: fact.id, db: local, ledger: fact });
+    else if (semanticComparable(local) !== semanticComparable(fact)) updated.push({ id: fact.id, db: local, ledger: fact });
     else unchanged.push(fact);
   }
   for (const fact of dbFacts) if (!ledgerMap.has(fact.id)) removed.push(fact);
@@ -187,7 +214,9 @@ export async function proposeGitLedgerSync(db, principal, args = {}) {
       collection, fact_id: fact.id, operation: 'put', expected_version: expectedVersion,
       content: fact.content, source: fact.source, observed_at: fact.observed_at,
       valid_from: fact.valid_from, expires_at: fact.expires_at,
-    });
+      ...(fact.links !== undefined && { links: fact.links }),
+      ...(fact.witnesses !== undefined && { witnesses: fact.witnesses }),
+    }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
     proposed.push({
       change, fact_id: fact.id, operation: 'put', expected_version: expectedVersion,
       proposal_id: result.proposal_id, status: result.status, digest: result.digest,
@@ -198,7 +227,7 @@ export async function proposeGitLedgerSync(db, principal, args = {}) {
   for (const fact of diff.removed) {
     const result = await proposeFact(db, principal, {
       collection, fact_id: fact.id, operation: 'delete', expected_version: fact.version,
-    });
+    }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
     proposed.push({
       change: 'removed', fact_id: fact.id, operation: 'delete', expected_version: fact.version,
       proposal_id: result.proposal_id, status: result.status, digest: result.digest,

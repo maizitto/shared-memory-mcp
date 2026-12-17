@@ -50,6 +50,28 @@ export const LOCAL_STYLE_HASH = createHash('sha256').update(LOCAL_STYLE).digest(
 const CSP = reviewCsp(LOCAL_STYLE_HASH);
 const HEADERS = { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP, 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' };
 const hidden = values => Object.entries(values).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
+const evidenceValue = value => esc(typeof value === 'string' ? JSON.stringify(value) : JSON.stringify(value) ?? String(value));
+
+function evidenceBlock(command) {
+  const parts = [];
+  if (Array.isArray(command.links)) {
+    const items = command.links.length
+      ? command.links.map(link => `<li>${esc(sanitize(String(link?.type ?? '')))} -&gt; ${esc(sanitize(String(link?.target_id ?? '')))}</li>`).join('')
+      : '<li>(none)</li>';
+    parts.push(`<div class="eyebrow">Links</div><ul class="content-list">${items}</ul>`);
+  }
+  if (Array.isArray(command.witnesses)) {
+    const items = command.witnesses.length
+      ? command.witnesses.map(witness => {
+        const fields = Object.entries(witness ?? {}).filter(([key]) => key !== 'kind')
+          .map(([key, value]) => ` <span class="mono">${esc(sanitize(key))}=${evidenceValue(value)}</span>`).join('');
+        return `<li>${esc(sanitize(String(witness?.kind ?? '')))}${fields}</li>`;
+      }).join('')
+      : '<li>(none)</li>';
+    parts.push(`<div class="eyebrow">Witnesses</div><ul class="content-list">${items}</ul>`);
+  }
+  return parts.length ? `<div class="evidence">${parts.join('')}</div>` : '';
+}
 
 function renderPage({ collections, pending, facts, csrf, message }) {
   const cards = pending.map(p => {
@@ -64,11 +86,12 @@ function renderPage({ collections, pending, facts, csrf, message }) {
         ? `<div class="diff"><div><div class="eyebrow">Current (v${esc(c.expected_version)})</div><pre>${esc(sanitize(p.current.content))}</pre></div><div><div class="eyebrow">Proposed</div><pre>${esc(sanitize(c.content))}</pre></div></div>`
         : `<div class="eyebrow">Proposed text</div><pre>${esc(sanitize(c.content))}</pre>`)
       : (p.current ? `<div class="eyebrow">Will mark deleted (v${esc(c.expected_version)})</div><pre>${esc(sanitize(p.current.content))}</pre>` : '');
+    const evidence = evidenceBlock(c);
     const editBox = put && !p.problem ? `<details><summary>Edit text before saving</summary><form method="post" action="/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<textarea name="content" rows="5" maxlength="${MAX_CONTENT}" required>${esc(sanitize(c.content))}</textarea><div class="actions"><button class="button-dark">Save edited fact</button></div></form></details>` : '';
     const controls = p.problem
       ? `<p class="mono">${esc(p.problem)}</p><div class="actions"><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>`
       : `<div class="actions"><form method="post" action="/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button-dark">Approve and save</button></form><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>${editBox}`;
-    return `<article class="panel"><div class="panel-head"><h3>${esc(c.fact_id)}</h3>${badge}</div>${meta}${body}${controls}</article>`;
+    return `<article class="panel"><div class="panel-head"><h3>${esc(c.fact_id)}</h3>${badge}</div>${meta}${body}${evidence}${controls}</article>`;
   }).join('');
 
   const byCol = Map.groupBy(pending.filter(p => !p.problem), p => p.collection);

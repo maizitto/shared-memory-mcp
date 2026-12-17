@@ -22,12 +22,38 @@ export function validateRemoteUrl(value) {
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
-function checked({ remoteUrl, token, collection, sinceSeq, limit }) {
+function checked({ remoteUrl, token, collection, sinceSeq, limit, ownerId }) {
+  if (ownerId !== undefined) identifier(ownerId);
   const base = validateRemoteUrl(remoteUrl);
   if (typeof token !== 'string' || !token || /[\r\n\0]/.test(token)) fail('INVALID_ARGUMENTS');
   identifier(collection);
   if (!Number.isSafeInteger(sinceSeq) || sinceSeq < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) fail('INVALID_ARGUMENTS');
   return base;
+}
+
+/** Read at most MAX_RESPONSE_BYTES real bytes (not UTF-16 units), stopping the download as soon as the limit is crossed. */
+async function readLimited(response) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) fail('SYNC_REMOTE_ERROR');
+  let bytes;
+  try {
+    if (response.body?.getReader) {
+      const reader = response.body.getReader(), chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_RESPONSE_BYTES) { try { await reader.cancel(); } catch { /* already closed */ } fail('SYNC_REMOTE_ERROR'); }
+        chunks.push(value);
+      }
+      bytes = new Uint8Array(total);
+      let at = 0;
+      for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
+    } else bytes = new TextEncoder().encode(await response.text());
+  } catch (error) { if (error instanceof MemoryError) throw error; return fail('SYNC_REMOTE_UNAVAILABLE'); }
+  if (bytes.byteLength > MAX_RESPONSE_BYTES) fail('SYNC_REMOTE_ERROR');
+  return new TextDecoder().decode(bytes);
 }
 
 async function call(fetchImpl, url, token, init = {}) {
@@ -36,8 +62,7 @@ async function call(fetchImpl, url, token, init = {}) {
     response = await fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS), ...init,
       headers: { accept: 'application/json', authorization: `Bearer ${token}`, ...init.headers } });
   } catch { return fail('SYNC_REMOTE_UNAVAILABLE'); }
-  const text = await response.text();
-  if (text.length > MAX_RESPONSE_BYTES) fail('SYNC_REMOTE_ERROR');
+  const text = await readLimited(response);
   let body = null;
   try { body = JSON.parse(text); } catch { /* non-JSON error page */ }
   if (!response.ok) {
@@ -48,10 +73,16 @@ async function call(fetchImpl, url, token, init = {}) {
   return body;
 }
 
-/** Download a signed delta and apply it locally. Nothing is written unless every signature and chain link verifies. */
-export async function pullSignedDelta(db, { remoteUrl, token, collection, sinceSeq = 0, limit = 100, principal, fetchImpl = fetch } = {}) {
-  const base = checked({ remoteUrl, token, collection, sinceSeq, limit });
+/** The local owner by default; `ownerId` lets a database that holds the cloud owner's ledger sync under that same signed identity. */
+function syncIdentity(principal, collection, ownerId) {
   const who = principal ?? ownerPrincipal({ collections: [collection] });
+  return ownerId === undefined ? who : { ...who, owner_id: ownerId };
+}
+
+/** Download a signed delta and apply it locally. Nothing is written unless every signature and chain link verifies. */
+export async function pullSignedDelta(db, { remoteUrl, token, collection, sinceSeq = 0, limit = 100, principal, ownerId, fetchImpl = fetch } = {}) {
+  const base = checked({ remoteUrl, token, collection, sinceSeq, limit, ownerId });
+  const who = syncIdentity(principal, collection, ownerId);
   const query = new URLSearchParams({ collection, since_seq: String(sinceSeq), limit: String(limit) });
   const bundle = await call(fetchImpl, `${base}${SYNC_PATH}?${query}`, token);
   if (bundle.collection !== collection) fail('SYNC_TAMPERED');
@@ -60,9 +91,9 @@ export async function pullSignedDelta(db, { remoteUrl, token, collection, sinceS
 }
 
 /** Export attested receipts after `sinceSeq` and send them to the remote. The remote verifies them again. */
-export async function pushSignedDelta(db, { remoteUrl, token, collection, sinceSeq = 0, limit = 100, principal, fetchImpl = fetch } = {}) {
-  const base = checked({ remoteUrl, token, collection, sinceSeq, limit });
-  const who = principal ?? ownerPrincipal({ collections: [collection] });
+export async function pushSignedDelta(db, { remoteUrl, token, collection, sinceSeq = 0, limit = 100, principal, ownerId, fetchImpl = fetch } = {}) {
+  const base = checked({ remoteUrl, token, collection, sinceSeq, limit, ownerId });
+  const who = syncIdentity(principal, collection, ownerId);
   const bundle = await exportSignedDelta(db, who, { collection, since_seq: sinceSeq, limit });
   const remote = await call(fetchImpl, `${base}${SYNC_PATH}`, token, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(bundle) });

@@ -158,6 +158,8 @@ test('buildMemoryContext resolves depends_on transitively, dependencies first, w
   await store({ request_id: 'bigtop', fact_id: 'big.top', content: 'Archive summary depends on the ledger.', links: [{ type: 'depends_on', target_id: 'big.base' }] });
   const tight = await buildMemoryContext(ctx, { collection: 'shared', topic: 'archive summary', budget: 300 });
   assert.deepEqual(tight.stats.omitted_for_budget, ['big.base']);
+  assert.deepEqual(tight.stats.omitted_dependencies, ['big.base']); // M07: a required dependency lost to the budget is declared
+  assert.match(tight.text, /Required dependencies omitted for budget: 1/);
   assert.deepEqual(tight.stats.included, ['big.top']);
   assert.ok(tight.stats.within_budget && tight.stats.estimated_tokens <= 300);
 });
@@ -295,4 +297,23 @@ test('searchFacts with abstentionPolicy: near-miss filtered, exact IDs kept, lex
     // Invalid policies are refused.
     await assert.rejects(run(queries.hit[0], { abstentionPolicy: { minMargin: -1 } }), { code: 'INVALID_ARGUMENTS' });
   } finally { env.db.close(); }
+});
+
+test('M07: dependency expansion uses one fresh canonical snapshot, never text of one version with links of another', async () => {
+  await store({ request_id: 'm1', fact_id: 'snap.base', content: 'Snapshot base text.' });
+  await store({ request_id: 'm2', fact_id: 'snap.top', content: 'Snapshot rule needs the base.', links: [{ type: 'depends_on', target_id: 'snap.base' }] });
+  const ctx = { db, principal: owner, defaultSearchMode: 'lexical' };
+  const first = await buildMemoryContext(ctx, { collection: 'shared', topic: 'snapshot rule' });
+  assert.deepEqual(ids(first.text), ['snap.base', 'snap.top']);
+  await store({ request_id: 'm3', fact_id: 'snap.top', expected_version: 1, content: 'Snapshot rule rewritten, no dependency now.' });
+  const fresh = await buildMemoryContext(ctx, { collection: 'shared', topic: 'snapshot rule' });
+  assert.ok(fresh.text.includes('rewritten'));
+  assert.ok(!fresh.text.includes('needs the base'));
+  assert.ok(!ids(fresh.text).includes('snap.base') || !fresh.text.includes('Required dependencies'));
+});
+
+test('MCP tools never expose include_deleted: only the owner-side API can read history before a logical delete', async () => {
+  const out = await client.call('get_fact', { collection: 'shared', id: 'x', valid_at: '2025-01-05', include_deleted: true });
+  assert.equal(out.error, 'INVALID_ARGUMENTS');
+  assert.ok(!('include_deleted' in TOOLS.find(t => t.name === 'get_fact').inputSchema.properties));
 });

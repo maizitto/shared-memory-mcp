@@ -91,9 +91,9 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `import file.md` | Markdown to proposals (7-day expiry in local mode) |
 | `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
 | `doctor`, `changes`, `context` | [Living memory](docs/living-memory.md): read-only health check (duplicates, conflicts, stale), incremental changes, a context block within an estimated token budget |
-| `keys`, `verify` | [Signed ledger](docs/evolution-0.9.md): ES256 signing keys with a local keystore, automatic signing on approval, receipt hash-chain verification (`--strict` fails on unsigned receipts) |
+| `keys`, `verify` | [Signed ledger](docs/evolution-0.9.md): ES256 signing keys with a local keystore, automatic signing on approval and purge events, receipt/purge hash-chain verification (`--strict` fails on unsigned receipts or purges) |
 | `verify-evidence`, `as-of`, `layer`, `git` | [0.9 evolution](docs/evolution-0.9.md): evidence drift and workspace witnesses, bitemporal reads, layered overlays, deterministic Git team ledger (`export` / `diff` / `import`) |
-| `sync` | [Signed sync](docs/evolution-0.9.md): pull/push attested receipts with a `/memory/sync` endpoint; token from env or file, never printed |
+| `sync` | [Signed sync](docs/evolution-0.9.md): pull/push attested receipts and signed purge events with a `/memory/sync` endpoint (dedicated `memory:sync` scope); token from env or file, never printed |
 | `purge <id>` | Erase a fact for good |
 
 ## Local or cloud
@@ -119,8 +119,8 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - **Local search is lexical out of the box.** It finds words (BM25) and IDs by default; paraphrases and cross-language queries need embeddings, either via optional local [Ollama](docs/local.md#search) (`--ollama bge-m3`) or in the cloud mode.
 - **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
   a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
-- **Experimental.** Tested on macOS (arm64, Node 22.22.2); Ubuntu CI (Node 22.22.2 and 24.x) was observed through 0.7.0 and has not yet been observed for 0.8.0; Windows is untested. The cloud mode was verified on fresh resources
-  in the author's account with fictional data and has not been independently reviewed. No independent security audit.
+- **Experimental.** Tested on macOS (arm64, Node 22.22.2); Ubuntu CI (Node 22.22.2 and 24.x) was observed through 0.7.0 and has not yet been observed for 0.9.0; Windows is untested. The cloud mode was verified on fresh resources
+  in the author's account with fictional data and has not been independently reviewed. No independent external security audit.
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
 
@@ -128,13 +128,13 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 
 Full engineering guide, recorded results and honest limits: [0.9 evolution](docs/evolution-0.9.md).
 
-- **Signed and tamper-evident ledger**: ES256 (P-256) receipt signatures over a per-collection SHA-256 hash chain, with a local keystore (mode 0600/0700, optional PBKDF2 + AES-256-GCM passphrase), a pluggable signer contract (`local/keys.mjs`), an external command signer bridge (`local/external-signer.mjs`) and a macOS Secure Enclave / Touch ID helper source for the same contract, `keys init|list|revoke`, and `verify [--strict]`. Reads support `off`, `advisory` and `strict` attestation modes (`TAMPERED_RECORD` withholds altered records). External key registration is programmatic, the hardware helper is not exercised by Node CI, and whole-database replacement resistance and bulk signing of legacy receipts are not implemented yet.
-- **Evidence-bound memory and drift detection**: optional `links` (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) and deterministic `witnesses` (`fact_version`, workspace file/hash/JSON/substring checks) bound into the approval digest without changing legacy digests; safe workspace evaluator; `verify-evidence`, `doctor --workspace` and `npm run eval:evidence -- --check` (9/9, precision 1.00, recall 1.00).
+- **Signed and tamper-evident ledger**: ES256 (P-256) signatures over a per-collection SHA-256 hash chain of canonical JSON inputs (`prev_hash` as the last field) with a v2 envelope binding `seq`, `key_id`, `alg` and `signed_at_ms`; signed purge events share the same sequence (`memory_purge_attestations`). Local keystore (mode 0600/0700, optional PBKDF2 + AES-256-GCM passphrase), pluggable signer contract (`local/keys.mjs`), external command signer bridge (`local/external-signer.mjs`) and a macOS Secure Enclave / Touch ID helper source for the same contract, `keys init|list|revoke`, and `verify [--strict]`. Normal `review`, `review --web`, Studio and CLI/Studio `purge` entry points sign automatically when an active key is configured. Reads support `off`, `advisory` and `strict` attestation modes; `strict` covers tools, resources, prompts and changes (`TAMPERED_RECORD` withholds altered or unsigned records, with blocked counts on filtered lists). External key registration is programmatic, the hardware helper is not exercised by Node CI, and whole-database replacement resistance and bulk signing of legacy receipts are not implemented yet. No independent external security audit.
+- **Evidence-bound memory and drift detection**: optional `links` (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) and deterministic `witnesses` (`fact_version`, workspace file/hash/JSON/substring checks) bound into the approval digest without changing legacy digests; terminal, web-review, Studio Inbox and cloud review previews show links and witnesses escaped before the digest; safe workspace evaluator; `verify-evidence`, `doctor --workspace` and `npm run eval:evidence -- --check` (9/9, precision 1.00, recall 1.00).
 - **Calibrated abstention**: opt-in, model-free policy for semantic/hybrid retrieval and `npm run eval:abstention`. On Holdout v2 it raises abstention from 2/5 to 4/5 with Recall@3 unchanged (0.955); on Holdout v3 it raises abstention from 20/52 to 28/52 but lowers Recall@3 from 0.996 to 0.867. The check reports that recall guard as failed rather than hiding the trade-off.
-- **Bitemporal reads and context compiler**: `as_of` (`valid_at` / `recorded_at`) on MCP `get_fact`/`list_facts` and `shared-memory as-of`; transitive `depends_on` closure in `context` with a deterministic compile manifest; local-only usage telemetry (`doctor --usage`).
-- **Zero-trust signed sync**: opt-in Worker `/memory/sync` (`MEMORY_SYNC_ENABLED=true`) using `shared-memory-signed-delta-v1`; every signature, chain link and payload digest is verified before any write, purge tombstones carry no text, and divergent writes become pending `sync:conflict` proposals rather than overwrites. CLI `sync --remote ... [--direction pull|push|both]` with token from `--token-file` or an env variable (never printed; missing token exits 2).
+- **Bitemporal reads and context compiler**: `as_of` (`valid_at` / `recorded_at`) on MCP `get_fact`/`list_facts` and `shared-memory as-of`; logically deleted facts are absent for `memory:read` callers, while an owner-side `include_deleted` option requiring `memory:approve` can inspect pre-delete history and is not exposed on MCP tools; transitive `depends_on` closure in `context` with a deterministic compile manifest; local-only usage telemetry (`doctor --usage`).
+- **Zero-trust signed sync**: opt-in Worker `/memory/sync` (`MEMORY_SYNC_ENABLED=true`) using `shared-memory-signed-delta-v1`; a replica peer needs the dedicated `memory:sync` scope plus per-collection grants. Every v2 signature, chain link and payload or purge hash is verified before any write, signed purge events remove text on receivers and require `memory:purge`, unsigned redacted history is refused, and divergent writes become pending `sync:conflict` proposals rather than overwrites. CLI `sync --remote ... [--direction pull|push|both] [--owner-id ID]` with token from `--token-file` or an env variable (never printed; missing token exits 2).
 - **Layered overlays and Git-backed team ledger**: `layer resolve` across an ordered collection stack with override provenance; deterministic `.memory/ledger.jsonl` via `git export|diff|import`, where import only creates pending proposals.
-- **Configurable collection capacity**: per-collection `memory_collection_settings` (default 200, up to 10,000) enforced by the ledger trigger and write path; CLI `status` still displays the default 200.
+- **Configurable collection capacity**: per-collection `memory_collection_settings` (default 200, up to 10,000) enforced by the ledger trigger and write path; CLI `capacity` shows or sets it, `status` displays the configured capacity, and the derived lexical index snapshot scales with the configured capacity rather than a fixed 201-fact limit.
 
 ## What's new in 0.8.0
 
@@ -556,7 +556,7 @@ identity and the vector backend are simulated. `build` uses `--dry-run`; `check`
 checks fixtures, schema, links and the public bundle boundary.
 
 The initial scope is one owner and their clients, up to 200 non-deleted fact IDs
-per collection and 8,000 UTF-16 code units per text. Reads and searches are bounded.
+per collection by default (configurable up to 10,000) and 8,000 UTF-16 code units per text. Reads and searches are bounded.
 An empty search result does not prove a fact is absent. Full-load cloud capacity
 and ongoing costs still need qualification.
 

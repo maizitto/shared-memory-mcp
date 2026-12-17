@@ -146,8 +146,12 @@ export async function verifyLocalDatabase(db, { collections, owner = LOCAL_OWNER
   const cols = collections ?? [];
   const results = [];
   for (const collection of cols) results.push({ collection, ...await verifyCollectionChain(db, owner, collection) });
-  const statuses = results.map(r => r.status);
-  const status = statuses.includes('tampered') ? 'tampered' : statuses.includes('partial') ? 'partial'
-    : statuses.includes('unsigned') ? 'unsigned' : 'verified';
+  const tampered = results.some(r => r.status === 'tampered');
+  const verified = results.reduce((n, r) => n + (Number(r.verified_count) || 0) + (Number(r.purged_count) || 0), 0);
+  const unsigned = results.reduce((n, r) => n + (Number(r.unsigned_count) || 0), 0);
+  const status = tampered ? 'tampered'
+    : verified > 0 && unsigned > 0 ? 'partial'
+    : unsigned > 0 ? 'unsigned'
+    : 'verified';
   return { ok: status === 'verified', status, collections: results };
 }

@@ -102,18 +102,36 @@ test('validity window: future valid_from and expires_at are enforced against val
  assert.deepEqual(outside.facts, []);
 });
 
-test('logical delete: history before the delete is visible, after the delete the fact is absent', async () => {
+test('H3: a logically deleted fact is NOT_FOUND for memory:read readers; the owner can inspect pre-delete history explicitly', async () => {
  await putFact({ request_id: 'd-1', fact_id: 'removed', content: 'fictional-removed-v1', recorded_at_ms: T1 });
  await deleteFact({ request_id: 'd-2', fact_id: 'removed', version: 1, recorded_at_ms: T2 });
+ const OWNER = { owner_id: 'owner-demo', subject: 'owner-review', collections: ['shared', 'other'], scopes: ['memory:read', 'memory:approve'] };
+ const at = { collection: 'shared', id: 'removed', valid_at: '2020-06-01T00:00:00Z' };
+ const list = { collection: 'shared', valid_at: '2020-06-01T00:00:00Z' };
 
- await assert.rejects(getFactAsOf(db, WRITER, { collection: 'shared', id: 'removed', valid_at: '2020-06-01T00:00:00Z', recorded_at: isoT(T1 - 1) }), error('NOT_FOUND'));
- const before = await getFactAsOf(db, WRITER, { collection: 'shared', id: 'removed', valid_at: '2020-06-01T00:00:00Z', recorded_at: isoT(T1) });
+ // reader: same contract as get_fact, whatever recorded_at says
+ for (const recorded_at of [isoT(T1 - 1), isoT(T1), isoT(T2), undefined]) {
+  await assert.rejects(getFactAsOf(db, WRITER, { ...at, recorded_at }), error('NOT_FOUND'));
+  assert.deepEqual((await listFactsAsOf(db, WRITER, { ...list, recorded_at })).facts, []);
+ }
+ await assert.rejects(getFactAsOf(db, WRITER, { ...at, recorded_at: isoT(T1), include_deleted: false }), error('NOT_FOUND'));
+ // include_deleted needs memory:approve on top of memory:read
+ await assert.rejects(getFactAsOf(db, WRITER, { ...at, recorded_at: isoT(T1), include_deleted: true }), error('FORBIDDEN'));
+ await assert.rejects(listFactsAsOf(db, WRITER, { ...list, recorded_at: isoT(T1), include_deleted: true }), error('FORBIDDEN'));
+ await assert.rejects(getFactAsOf(db, OWNER, { ...at, include_deleted: 'yes' }), error('INVALID_ARGUMENTS'));
+ // owner/reviewer with include_deleted: history before the delete, never after it
+ await assert.rejects(getFactAsOf(db, OWNER, { ...at, recorded_at: isoT(T1 - 1), include_deleted: true }), error('NOT_FOUND'));
+ const before = await getFactAsOf(db, OWNER, { ...at, recorded_at: isoT(T1), include_deleted: true });
  assert.equal(before.content, 'fictional-removed-v1');
  assert.equal(before.deleted_now, true);
  assert.equal(before.current_version, 2);
- await assert.rejects(getFactAsOf(db, WRITER, { collection: 'shared', id: 'removed', valid_at: '2020-06-01T00:00:00Z', recorded_at: isoT(T2) }), error('NOT_FOUND'));
- assert.equal((await listFactsAsOf(db, WRITER, { collection: 'shared', valid_at: '2020-06-01T00:00:00Z', recorded_at: isoT(T1) })).facts.length, 1);
- assert.deepEqual((await listFactsAsOf(db, WRITER, { collection: 'shared', valid_at: '2020-06-01T00:00:00Z', recorded_at: isoT(T2) })).facts, []);
+ await assert.rejects(getFactAsOf(db, OWNER, { ...at, recorded_at: isoT(T2), include_deleted: true }), error('NOT_FOUND'));
+ assert.equal((await listFactsAsOf(db, OWNER, { ...list, recorded_at: isoT(T1), include_deleted: true })).facts.length, 1);
+ assert.deepEqual((await listFactsAsOf(db, OWNER, { ...list, recorded_at: isoT(T2), include_deleted: true })).facts, []);
+ // a purge stays unreadable even for the owner
+ await purgeFact(db, { ...OWNER, scopes: [...OWNER.scopes, 'memory:purge'] }, { collection: 'shared', fact_id: 'removed' }, T3);
+ await assert.rejects(getFactAsOf(db, OWNER, { ...at, recorded_at: isoT(T1), include_deleted: true }), error('NOT_FOUND'));
+ assert.deepEqual((await listFactsAsOf(db, OWNER, { ...list, recorded_at: isoT(T1), include_deleted: true })).facts, []);
 });
 
 test('purge never leaks text even when recorded_at precedes the purge', async () => {

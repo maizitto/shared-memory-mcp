@@ -71,6 +71,11 @@ export function parseCollections(input) {
   return out;
 }
 
+const sortCollections = rows => {
+  const cols = rows.map(r => r.collection_id).filter(Boolean).sort((a, b) => a === DEFAULT_COLLECTION ? -1 : b === DEFAULT_COLLECTION ? 1 : a.localeCompare(b));
+  return cols.length ? cols : [DEFAULT_COLLECTION];
+};
+
 /** Return all collections with stored facts or pending proposals in this database ("shared" first when present). */
 export async function discoverCollections(db, owner = LOCAL_OWNER, now = Date.now()) {
   const rows = (await db.prepare(`SELECT DISTINCT collection_id FROM (
@@ -78,8 +83,21 @@ export async function discoverCollections(db, owner = LOCAL_OWNER, now = Date.no
     UNION
     SELECT collection_id FROM memory_proposals WHERE owner_id=? AND status='pending' AND expires_at_ms>?
   )`).bind(owner, owner, now).all()).results ?? [];
-  const cols = rows.map(r => r.collection_id).filter(Boolean).sort((a, b) => a === DEFAULT_COLLECTION ? -1 : b === DEFAULT_COLLECTION ? 1 : a.localeCompare(b));
-  return cols.length ? cols : [DEFAULT_COLLECTION];
+  return sortCollections(rows);
+}
+
+/** Collections that also appear in the receipt/purge ledger, for verify after only deletes or purges. */
+export async function discoverReceiptCollections(db, owner = LOCAL_OWNER, now = Date.now()) {
+  const rows = (await db.prepare(`SELECT DISTINCT collection_id FROM (
+    SELECT collection_id FROM memory_facts WHERE owner_id=?
+    UNION
+    SELECT collection_id FROM memory_proposals WHERE owner_id=? AND status='pending' AND expires_at_ms>?
+    UNION
+    SELECT collection_id FROM memory_receipts WHERE owner_id=?
+    UNION
+    SELECT collection_id FROM memory_purges WHERE owner_id=?
+  )`).bind(owner, owner, now, owner, owner).all()).results ?? [];
+  return sortCollections(rows);
 }
 
 export function defaultDatabasePath(env = process.env) {
@@ -138,6 +156,16 @@ export class LocalDb {
 
   async init() {
     for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA, LOCAL_USAGE_SCHEMA]) await this.prepare(sql).run();
+    // Databases created by 0.8.0 keep the old fixed guard (>=200) because CREATE TRIGGER IF NOT EXISTS preserves it.
+    // Replace it atomically so there is never a window without a commit guard.
+    const guard = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='memory_commit_guard'").get();
+    if (guard && !String(guard.sql).includes('memory_collection_settings')) {
+      const newGuard = SCHEMA.find(sql => /CREATE TRIGGER IF NOT EXISTS memory_commit_guard\b/.test(sql));
+      if (newGuard) await this.batch([
+        this.prepare('DROP TRIGGER memory_commit_guard'),
+        this.prepare(newGuard)
+      ]);
+    }
     // Backfill only when installing the local triggers. Opening an existing file
     // must not finish another process's running leases or cancel queued retries.
     if (!this.raw.prepare("SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='local_job_done'").get()) {

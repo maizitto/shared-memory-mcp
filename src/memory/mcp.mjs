@@ -41,6 +41,8 @@ export async function callMemoryTool(name,args,{db,principal,embedding,vectors,r
 /** Bitemporal reads are opt-in: valid_at selects them; recorded_at alone, or valid_at with a version, is refused. */
 function asOfArgs(args,single){
  if(!args||typeof args!=='object'||Array.isArray(args))return false;
+ // include_deleted (history before a logical delete) is an owner-side capability: never reachable through MCP tools.
+ if(args.include_deleted!==undefined)throw new MemoryError('INVALID_ARGUMENTS');
  if(args.valid_at===undefined){if(args.recorded_at!==undefined)throw new MemoryError('INVALID_ARGUMENTS');return false;}
  if(single&&args.version!==undefined)throw new MemoryError('INVALID_ARGUMENTS');
  return true;

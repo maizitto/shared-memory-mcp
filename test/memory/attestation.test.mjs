@@ -6,6 +6,7 @@ import { LocalD1, writer } from './testkit.mjs';
 import { proposeFact, approveProposal, commitProposal, MemoryError } from '../../src/memory/ledger.mjs';
 import { RETENTION_SCHEMA, purgeFact } from '../../src/memory/retention.mjs';
 import {
+  attachPurgeAttestation, canonicalSignaturePayload, canonicalPurgeInput, computePurgeChainHash, signEnvelope, verifyEnvelope,
   ATTESTATION_ALG, GENESIS_HASH, ATTESTATION_MODES, generateOwnerKeyPair, importPublicKey, importPrivateKey, canonicalReceiptInput, computeChainHash,
   signChainHash, verifyChainHashSignature, registerOwnerKey, listOwnerKeys, revokeOwnerKey, attachReceiptAttestation, verifyCollectionChain, verifyFactAttestation,
 } from '../../src/memory/attestation.mjs';
@@ -195,15 +196,21 @@ test('purging a signed fact keeps the chain intact as a tombstone; later facts s
   for (const id of [r1, r2, r3]) await sign(id);
   await purgeFact(db, owner, { collection: COL, fact_id: 'fact-b' });
   assert.equal(one("SELECT digest FROM memory_receipts WHERE request_id='r2'").digest, 'purged');
+  // an unsigned purge proves nothing about who authorised it: partial, never verified
   let r = await verify();
-  assert.equal(r.status, 'verified'); assert.equal(r.ok, true); assert.equal(r.verified_count, 2); assert.equal(r.purged_count, 1);
-  assert.deepEqual(r.links.map(l => l.status), ['verified', 'purged_tombstone', 'verified']);
-  const v = await verifyFactAttestation(db, OWNER, COL, 'fact-b', 1);
-  assert.equal(v.status, 'verified'); assert.equal(v.purged_tombstone, true);
-  const r4 = await write(put('r4', 'fact-d', 'Fictional delta note.'));
-  await sign(r4);
+  assert.equal(r.status, 'partial'); assert.ok(codes(r).includes('UNSIGNED_PURGE'));
+  const p = await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-b', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: 1000 });
+  assert.equal(p.seq, 4);
   r = await verify();
-  assert.equal(r.status, 'verified'); assert.equal(r.verified_count, 3); assert.equal(r.purged_count, 1); assert.equal(r.tip_seq, 4);
+  assert.equal(r.status, 'verified'); assert.equal(r.ok, true); assert.equal(r.verified_count, 2); assert.equal(r.purged_count, 1);
+  assert.deepEqual(r.links.map(l => l.status), ['verified', 'purged_tombstone', 'verified', 'purge_event']);
+  const v = await verifyFactAttestation(db, OWNER, COL, 'fact-b', 1);
+  assert.equal(v.status, 'purged'); assert.equal(v.purged_tombstone, true); assert.equal(v.purge_attested, true);
+  const r4 = await write(put('r4', 'fact-d', 'Fictional delta note.'));
+  const s4 = await sign(r4);
+  assert.equal(s4.seq, 5); assert.equal(s4.prev_hash, p.chain_hash); // receipt and purge events share one sequence
+  r = await verify();
+  assert.equal(r.status, 'verified'); assert.equal(r.verified_count, 3); assert.equal(r.purged_count, 1); assert.equal(r.tip_seq, 5);
   assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-d', 1)).status, 'verified');
   await assert.rejects(attachReceiptAttestation(db, { owner_id: OWNER, collection_id: COL, request_id: 'r2', key_id: kp.key_id, private_jwk: kp.private_jwk }), error('RECEIPT_PURGED'));
   // faking a tombstone does not hide tampering: a receipt marked purged without a purge record fails
@@ -245,4 +252,56 @@ test('the attestation module is Worker-safe: no Node built-in imports, no Buffer
     const src = readFileSync(new URL(`../../src/memory/${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /node:|Buffer|require\(/);
   }
+});
+
+test('H6: the signature binds seq, key id, algorithm and signing time; kinds cannot be swapped', async () => {
+  const [r1] = [await write(put('r1', 'fact-a', 'Fictional alpha note.'))];
+  await sign(r1, 1000);
+  assert.equal((await verify()).status, 'verified');
+  db.raw.prepare("UPDATE memory_receipt_attestations SET signed_at_ms=1500 WHERE request_id='r1'").run();
+  assert.ok(codes(await verify()).includes('SIGNATURE_INVALID'));
+  const env = { v: 2, kind: 'receipt', chain_hash: 'a'.repeat(64), seq: 1, key_id: kp.key_id, alg: 'ES256', signed_at_ms: 10 };
+  assert.equal(canonicalSignaturePayload(env), JSON.stringify(env));
+  const sig = await signEnvelope(kp.private_jwk, env);
+  assert.equal(await verifyEnvelope(kp.public_jwk, env, sig), true);
+  for (const bad of [{ seq: 2 }, { kind: 'purge' }, { signed_at_ms: 11 }, { key_id: 'k-other' }, { chain_hash: 'b'.repeat(64) }]) assert.equal(await verifyEnvelope(kp.public_jwk, { ...env, ...bad }, sig), false);
+  assert.throws(() => canonicalSignaturePayload({ ...env, v: 1 }), error('INVALID_ARGUMENTS'));
+  await assert.rejects(sign(await write(put('r9', 'fact-z', 'Fictional zeta note.')), 100), error('KEY_NOT_YET_VALID'));
+});
+
+test('C1/H1: purge events are signed, bind their fields, and advance the unified sequence', async () => {
+  const ids = [await write(put('r1', 'fact-a', 'Fictional alpha note.')), await write(put('r2', 'fact-b', 'Fictional beta note.'))];
+  for (const id of ids) await sign(id);
+  await purgeFact(db, owner, { collection: COL, fact_id: 'fact-a' });
+  const p = await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-a', key_id: kp.key_id, signer: async h => signChainHash(kp.private_jwk, h), signed_at_ms: 2000 });
+  assert.equal(p.seq, 3);
+  const row = one("SELECT * FROM memory_purges WHERE fact_id='fact-a'");
+  assert.equal(p.chain_hash, await computePurgeChainHash(row, ids.length ? one('SELECT chain_hash FROM memory_receipt_attestations WHERE seq=2').chain_hash : ''));
+  assert.match(canonicalPurgeInput(row, GENESIS_HASH), /^\{"kind":"purge","owner_id":"owner-demo","collection_id":"shared","fact_id":"fact-a","last_version":1,/);
+  await assert.rejects(attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-a', key_id: kp.key_id, private_jwk: kp.private_jwk }), error('ALREADY_ATTESTED'));
+  await assert.rejects(attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-b', key_id: kp.key_id, private_jwk: kp.private_jwk }), error('NOT_FOUND'));
+  assert.equal((await verify()).status, 'verified');
+  db.raw.prepare("UPDATE memory_purges SET purged_by='someone-else' WHERE fact_id='fact-a'").run();
+  assert.ok(codes(await verify()).includes('PURGE_HASH_MISMATCH'));
+  db.raw.prepare("UPDATE memory_purges SET purged_by=? WHERE fact_id='fact-a'").run(row.purged_by);
+  db.raw.prepare("UPDATE memory_facts SET deleted=0 WHERE id='fact-a'").run();
+  assert.ok(codes(await verify()).includes('HEAD_STATE_MISMATCH'));
+});
+
+test('H5: head rollback, missing head and version metadata mismatch are detected', async () => {
+  const [r1, r2, r3] = [await write(put('r1', 'fact-a', 'Fictional alpha note.')), await write(put('r2', 'fact-b', 'Fictional beta note.')), await write(put('r3', 'fact-a', 'Fictional alpha note, revised.', 1))];
+  for (const id of [r1, r2, r3]) await sign(id);
+  assert.equal((await verify()).status, 'verified');
+  db.raw.prepare("UPDATE memory_versions SET actor='forged' WHERE fact_id='fact-b'").run();
+  assert.ok(codes(await verify()).includes('VERSION_METADATA_MISMATCH'));
+  db.raw.prepare("UPDATE memory_versions SET actor=(SELECT actor FROM memory_receipts WHERE request_id='r2') WHERE fact_id='fact-b'").run();
+  assert.equal((await verify()).status, 'verified');
+  db.raw.prepare("UPDATE memory_versions SET recorded_at_ms=recorded_at_ms+5 WHERE fact_id='fact-b'").run();
+  assert.ok(codes(await verify()).includes('VERSION_METADATA_MISMATCH'));
+  db.raw.prepare("UPDATE memory_versions SET recorded_at_ms=recorded_at_ms-5 WHERE fact_id='fact-b'").run();
+  db.raw.prepare("UPDATE memory_facts SET version=1 WHERE id='fact-a'").run();
+  assert.ok(codes(await verify()).includes('HEAD_VERSION_ROLLBACK'));
+  db.raw.prepare("UPDATE memory_facts SET version=2 WHERE id='fact-a'").run();
+  db.raw.prepare("DELETE FROM memory_facts WHERE id='fact-b'").run();
+  assert.ok(codes(await verify()).includes('MISSING_HEAD'));
 });

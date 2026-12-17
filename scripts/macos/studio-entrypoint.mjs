@@ -87,7 +87,7 @@ try {
   process.exit(1);
 }
 
-const { defaultDatabasePath, openLocalDb, discoverCollections } = await import('../../local/db.mjs');
+const { defaultDatabasePath, defaultKeysDir, openLocalDb, discoverCollections } = await import('../../local/db.mjs');
 const { startStudioServer } = await import('../../local/studio-server.mjs');
 const { validateOllamaHost } = await import('../../local/ollama.mjs');
 const { ownerPrincipal } = await import('../../local/runtime.mjs');
@@ -103,6 +103,7 @@ try { if (ollamaModel) validateOllamaHost(ollamaHost, { allowRemote: false }); }
 }
 
 const dbPath = options.testDb ?? defaultDatabasePath();
+const keysDir = process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir();
 let db;
 let server = null;
 let starting = false;
@@ -174,7 +175,8 @@ async function startServer({ initial = false } = {}) {
       openBrowser: false,
       log: () => {},
       handleSigint: false,
-      nativeWrapper: true
+      nativeWrapper: true,
+      keysDir
     });
     if (shuttingDown) {
       try { await started.close(); } catch { /* shutting down */ }

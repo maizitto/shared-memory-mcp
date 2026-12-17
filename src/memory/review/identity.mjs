@@ -3,6 +3,10 @@ import { identifier } from '../ledger.mjs';
 
 export const CLIENT_SCOPES = Object.freeze(['memory:read', 'memory:write']);
 export const REVIEW_SCOPE = 'memory:approve';
+/** Registered once in memory_clients.scopes, this marks a client as a replica peer. It is never part of CLIENT_SCOPES, so /memory/mcp ignores it. */
+export const SYNC_SCOPE = 'memory:sync';
+/** What a sync client may be granted per collection, still limited by its registered ceiling and grant rows. */
+export const SYNC_GRANT_SCOPES = Object.freeze(['memory:read', 'memory:approve', 'memory:purge']);
 /** Owner-session capabilities: approve or reject proposals, purge facts, export collections. Restore is operator-only. */
 export const OWNER_SCOPES = Object.freeze([REVIEW_SCOPE, 'memory:purge', 'memory:export']);
 
@@ -47,6 +51,26 @@ export function grantPrincipal(config, client, grants) {
     if (scopes.length) out[grant.collection_id] = scopes;
   }
   return { owner_id: config.userId, subject: `connection:${client.id}`, grants: out };
+}
+
+/** True when the registered client is a replica peer (memory:sync in its D1 scopes). */
+export const isSyncClient = client => !!client && typeof client.scopes === 'string' && client.scopes.split(' ').includes(SYNC_SCOPE);
+
+/**
+ * Principal for POST/GET /memory/sync only (never /memory/mcp). Requires memory:sync on the registered client; then the
+ * explicit per-collection grants (read, approve, purge) within the client's own scope ceiling apply, limited to the
+ * configured collections. Ordinary MCP clients, which only ever hold memory:read/memory:write, get null.
+ */
+export function syncPrincipal(config, client, grants) {
+  if (!isSyncClient(client) || typeof client.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(client.id)) return null;
+  const ceiling = client.scopes.split(' '), out = {};
+  for (const grant of grants ?? []) {
+    if (!config.collections.includes(grant.collection_id) || typeof grant.scopes !== 'string') continue;
+    const given = grant.scopes.split(' ');
+    const scopes = SYNC_GRANT_SCOPES.filter(scope => ceiling.includes(scope) && given.includes(scope));
+    if (scopes.length) out[grant.collection_id] = scopes;
+  }
+  return { owner_id: config.userId, subject: `sync:${client.id}`, grants: out };
 }
 
 /** Only a browser session proven by the configured GitHub owner can approve, purge or export. */

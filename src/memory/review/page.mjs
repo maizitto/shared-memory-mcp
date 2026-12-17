@@ -20,6 +20,27 @@ export const signedInPage = (next = null) => doc('Sign-in verified', `<h1>Sign-i
 
 export const messagePage = (title, text) => doc(title, `<h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/review">Back to review</a></p>`);
 
+function evidenceSection(command) {
+  const parts = [];
+  if (Array.isArray(command.links)) {
+    const items = command.links.length
+      ? command.links.map(link => `<li>${esc(String(link?.type ?? ''))} -&gt; ${esc(String(link?.target_id ?? ''))}</li>`).join('')
+      : '<li>(none)</li>';
+    parts.push(`<h4>Links</h4><ul>${items}</ul>`);
+  }
+  if (Array.isArray(command.witnesses)) {
+    const items = command.witnesses.length
+      ? command.witnesses.map(witness => {
+        const fields = Object.entries(witness ?? {}).filter(([key]) => key !== 'kind')
+          .map(([key, value]) => ` <code>${esc(key)}=${esc(typeof value === 'string' ? JSON.stringify(value) : JSON.stringify(value) ?? String(value))}</code>`).join('');
+        return `<li>${esc(String(witness?.kind ?? ''))}${fields}</li>`;
+      }).join('')
+      : '<li>(none)</li>';
+    parts.push(`<h4>Witnesses</h4><ul>${items}</ul>`);
+  }
+  return parts.join('');
+}
+
 function versionLine(row) {
   const current = row.head_version === null ? 'none' : `v${row.head_version}${row.head_deleted ? ' (deleted)' : ''}`;
   return `from v${row.expected_version} to v${row.expected_version + 1}; current: ${current}`;
@@ -47,6 +68,7 @@ function card(row, csrf) {
 <p>Approving immediately saves this exact content. Rejecting immediately deletes the proposal text. Without a decision, the proposal expires and is deleted.</p>`;
   }
   return `<article id="p-${esc(row.id)}"><h3>${esc(row.collection_id)} / ${esc(row.fact_id)}: ${esc(kind)}</h3><dl>${details.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+${put ? evidenceSection(command) : ''}
 ${put ? `<h4>Proposed content</h4><pre>${esc(command.content)}</pre>` : ''}
 ${head ? `<h4>${put ? 'Current content' : 'Content to be hidden'} (v${esc(row.head_version)})</h4><pre>${esc(head.content)}</pre>` : ''}
 <details><summary>Exact command and digest</summary><pre>${esc(JSON.stringify(command, null, 2))}</pre>

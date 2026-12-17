@@ -6,9 +6,11 @@
  */
 import { approveAndWrite, authorize, getCollectionCapacity, identifier, proposeFact, MemoryError, MAX_CONTENT, MAX_BATCH_APPROVALS } from '../../src/memory/ledger.mjs';
 import { discardProposal, purgeFact } from '../../src/memory/retention.mjs';
+import { attachPurgeAttestation } from '../../src/memory/attestation.mjs';
 import { listPending, approve, reject, reviseAndApprove, approveShown } from '../review.mjs';
 import { assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from '../runtime.mjs';
 import { signReceiptsForProposals, loadLocalSigner } from '../keys.mjs';
+import { purgeUsageForFact } from '../usage.mjs';
 import { importMarkdown } from '../import.mjs';
 import { parseMarkdown } from '../markdown.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings, validateOllamaHost, DEFAULT_OLLAMA_HOST } from '../ollama.mjs';
@@ -38,21 +40,53 @@ function expectedVersion(value) {
   if (!/^\d{1,9}$/.test(text)) throw new StudioError('INVALID_INPUT', { field: 'expected_version' });
   return Number(text);
 }
-const head = (db, owner, collection, id) => db.prepare('SELECT version, deleted FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(owner, collection, id).first();
+const head = (db, owner, collection, id) => db.prepare(`SELECT f.version,f.deleted,v.payload_json FROM memory_facts f
+  LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+  WHERE f.owner_id=? AND f.collection_id=? AND f.id=?`).bind(owner, collection, id).first();
 
 /**
  * Optional receipt signing. `options.signer` ({ key_id, sign }) wins; otherwise an active, unencrypted, unrevoked key in
- * `options.keysDir` is loaded. No key, an encrypted key without `options.passphrase`, or a revoked key means no signing
- * (identical to 0.8.0 behaviour): the receipt stays valid and simply shows up as unsigned in Overview.
+ * `options.keysDir` is loaded. No key, an encrypted key without `options.passphrase`, or a revoked key means no signing:
+ * the receipt stays valid and simply shows up as unsigned in Overview. The returned warning explains a failed attempt.
  */
 async function signerFrom(db, principal, options = {}) {
   let signer = options.signer ?? null;
+  let warning = null;
   if (!signer && options.keysDir) {
-    try { signer = await loadLocalSigner({ keysDir: options.keysDir, passphrase: options.passphrase }); } catch { signer = null; }
+    try { signer = await loadLocalSigner({ keysDir: options.keysDir, passphrase: options.passphrase }); }
+    catch (error) { signer = null; warning = error?.code ?? 'SIGNING_FAILED'; }
   }
-  if (!signer) return null;
+  if (!signer) return { signer: null, warning };
   const key = await db.prepare('SELECT revoked_at_ms FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(principal.owner_id, signer.key_id).first().catch(() => null);
-  return key && key.revoked_at_ms === null ? signer : null;
+  if (!key) return { signer: null, warning: warning ?? 'KEY_UNKNOWN' };
+  if (key.revoked_at_ms !== null) return { signer: null, warning: warning ?? 'KEY_REVOKED' };
+  return { signer, warning: null };
+}
+
+function withSigning(result, signing, options = {}) {
+  const requested = options && (options.signer !== undefined || options.keysDir !== undefined);
+  if (requested) {
+    result.signed = signing.signed === true;
+    if (signing.signing_warning) result.signing_warning = signing.signing_warning;
+  } else {
+    Object.defineProperty(result, 'signed', { value: signing.signed === true, enumerable: false, configurable: true });
+    if (signing.signing_warning) Object.defineProperty(result, 'signing_warning', { value: signing.signing_warning, enumerable: false, configurable: true });
+  }
+  return result;
+}
+
+async function proposalReceiptExists(db, owner, collection, proposalId) {
+  return !!(await db.prepare('SELECT 1 AS ok FROM memory_receipts WHERE owner_id=? AND collection_id=? AND proposal_id=?').bind(owner, collection, proposalId).first());
+}
+async function proposalAttested(db, owner, collection, proposalId) {
+  return !!(await db.prepare(`SELECT 1 AS ok FROM memory_receipts r JOIN memory_receipt_attestations a
+    ON a.owner_id=r.owner_id AND a.collection_id=r.collection_id AND a.request_id=r.request_id
+    WHERE r.owner_id=? AND r.collection_id=? AND r.proposal_id=?`).bind(owner, collection, proposalId).first());
+}
+async function versionAttested(db, owner, collection, factId, version) {
+  return !!(await db.prepare(`SELECT 1 AS ok FROM memory_receipts r JOIN memory_receipt_attestations a
+    ON a.owner_id=r.owner_id AND a.collection_id=r.collection_id AND a.request_id=r.request_id
+    WHERE r.owner_id=? AND r.collection_id=? AND r.fact_id=? AND r.version=?`).bind(owner, collection, factId, version).first());
 }
 
 /** Propose as the owner's own Studio session, approve at once, and never leave an approved-but-unwritten proposal behind. */
@@ -64,8 +98,18 @@ async function proposeAndWrite(db, principal, collection, command, options = {})
     await discardProposal(db, principal, { collection, proposal_id: created.proposal_id }).catch(() => {});
     throw new StudioError('VERSION_CONFLICT');
   }
-  const signer = await signerFrom(db, principal, options);
-  if (signer) await signReceiptsForProposals(db, { owner_id: principal.owner_id, collection_id: collection, proposalIds: [created.proposal_id], signer }).catch(() => {});
+  const signerState = await signerFrom(db, principal, options);
+  let signed = false, signing_warning = signerState.warning;
+  if (signerState.signer) {
+    try {
+      const out = await signReceiptsForProposals(db, { owner_id: principal.owner_id, collection_id: collection, proposalIds: [created.proposal_id], signer: signerState.signer });
+      signed = out.length > 0;
+      if (!signed && !signing_warning) signing_warning = 'SIGNING_FAILED';
+    } catch (error) {
+      signing_warning = error?.code ?? 'SIGNING_FAILED';
+    }
+  }
+  return { signed, ...(signing_warning && { signing_warning }) };
 }
 
 /** Create (expected_version 0) or update a fact. A stale expected_version is VERSION_CONFLICT; nothing is overwritten silently. */
@@ -83,12 +127,18 @@ export const saveFactDirect = guarded(undefined, async (db, principal, input, op
     const live = (await db.prepare('SELECT COUNT(*) AS n FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0').bind(owner, collection).first()).n;
     if (live >= await getCollectionCapacity(db, owner, collection)) throw new StudioError('CAPACITY_REACHED');
   }
+  const existing = current?.payload_json ? JSON.parse(current.payload_json) : {};
   const command = { fact_id: factId, operation: 'put', expected_version: expected, content, source };
   for (const key of ['observed_at', 'valid_from', 'expires_at']) {
     const value = optional(input[key]);
     if (value !== undefined) command[key] = value;
   }
-  try { await proposeAndWrite(db, principal, collection, command, options); }
+  if (input.links !== undefined) command.links = input.links;
+  else if (existing.links !== undefined) command.links = existing.links;
+  if (input.witnesses !== undefined) command.witnesses = input.witnesses;
+  else if (existing.witnesses !== undefined) command.witnesses = existing.witnesses;
+  let signing;
+  try { signing = await proposeAndWrite(db, principal, collection, command, options); }
   catch (error) {
     if (error instanceof MemoryError && ['INVALID_TIME', 'INVALID_VALIDITY'].includes(error.code)) {
       throw new StudioError(error.code, { field: error.code === 'INVALID_VALIDITY' ? 'expires_at' : 'valid_from' });
@@ -96,7 +146,8 @@ export const saveFactDirect = guarded(undefined, async (db, principal, input, op
     if (error instanceof MemoryError && error.code === 'INVALID_TEXT') throw new StudioError('INVALID_TEXT', { field: 'source' });
     throw error;
   }
-  return { ok: true, id: factId, collection, version: expected + 1 };
+  return { ok: true, id: factId, collection, version: expected + 1, signed: signing.signed === true,
+    ...(signing.signing_warning && { signing_warning: signing.signing_warning }) };
 });
 
 export const deleteFactDirect = guarded(undefined, async (db, principal, input, options = {}) => {
@@ -107,12 +158,13 @@ export const deleteFactDirect = guarded(undefined, async (db, principal, input, 
   if (!current) throw new StudioError('NOT_FOUND');
   if (current.deleted) throw new StudioError('DELETED_ID');
   if (current.version !== expected) throw new StudioError('VERSION_CONFLICT');
-  await proposeAndWrite(db, principal, collection, { fact_id: factId, operation: 'delete', expected_version: expected }, options);
-  return { ok: true, id: factId, collection, version: expected + 1 };
+  const signing = await proposeAndWrite(db, principal, collection, { fact_id: factId, operation: 'delete', expected_version: expected }, options);
+  return { ok: true, id: factId, collection, version: expected + 1, signed: signing.signed === true,
+    ...(signing.signing_warning && { signing_warning: signing.signing_warning }) };
 });
 
 /** Second step of a purge. The first step (preview) writes nothing. Also removes local vectors, as `shared-memory purge` does. */
-export const purgeFactDirect = guarded(undefined, async (db, principal, input) => {
+export const purgeFactDirect = guarded(undefined, async (db, principal, input, options = {}) => {
   if (input.confirm !== 'permanent') throw new StudioError('INVALID_INPUT', { field: 'confirm' });
   const collection = identifier(input.collection), factId = identifier(input.fact_id);
   const [owner] = authorize(principal, collection, 'memory:purge');
@@ -122,7 +174,19 @@ export const purgeFactDirect = guarded(undefined, async (db, principal, input) =
   if (current.version !== expected) throw new StudioError('VERSION_CONFLICT');
   const result = await purgeFact(db, principal, { collection, fact_id: factId });
   await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run();
-  return { ok: true, id: factId, collection, already_purged: result.already_purged };
+  try { await purgeUsageForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
+  const signerState = await signerFrom(db, principal, options);
+  let signed = false, signing_warning = signerState.warning;
+  if (!result.already_purged && signerState.signer) {
+    try {
+      await attachPurgeAttestation(db, { owner_id: owner, collection_id: collection, fact_id: factId, key_id: signerState.signer.key_id, signer: signerState.signer.sign });
+      signed = true;
+    } catch (error) {
+      signing_warning = error?.code ?? 'SIGNING_FAILED';
+    }
+  }
+  return withSigning({ ok: true, id: factId, collection, already_purged: result.already_purged },
+    { signed, ...(signing_warning && { signing_warning }) }, options);
 });
 
 async function findPending(db, principal, collection, proposalId) {
@@ -141,9 +205,26 @@ export const inboxApprove = guarded(undefined, async (db, principal, input, opti
   const p = await findPending(db, principal, input.collection, input.proposal_id);
   if (!p || p.problem) throw new StudioError('PROPOSAL_UNAVAILABLE');
   if (!safeEq(p.digest, digest)) throw new StudioError('DIGEST_MISMATCH');
-  const outcome = await approve(db, p, principal, { signer: await signerFrom(db, principal, options) ?? undefined });
-  if (outcome === 'saved') return { ok: true, outcome: 'saved' };
-  if (outcome.startsWith('approved but not written')) return { ok: true, outcome: 'approved_not_written' };
+  const signerState = await signerFrom(db, principal, options);
+  let outcome;
+  try {
+    outcome = await approve(db, p, principal, { signer: signerState.signer ?? undefined });
+  } catch (error) {
+    if (await proposalReceiptExists(db, principal.owner_id, p.collection, p.id)) {
+      return withSigning({ ok: true, outcome: 'saved' },
+        { signed: false, signing_warning: error?.code ?? signerState.warning ?? 'SIGNING_FAILED' }, options);
+    }
+    throw error;
+  }
+  if (outcome === 'saved') {
+    const signed = await proposalAttested(db, principal.owner_id, p.collection, p.id);
+    const warning = signerState.warning ?? (signerState.signer && !signed ? 'SIGNING_FAILED' : null);
+    return withSigning({ ok: true, outcome: 'saved' }, { signed, ...(warning && { signing_warning: warning }) }, options);
+  }
+  if (outcome.startsWith('approved but not written')) {
+    return withSigning({ ok: true, outcome: 'approved_not_written' },
+      { signed: false, ...(signerState.warning && { signing_warning: signerState.warning }) }, options);
+  }
   throw new StudioError('PROPOSAL_UNAVAILABLE');
 });
 
@@ -153,8 +234,27 @@ export const inboxEdit = guarded(undefined, async (db, principal, input, options
   const p = await findPending(db, principal, input.collection, input.proposal_id);
   if (!p || p.problem || p.command.operation !== 'put') throw new StudioError('PROPOSAL_UNAVAILABLE');
   if (!safeEq(p.digest, digest)) throw new StudioError('DIGEST_MISMATCH');
-  const outcome = await reviseAndApprove(db, p, content, principal, { signer: await signerFrom(db, principal, options) ?? undefined });
-  if (outcome === 'edited and saved') return { ok: true, outcome: 'edited' };
+  const signerState = await signerFrom(db, principal, options);
+  const expectedVersion = p.command.expected_version + 1;
+  let outcome;
+  try {
+    outcome = await reviseAndApprove(db, p, content, principal, { signer: signerState.signer ?? undefined });
+  } catch (error) {
+    if (await versionAttested(db, principal.owner_id, p.collection, p.command.fact_id, expectedVersion)) {
+      return withSigning({ ok: true, outcome: 'edited' }, { signed: true }, options);
+    }
+    if (await db.prepare(`SELECT 1 AS ok FROM memory_receipts WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?`)
+      .bind(principal.owner_id, p.collection, p.command.fact_id, expectedVersion).first()) {
+      return withSigning({ ok: true, outcome: 'edited' },
+        { signed: false, signing_warning: error?.code ?? signerState.warning ?? 'SIGNING_FAILED' }, options);
+    }
+    throw error;
+  }
+  if (outcome === 'edited and saved') {
+    const signed = await versionAttested(db, principal.owner_id, p.collection, p.command.fact_id, expectedVersion);
+    const warning = signerState.warning ?? (signerState.signer && !signed ? 'SIGNING_FAILED' : null);
+    return withSigning({ ok: true, outcome: 'edited' }, { signed, ...(warning && { signing_warning: warning }) }, options);
+  }
   throw new StudioError('VERSION_CONFLICT');
 });
 
@@ -178,8 +278,15 @@ export const inboxApproveAll = guarded(undefined, async (db, principal, input, o
   }
   const pending = await listPending(db, { ...principal, collections: [collection] });
   const matched = pending.filter(p => p.collection === collection && !p.problem && shown.has(`${p.id}:${p.digest}`));
-  const out = await approveShown(db, matched, principal, { signer: await signerFrom(db, principal, options) ?? undefined });
-  return { ok: true, written: out.written.length, approved_not_written: out.approved_not_written.length, skipped: shown.size - matched.length + out.skipped.length };
+  const signerState = await signerFrom(db, principal, options);
+  const out = await approveShown(db, matched, principal, { signer: signerState.signer ?? undefined });
+  let signed = out.written.length > 0;
+  for (const id of out.written) {
+    if (!await proposalAttested(db, principal.owner_id, collection, id)) { signed = false; break; }
+  }
+  const warning = signerState.warning ?? (signerState.signer && out.written.length && !signed ? 'SIGNING_FAILED' : null);
+  return withSigning({ ok: true, written: out.written.length, approved_not_written: out.approved_not_written.length,
+    skipped: shown.size - matched.length + out.skipped.length }, { signed, ...(warning && { signing_warning: warning }) }, options);
 });
 
 function importName(value) {

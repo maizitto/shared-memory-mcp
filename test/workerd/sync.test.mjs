@@ -9,15 +9,17 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import net from 'node:net';
 import { LocalDb } from '../../local/db.mjs';
-import { ownerPrincipal } from '../../local/runtime.mjs';
-import { createLocalKey, verifyLocalDatabase } from '../../local/keys.mjs';
 import { pullSignedDelta, pushSignedDelta } from '../../local/sync.mjs';
-import { saveFactDirect } from '../../local/studio/actions.mjs';
-import { registerOwnerKey } from '../../src/memory/attestation.mjs';
-import { MemoryError } from '../../src/memory/ledger.mjs';
+import { generateOwnerKeyPair, registerOwnerKey, attachReceiptAttestation, attachPurgeAttestation, verifyCollectionChain } from '../../src/memory/attestation.mjs';
+import { exportSignedDelta } from '../../src/memory/sync.mjs';
+import { purgeFact } from '../../src/memory/retention.mjs';
+import { MemoryError, proposeFact, approveProposal, commitProposal } from '../../src/memory/ledger.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const owner = ownerPrincipal({ collections: ['shared'] });
-const REGISTERED = `pmm_${'q'.repeat(43)}`;
+// The facade's owner identity: a local database syncing with it holds the ledger under this same owner id.
+const CLOUD_OWNER = 'github-12345';
+const owner = { owner_id: CLOUD_OWNER, subject: 'owner-review', collections: ['shared'], scopes: ['memory:read', 'memory:write', 'memory:approve', 'memory:purge'] };
+const tokenOf = c => `pmm_${c.repeat(43)}`;
+const PEER = tokenOf('s'), PEER_READER = tokenOf('r'), MCP_WRITER = tokenOf('w'), MCP_READER = tokenOf('q');
 let directory, child, base, logs = '', local = [];
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const admin = async body => {
@@ -27,8 +29,22 @@ const admin = async body => {
 };
 const error = code => e => e instanceof MemoryError && e.code === code;
 const newLocal = async () => { const db = await new LocalDb(':memory:').init(); local.push(db); return db; };
-const save = (db, id, content, options) => saveFactDirect(db, owner, { collection: 'shared', fact_id: id, content, expected_version: 0 }, options);
 const sync = (token, query = 'collection=shared', init = {}) => fetch(`${base}/memory/sync?${query}`, { ...init, headers: { ...(token && { authorization: `Bearer ${token}` }), ...init.headers }, signal: AbortSignal.timeout(10000) });
+const post = (token, body) => sync(token, '', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+let key, clock;
+const put = (db, id, content, version = 0) => ({ collection: 'shared', request_id: `${id}-v${version + 1}-${clock}`, fact_id: id, operation: 'put', expected_version: version, content,
+  source: 'fictional-sync-source', observed_at: '2020-01-01T00:00:00Z', valid_from: '2020-01-01T00:00:00Z' });
+async function writeSigned(db, command) {
+  const p = await proposeFact(db, owner, command);
+  await approveProposal(db, owner, { collection: 'shared', proposal_id: p.proposal_id, expected_digest: p.digest });
+  await commitProposal(db, owner, { collection: 'shared', proposal_id: p.proposal_id }, command.operation);
+  await attachReceiptAttestation(db, { owner_id: CLOUD_OWNER, collection_id: 'shared', request_id: command.request_id, key_id: key.key_id, private_jwk: key.private_jwk, signed_at_ms: ++clock });
+}
+async function purgeSigned(db, fact_id) {
+  await purgeFact(db, owner, { collection: 'shared', fact_id });
+  return attachPurgeAttestation(db, { owner_id: CLOUD_OWNER, collection_id: 'shared', fact_id, key_id: key.key_id, private_jwk: key.private_jwk, signed_at_ms: ++clock });
+}
+const peer = (db, extra = {}) => ({ remoteUrl: base, token: PEER, collection: 'shared', ownerId: CLOUD_OWNER, principal: owner, ...extra });
 
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'shared-memory-sync-')); await mkdir(join(directory, 'config'), { recursive: true });
@@ -53,64 +69,94 @@ after(async () => {
   }
   if (directory) await rm(directory, { recursive: true, force: true });
 });
-beforeEach(async () => { assert.equal((await admin({ action: 'reset' })).reset, true); for (const db of local.splice(0)) db.close(); });
+beforeEach(async () => {
+  assert.equal((await admin({ action: 'reset' })).reset, true); for (const db of local.splice(0)) db.close();
+  key = await generateOwnerKeyPair(); clock = Date.now() + 60000; // signing time is after key registration
+});
 
 async function signedLocal() {
-  const db = await newLocal(), keysDir = join(directory, `keys-${local.length}-${Date.now()}`);
-  const key = await createLocalKey(db, { keysDir, label: 'fictional sync key' });
-  assert.equal((await save(db, 'color', 'The fictional team color is orange.', { keysDir })).ok, true);
-  assert.equal((await save(db, 'drink', 'The fictional team drinks green tea.', { keysDir })).ok, true);
+  const db = await newLocal();
+  await registerOwnerKey(db, owner, { key_id: key.key_id, public_jwk: key.public_jwk, label: 'fictional sync key' });
+  await writeSigned(db, put(db, 'color', 'The fictional team color is orange.'));
+  await writeSigned(db, put(db, 'drink', 'The fictional team drinks green tea.'));
   await admin({ action: 'register_key', key_id: key.key_id, public_jwk: key.public_jwk });
-  return { db, key };
+  return db;
 }
 
-test('sync is disabled (404) unless MEMORY_SYNC_ENABLED is true, even for a valid registered client', async () => {
-  assert.equal((await sync('sync-owner')).status, 404);
-  assert.equal((await sync(REGISTERED)).status, 404);
-  const { db } = await signedLocal();
-  await assert.rejects(pushSignedDelta(db, { remoteUrl: base, token: 'sync-owner', collection: 'shared' }), error('SYNC_REMOTE_ERROR'));
+test('sync is disabled (404) unless MEMORY_SYNC_ENABLED is true, even for a valid sync peer', async () => {
+  assert.equal((await sync(PEER)).status, 404);
+  assert.equal((await sync(MCP_READER)).status, 404);
+  const db = await signedLocal();
+  await assert.rejects(pushSignedDelta(db, peer(db)), error('SYNC_REMOTE_ERROR'));
   assert.equal((await admin({ action: 'state' })).receipts, 0);
 });
 
-test('signed ES256 delta is pushed to D1, verified there, pulled back by a fresh local database and the chain verifies', async () => {
+test('H2: a sync peer round-trips through the real facade; ordinary MCP clients are refused with 403', async () => {
   await admin({ action: 'sync', enabled: true });
-  const { db, key } = await signedLocal();
-  const pushed = await pushSignedDelta(db, { remoteUrl: base, token: 'sync-owner', collection: 'shared' });
+  const db = await signedLocal();
+  const pushed = await pushSignedDelta(db, peer(db));
   assert.equal(pushed.sent, 2); assert.equal(pushed.remote.applied, 2); assert.equal(pushed.remote.last_seq, 2);
   const remote = await admin({ action: 'state' });
   assert.deepEqual([remote.facts, remote.receipts, remote.attestations, remote.status, remote.verified_count, remote.unsigned_count], [2, 2, 2, 'verified', 2, 0]);
   assert.deepEqual(remote.text, ['The fictional team color is orange.', 'The fictional team drinks green tea.']);
-  assert.equal((await pushSignedDelta(db, { remoteUrl: base, token: 'sync-owner', collection: 'shared' })).remote.skipped, 2);
+  assert.equal((await pushSignedDelta(db, peer(db))).remote.skipped, 2);
 
   const fresh = await newLocal();
   await registerOwnerKey(fresh, owner, { key_id: key.key_id, public_jwk: key.public_jwk, label: 'fictional sync key' });
-  const pulled = await pullSignedDelta(fresh, { remoteUrl: base, token: 'sync-owner', collection: 'shared' });
+  const pulled = await pullSignedDelta(fresh, peer(fresh));
   assert.equal(pulled.applied, 2); assert.equal(pulled.has_more, false);
-  assert.equal((await verifyLocalDatabase(fresh, { collections: ['shared'] })).status, 'verified');
-  // A read-only registered bearer client goes through the real facade: allowed, but scoped to the facade's own owner (the harness owner differs).
-  const viaFacade = await sync(REGISTERED); assert.equal(viaFacade.status, 200); assert.deepEqual((await viaFacade.json()).entries, []);
+  assert.equal((await verifyCollectionChain(fresh, CLOUD_OWNER, 'shared')).status, 'verified');
+
+  // A normal MCP client (writer or reader) is authenticated but has no memory:sync: 403 on both verbs, nothing written.
+  const bundle = await exportSignedDelta(db, owner, { collection: 'shared' });
+  for (const token of [MCP_WRITER, MCP_READER]) {
+    const get = await sync(token); assert.equal(get.status, 403); assert.equal((await get.json()).error, 'FORBIDDEN');
+    assert.equal((await post(token, bundle)).status, 403);
+  }
+  // The client library does not smuggle an MCP bearer through either
+  await assert.rejects(pushSignedDelta(db, peer(db, { token: MCP_WRITER })), error('FORBIDDEN'));
 });
 
-test('tampered bundles are refused with 400 SYNC_TAMPERED and write nothing; missing token is 401; reader cannot approve (403)', async () => {
+test('tampered bundles are refused with 400 SYNC_TAMPERED and write nothing; missing token is 401; a read-only peer cannot approve (403)', async () => {
   await admin({ action: 'sync', enabled: true });
-  const { db } = await signedLocal();
-  const bundle = await (await sync('sync-reader')).json(); assert.equal(bundle.entries.length, 0);
-  const { exportSignedDelta } = await import('../../src/memory/sync.mjs');
+  const db = await signedLocal();
+  const bundle = await (await sync(PEER_READER)).json(); assert.equal(bundle.entries.length, 0);
   const real = await exportSignedDelta(db, owner, { collection: 'shared' });
   const forged = structuredClone(real); forged.entries[0].version_row.payload_json = forged.entries[0].version_row.payload_json.replace('orange', 'purple');
-  const post = (token, body) => sync(token, '', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
-  const bad = await post('sync-owner', forged);
+  const bad = await post(PEER, forged);
   assert.equal(bad.status, 400); assert.equal((await bad.json()).error, 'SYNC_TAMPERED');
   assert.equal((await admin({ action: 'state' })).receipts, 0);
   assert.equal((await sync(null)).status, 401);
   assert.equal((await post(null, real)).status, 401);
   assert.equal((await sync('wrong-token')).status, 401);
-  const forbidden = await post('sync-reader', real);
+  const forbidden = await post(PEER_READER, real);
   assert.equal(forbidden.status, 403); assert.equal((await forbidden.json()).error, 'FORBIDDEN');
-  assert.equal((await post(REGISTERED, real)).status, 403); // registered bearer clients never hold memory:approve
-  assert.equal((await sync('sync-owner', 'collection=shared', { method: 'DELETE' })).status, 405);
+  assert.equal((await sync(PEER, 'collection=shared', { method: 'DELETE' })).status, 405);
   assert.equal((await admin({ action: 'state' })).receipts, 0);
   // The honest bundle still applies afterwards.
-  assert.equal((await post('sync-owner', real)).status, 200);
+  assert.equal((await post(PEER, real)).status, 200);
   assert.equal((await admin({ action: 'state' })).status, 'verified');
+});
+
+test('C1/H1 over HTTP: only a signed purge event erases text on D1; an unsigned tombstone is refused (403) and a later purge converges', async () => {
+  await admin({ action: 'sync', enabled: true });
+  const db = await signedLocal();
+  assert.equal((await pushSignedDelta(db, peer(db))).remote.applied, 2);
+  // purged locally, never signed: the redacted receipt travels without any purge event
+  await purgeFact(db, owner, { collection: 'shared', fact_id: 'color' });
+  const unsigned = await exportSignedDelta(db, owner, { collection: 'shared' });
+  const refused = await post(PEER, unsigned);
+  assert.equal(refused.status, 403); assert.equal((await refused.json()).error, 'SYNC_UNAUTHENTICATED_PURGE');
+  assert.equal((await admin({ action: 'state' })).versions, 2);
+  // now sign the purge: an authenticated event that advances the unified seq
+  const p = await attachPurgeAttestation(db, { owner_id: CLOUD_OWNER, collection_id: 'shared', fact_id: 'color', key_id: key.key_id, private_jwk: key.private_jwk, signed_at_ms: ++clock });
+  assert.equal(p.seq, 3);
+  const delta = await exportSignedDelta(db, owner, { collection: 'shared', since_seq: 2 });
+  assert.equal(delta.entries[0].kind, 'purge');
+  // the remote is already at seq 2: it receives seq 3 and ends with one version, chain verified
+  const applied = await pushSignedDelta(db, peer(db, { sinceSeq: 2 }));
+  assert.equal(applied.remote.applied, 1);
+  const state = await admin({ action: 'state' });
+  assert.deepEqual([state.versions, state.purge_attestations, state.status], [1, 1, 'verified']);
+  assert.deepEqual(state.text, ['The fictional team drinks green tea.']);
 });

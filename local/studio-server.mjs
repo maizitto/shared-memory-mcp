@@ -39,17 +39,18 @@ const themeFromRequest = request => themeFromValue(parseCookies(request.headers.
 export function createStudioApp(db, {
   dbPath, collections, explicitCollections = null, ollamaModel, ollamaHost, allowRemoteOllama = false,
   origin, maxFormBytes = MAX_FORM_BYTES, maxImportBytes = MAX_IMPORT_BYTES, fetchImpl = fetch, onClose,
-  nativeWrapper = false, mountPages = defaultPages
+  nativeWrapper = false, mountPages = defaultPages, keysDir
 } = {}) {
   if (!origin) throw new Error('createStudioApp needs the loopback origin');
   const guard = createSessionGuard({ cookieName: COOKIE_NAME, origin });
   const csrf = guard.csrf;
-  const options = { dbPath: dbPath ?? db.path, collections, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, origin };
+  const options = { dbPath: dbPath ?? db.path, collections, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, origin, keysDir };
   const router = createRouter();
   const ollama = () => ({ ollamaModel, ollamaHost, allowRemoteOllama, fetchImpl });
   const principal = async () => ownerPrincipal({ collections: explicitCollections ?? await discoverCollections(db) });
   const requestTheme = new AsyncLocalStorage();
-  const deps = { db, csrf, options, principal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError }, fetchImpl,
+  const signerOptions = () => (keysDir ? { keysDir } : {});
+  const deps = { db, csrf, options, principal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError }, fetchImpl, keysDir, signerOptions,
     render: (page, { status = 200 } = {}) => htmlResponse(renderPage({ csrf, theme: requestTheme.getStore() ?? 'system', nativeWrapper, ...page }), { status }) };
   for (const page of mountPages) page.mount(router, deps);
 

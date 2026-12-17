@@ -8,6 +8,17 @@ import { MemoryError, authorize, identifier, strict } from './ledger.mjs';
 const fail = code => { throw new MemoryError(code); };
 
 /**
+ * Logically deleted heads are hidden from every memory:read reader (same contract as get_fact).
+ * Only an owner/reviewer holding memory:approve may ask for the history before a logical delete; a purge is never readable.
+ */
+function includeDeleted(principal, collection, value) {
+ if (value === undefined || value === false) return false;
+ if (value !== true) fail('INVALID_ARGUMENTS');
+ authorize(principal, collection, 'memory:approve');
+ return true;
+}
+
+/**
  * Same ISO 8601 rules as the ledger: date or date-time with Z/offset (zone-less read as UTC),
  * impossible dates refused. Returns canonical UTC ISO and epoch milliseconds.
  */
@@ -59,8 +70,9 @@ function asOfFact(row, collection, payload, validAtIso, recordedAtIso, head) {
 }
 
 export async function getFactAsOf(db, principal, args) {
- strict(args, ['collection', 'id', 'valid_at', 'recorded_at'], ['collection', 'id', 'valid_at']);
+ strict(args, ['collection', 'id', 'valid_at', 'recorded_at', 'include_deleted'], ['collection', 'id', 'valid_at']);
  const [owner, collection] = authorize(principal, args.collection, 'memory:read');
+ const withDeleted = includeDeleted(principal, collection, args.include_deleted);
  const id = identifier(args.id);
  const validAt = parseAsOfInstant(args.valid_at);
  const recordedAt = recordedInstant(args.recorded_at);
@@ -76,15 +88,17 @@ export async function getFactAsOf(db, principal, args) {
  if (purged) fail('NOT_FOUND');
  const row = snapshot[1]?.results?.[0] ?? null;
  if (!row || row.operation === 'delete') fail('NOT_FOUND');
+ const head = snapshot[2]?.results?.[0] ?? null;
+ if (head?.deleted === 1 && !withDeleted) fail('NOT_FOUND');
  const payload = JSON.parse(row.payload_json);
  if (!inValidity(payload, validAt.ms)) fail('NOT_CURRENT');
- const head = snapshot[2]?.results?.[0] ?? null;
  return asOfFact(row, collection, payload, validAt.iso, recordedAt.iso, head);
 }
 
 export async function listFactsAsOf(db, principal, args) {
- strict(args, ['collection', 'valid_at', 'recorded_at', 'limit'], ['collection', 'valid_at']);
+ strict(args, ['collection', 'valid_at', 'recorded_at', 'limit', 'include_deleted'], ['collection', 'valid_at']);
  const [owner, collection] = authorize(principal, args.collection, 'memory:read');
+ const withDeleted = includeDeleted(principal, collection, args.include_deleted);
  const validAt = parseAsOfInstant(args.valid_at);
  const recordedAt = recordedInstant(args.recorded_at);
  const limit = args.limit ?? 50;
@@ -105,6 +119,7 @@ export async function listFactsAsOf(db, principal, args) {
  const facts = [];
  for (const row of rows) {
   if (row.operation === 'delete') continue;
+  if (!withDeleted && heads.get(row.fact_id)?.deleted === 1) continue;
   const payload = JSON.parse(row.payload_json);
   if (!inValidity(payload, validAt.ms)) continue;
   facts.push(asOfFact(row, collection, payload, validAt.iso, recordedAt.iso, heads.get(row.fact_id)));

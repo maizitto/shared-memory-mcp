@@ -65,7 +65,8 @@ const hasAttestation = async db => Boolean(await db.prepare("SELECT 1 AS ok FROM
 export async function overviewModel(db, principal, options = {}) {
   const collections = await collectionsModel(db, principal, options);
   const reports = await runDoctor(db, principal, collections.map(c => c.name), { staleDays: DEFAULT_STALE_DAYS, expiringDays: DEFAULT_EXPIRING_DAYS });
-  const health = Object.fromEntries(Object.keys(reports[0]?.summary ?? {}).map(key => [key, reports.reduce((sum, r) => sum + r.summary[key], 0)]));
+  const summaryKeys = [...new Set(reports.flatMap(r => Object.keys(r.summary ?? {})))];
+  const health = Object.fromEntries(summaryKeys.map(key => [key, reports.reduce((sum, r) => sum + (r.summary?.[key] ?? 0), 0)]));
   const totals = { facts: collections.reduce((n, c) => n + c.facts, 0), pending: collections.reduce((n, c) => n + c.pending, 0), blocked: collections.reduce((n, c) => n + c.blocked, 0), capacity: collections.reduce((n, c) => n + c.capacity, 0) };
   let bytes = null;
   if (db.path && db.path !== ':memory:') try { bytes = statSync(db.path).size; } catch { /* file vanished */ }

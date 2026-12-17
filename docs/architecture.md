@@ -95,18 +95,30 @@ deleted and purged facts return no text. Details and limits: [living memory](liv
 
 ## Receipt attestation
 
-Optional ES256 (ECDSA P-256 + SHA-256) signatures attest receipts in a per-collection SHA-256 hash chain:
-`chain_hash = SHA-256(prev_hash || canonical_receipt)` with a 64-zero genesis per owner/collection. The
-additive tables `memory_attestation_keys` and `memory_receipt_attestations` (WebCrypto-only module
+Optional ES256 (ECDSA P-256 + SHA-256) signatures attest receipts and purges in a unified per-collection
+SHA-256 hash chain. For a receipt, `chain_hash = SHA-256(canonical JSON)` over the fixed field order
+`owner_id, collection_id, request_id, digest, proposal_id, approval_id, fact_id, operation, version, actor,
+committed_at_ms, prev_hash`: the previous chain hash is the **last JSON field**, not a prefix concatenation.
+Signed purge events use the same construction over
+`{kind:'purge', owner_id, collection_id, fact_id, last_version, purged_by, purged_at_ms, prev_hash}` and share
+the same `seq` sequence per owner/collection (genesis: 64 zeros). Each signature uses a v2 envelope: the ES256
+signature covers the 64-hex SHA-256 of canonical
+`{v:2, kind:'receipt'|'purge', chain_hash, seq, key_id, alg:'ES256', signed_at_ms}`, binding the sequence
+position, key, algorithm and signing time to the chain hash. The additive tables `memory_attestation_keys`,
+`memory_receipt_attestations` and `memory_purge_attestations` (WebCrypto-only module
 `src/memory/attestation.mjs`) store public keys and chain entries; private keys stay outside the database in
 the local keystore (`local/keys.mjs`, mode 0600/0700, optional PBKDF2-SHA256 + AES-256-GCM passphrase).
-Approvals sign new receipts through a small pluggable signer contract, and verification checks sequence
-continuity, previous hashes, signatures against keys valid at signing time, payload digests and head/version
-consistency, so direct SQL edits to `memory_versions` or `memory_facts` are detected. Local reads run in
-`off`, `advisory` (metadata attached) or `strict` (tampered or unsigned records refused with
-`TAMPERED_RECORD`) mode. Limits: an attacker who controls both database and keystore can sign new history, and
-keys are registered in the same database unless an operator anchors fingerprints elsewhere. See
-[evolution guide](evolution-0.9.md).
+Approvals sign new receipts through a small pluggable signer contract; CLI `purge` and Studio purge attach a
+signed purge event when an active owner key is available. Verification walks receipt and purge links in `seq`
+order and checks sequence continuity, previous hashes, v2 envelope signatures against keys valid at signing
+time, payload digests, purge hashes and head/version consistency, so direct SQL edits to `memory_versions`,
+`memory_facts` or `memory_purges` are detected. Unsigned purges are reported as `UNSIGNED_PURGE`. Local reads
+run in `off`, `advisory` (metadata attached) or `strict` (tampered, unsigned or purged-tombstone records
+refused/withheld with `TAMPERED_RECORD`) mode; strict applies to every MCP surface: `get_fact`, `list_facts`,
+`search_facts`, `get_memory_changes`, `put_fact`, `resources/read` and `prompts/get` (collection resources
+and changes are filtered and report withheld counts; individual reads and prompts return an error). Limits:
+an attacker who controls both database and keystore can sign new history, and keys are registered in the same
+database unless an operator anchors fingerprints elsewhere. See [evolution guide](evolution-0.9.md).
 
 ## Evidence and bitemporal reads
 
@@ -117,21 +129,32 @@ deterministic and advisory: `src/memory/evidence.mjs` checks fact-version and li
 while the local-only `local/witnesses.mjs` evaluates workspace paths with traversal, symlink and size guards.
 Bitemporal reads (`src/memory/bitemporal.mjs`) select the latest version with `recorded_at_ms <= recorded_at`,
 then enforce `valid_from <= valid_at < expires_at` in one atomic snapshot; purge tombstones never expose text.
+For a `memory:read` caller a logically deleted fact is treated as absent even when asking for a time before the
+logical delete (delete-as-absent, the same contract as `get_fact`). Only an owner-side caller holding
+`memory:approve` may pass `include_deleted: true` to inspect history before a logical delete; that option is
+not exposed by any MCP tool, and a purged fact is never readable, even for the owner.
 The context compiler resolves `depends_on` transitively (depth limit 8, cycle reports) before budget fitting.
 Details and limits: [evolution guide](evolution-0.9.md).
 
 ## Signed sync
 
-`/memory/sync` is opt-in (`MEMORY_SYNC_ENABLED=true`) and mounted by the review route. Bundles
-(`shared-memory-signed-delta-v1`) carry attested receipts, payloads and purge tombstones; `applySignedDelta`
-verifies every signature, chain link, payload digest and revocation before writing any row, then applies new
-receipts idempotently through the canonical receipt triggers. Divergent writes never overwrite: they become
-pending `sync:conflict` proposals for the owner. `GET` needs `memory:read`; `POST` needs `memory:approve`.
-The local client (`local/sync.mjs`) restricts remote URLs to HTTPS or loopback HTTP, bounds body, response and
-timeout sizes, and never logs the bearer token; the CLI `sync` reads the token from a file or environment
-variable. Limits: only approved attested receipts and purge tombstones sync (no proposals, usage telemetry,
-vectors or workspace files), payloads are visible to the remote server (no end-to-end encryption) and key
-distribution is manual. See [evolution guide](evolution-0.9.md).
+`/memory/sync` is opt-in (`MEMORY_SYNC_ENABLED=true`) and mounted by the review route. A registered client
+needs the dedicated `memory:sync` scope on `memory_clients.scopes`; ordinary MCP clients holding only
+`memory:read`/`memory:write` are refused with 403, and `memory:sync` is never accepted by `/memory/mcp`.
+The route maps that peer through `syncPrincipal` to explicit per-collection grants limited to `memory:read`,
+`memory:approve` and `memory:purge`: `GET` needs `memory:read`, `POST` needs `memory:approve`, and a signed
+purge event additionally needs `memory:purge`. Bundles (`shared-memory-signed-delta-v1`) carry attested
+receipts, payloads, redacted tombstones and signed purge events (`kind:'purge'`, sharing the unified sequence
+with receipts). `applySignedDelta` verifies every envelope signature, chain link, payload or purge hash and
+revocation before writing any row, then applies new receipts idempotently through the canonical receipt
+triggers. A redacted receipt is accepted only together with a signed purge event (or an already-attested
+local purge); otherwise it is refused with `SYNC_UNAUTHENTICATED_PURGE`. Divergent receipts never overwrite:
+they become pending `sync:conflict` proposals for the owner. The local client (`local/sync.mjs`) restricts
+remote URLs to HTTPS or loopback HTTP, bounds body, response and timeout sizes, and never logs the bearer
+token; the CLI `sync` reads the token from a file or environment variable and accepts `--owner-id` to sync a
+database holding another owner's ledger. Limits: only approved attested receipts and signed purge events sync
+(no proposals, usage telemetry, vectors or workspace files), payloads are visible to the remote server (no
+end-to-end encryption) and key distribution is manual. See [evolution guide](evolution-0.9.md).
 
 ## Identity and review
 

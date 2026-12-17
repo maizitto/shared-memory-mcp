@@ -7,7 +7,7 @@ import { LocalD1 } from '../testkit.mjs';
 import { installReviewSchema, migrationSql } from '../../../src/memory/review/schema.mjs';
 import { handleMemoryRoute, isMemoryRoute } from '../../../src/memory/review/facade.mjs';
 import { hash } from '../../../src/memory/ledger.mjs';
-import { grantPrincipal, reviewConfig } from '../../../src/memory/review/identity.mjs';
+import { grantPrincipal, syncPrincipal, reviewConfig } from '../../../src/memory/review/identity.mjs';
 
 const t = JSON.parse(readFileSync(new URL('../../../fixtures/memory-sharing/second-brain.json', import.meta.url))).texts;
 const migration = new URL('../../../src/memory/migrations/0001_shared_memory_review.sql', import.meta.url);
@@ -160,4 +160,23 @@ test('bearer access expires from issuance and rejects future timestamps without 
   db.raw.prepare('UPDATE memory_clients SET created_at_ms=? WHERE id=?').run(Date.now(),'writer');
   assert.equal((await mcp(WRITER,'tools/list')).status,200);
   assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM memory_client_grants').get().n,before);
+});
+
+test('H2: syncPrincipal needs memory:sync; its scopes never reach /memory/mcp and ordinary clients never reach /memory/sync', async () => {
+  const config = reviewConfig(env);
+  const peer = { id: 'peer', scopes: 'memory:sync memory:read memory:approve memory:purge memory:export' };
+  const grants = [{ collection_id: 'synthetic', scopes: 'memory:read memory:approve memory:purge memory:write' }, { collection_id: 'elsewhere', scopes: 'memory:read' }];
+  assert.deepEqual(syncPrincipal(config, peer, grants).grants, { synthetic: ['memory:read', 'memory:approve', 'memory:purge'] });
+  assert.equal(syncPrincipal(config, { ...peer, scopes: 'memory:read memory:approve' }, grants), null);
+  assert.deepEqual(syncPrincipal(config, { id: 'peer', scopes: 'memory:sync' }, grants).grants, {}); // no scope ceiling, no access
+  assert.deepEqual(grantPrincipal(config, peer, grants).grants, { synthetic: ['memory:read'] }); // /memory/mcp: never approve, purge or sync
+  env.MEMORY_SYNC_ENABLED = 'true';
+  const post = token => handleMemoryRoute(request('/memory/sync', { method: 'POST', headers: { authorization: `Bearer ${token}` },
+    body: JSON.stringify({ format: 'shared-memory-signed-delta-v1', collection: 'synthetic', owner_id: 'github-12345', since_seq: 0, entries: [] }) }), env);
+  assert.equal((await post(WRITER)).status, 403);
+  assert.equal((await post(READER)).status, 403);
+  const PEER = `pmm_${'p'.repeat(43)}`;
+  db.raw.prepare('INSERT INTO memory_clients(id,label,token_sha256,scopes,created_at_ms,revoked_at_ms) VALUES(?,?,?,?,?,?)').run('peer', 'peer', await hash(PEER), peer.scopes, Date.now(), null);
+  for (const g of grants.slice(0, 1)) db.raw.prepare('INSERT INTO memory_client_grants(client_id,collection_id,scopes) VALUES(?,?,?)').run('peer', g.collection_id, g.scopes);
+  assert.equal((await post(PEER)).status, 200);
 });

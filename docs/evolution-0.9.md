@@ -24,30 +24,48 @@ Related reading: [architecture](architecture.md), [local mode](local.md), [livin
 ### What it adds
 
 Every committed receipt can now be attested in a per-collection hash chain with an **ES256** (ECDSA P-256 +
-SHA-256) signature, using WebCrypto only. This closes the main local-mode gap: a process with raw SQLite access
-can no longer silently edit stored fact text without the change being detectable.
+SHA-256) signature, using WebCrypto only, and definitive purges generate signed chain events. This closes the
+main local-mode gap: a process with raw SQLite access can no longer silently edit stored fact text or forge a
+deletion without the change being detectable.
 
 - `src/memory/attestation.mjs` is a pure Worker-safe module:
-  - canonical receipt envelope over the `memory_receipts` fields plus `prev_hash`;
-  - `chain_hash = SHA-256(prev_hash || canonical_receipt)`, with a genesis value of 64 zeros per
-    `(owner_id, collection_id)`;
-  - ES256 key generation, JWK import/export and chain-hash signing/verification;
+  - canonical receipt input over the `memory_receipts` fields in fixed order with `prev_hash` as the **last
+    JSON field**; `chain_hash` is the SHA-256 of that compact canonical JSON (not a prefix concatenation),
+    with a genesis value of 64 zeros per `(owner_id, collection_id)`;
+  - canonical purge input `{kind:'purge', owner_id, collection_id, fact_id, last_version, purged_by,
+    purged_at_ms, prev_hash}` hashed to the purge `chain_hash`; receipt and purge attestations share one
+    `seq` sequence per owner/collection;
+  - v2 signature envelopes: the ES256 signature covers the 64-hex SHA-256 of canonical
+    `{v:2, kind:'receipt'|'purge', chain_hash, seq, key_id, alg:'ES256', signed_at_ms}`, binding the signature
+    to the sequence position, key, algorithm and signing time;
+  - ES256 key generation, JWK import/export and envelope signing/verification;
   - owner key registration, listing and revocation;
-  - `attachReceiptAttestation`, `verifyCollectionChain` and `verifyFactAttestation`.
-- `src/memory/attestation-schema.mjs` adds two tables, `memory_attestation_keys` and
-  `memory_receipt_attestations`, without altering the existing receipt triggers. The generated migration is
-  [0003_attestation.sql](../src/memory/migrations/0003_attestation.sql).
+  - `attachReceiptAttestation`, `attachPurgeAttestation`, `verifyCollectionChain` and
+    `verifyFactAttestation`.
+- `src/memory/attestation-schema.mjs` adds three tables, `memory_attestation_keys`,
+  `memory_receipt_attestations` and `memory_purge_attestations`, without altering the existing receipt
+  triggers. The generated migration is [0003_attestation.sql](../src/memory/migrations/0003_attestation.sql).
 - `src/memory/ledger.mjs` and the MCP/local runtime accept an optional attestation mode:
   - `off` (default): unchanged 0.8.0 reads;
   - `advisory`: reads return an `attestation` metadata block (`status`, `key_id`) and never silently hide
     tampering;
-  - `strict`: reads refuse tampered or unsigned records with `TAMPERED_RECORD`; no altered text is returned.
+  - `strict`: verifies every MCP surface that can return stored text — tools (`get_fact`, `list_facts`,
+    `search_facts`, `get_memory_changes`, `put_fact`), `resources/read` for single facts and collection
+    resources, and `prompts/get` for `memory-context`. Tampered, unsigned or purged-tombstone records are
+    refused with `TAMPERED_RECORD`; list, search and changes responses filter blocked entries and report
+    `tampered_blocked_count` (search with no candidates reports `evidence: 'no_candidates'`); collection
+    resources omit blocked facts and say how many were withheld. No altered text is returned.
 - Owner CLI commands: `keys init [--label ...] [--no-passphrase]`, `keys list [--json]`,
   `keys revoke <key-id>` and `verify [--collection ...] [--strict] [--json]`. `verify --strict` exits 1 if any
-  receipt is unsigned or only partly signed; `verify` alone exits 1 when the chain is tampered.
-- Approvals through `review`, `set`, Studio (`local/studio/actions.mjs`) and `setFactDirect` sign the new
-  receipts automatically when an active local key is configured. Local MCP reads honor
-  `--attestation off|advisory|strict` (or `SHARED_MEMORY_ATTESTATION`).
+  receipt or purge is unsigned or only partly signed; `verify` alone exits 1 when the chain is tampered.
+  `verify` discovers collections from the receipt and purge ledger too, and the aggregate status is computed
+  from verified/unsigned counts (`verified`, `partial`, `unsigned`, `tampered`).
+- Approvals through `review`, `review --all`, edits, `set`, `review --web`, Studio
+  (`local/studio/actions.mjs`, launched with the keystore directory) and `setFactDirect` sign new receipts
+  automatically when an active local key is configured; `keysDir` is forwarded from `review --web` and
+  `ui` into their normal approval and save forms. CLI `purge` and Studio Library purge also attach a signed
+  purge event when an active key is available. Local MCP reads honor `--attestation off|advisory|strict`
+  (or `SHARED_MEMORY_ATTESTATION`).
 
 ### Local keystore and signer contract
 
@@ -63,15 +81,20 @@ Signing is expressed through a small pluggable contract:
 { key_id, alg: 'ES256', sign(chainHash) => base64url signature }
 ```
 
+For the v2 envelope the signer receives the 64-hex digest of the canonical envelope
+`{v:2, kind, chain_hash, seq, key_id, alg, signed_at_ms}` (the same shape an external signer sees for a chain
+hash), and its signature is verified against the registered public key before insertion.
+
 Any hardware or agent-backed signer that fulfills that contract can replace the file-backed signer. Two
 signers ship in this branch: the file-backed signer above, and an external command signer bridge
 (`local/external-signer.mjs`, descriptor format `shared-memory-external-signer-v1`). An external descriptor
-contains no private key: it stores the command and arguments, runs them without a shell with the 64-hex chain
-hash on stdin (15 s timeout) and expects the raw 64-byte IEEE P1363 ES256 signature as base64url on stdout.
-The macOS app sources include a Secure Enclave / Touch ID helper
+contains no private key: it stores the command and arguments, runs them without a shell with the 64-hex
+envelope digest on stdin (15 s timeout) and expects the raw 64-byte IEEE P1363 ES256 signature as base64url on
+stdout. The macOS app sources include a Secure Enclave / Touch ID helper
 (`scripts/macos/app/StudioKeychainSigner.swift`) for the same ES256 contract (`biometryCurrentSet`, P-256 key
 that never leaves the Secure Enclave). Registration of an external signer is programmatic via
-`registerExternalSignerKey`; the CLI `keys` command only creates file-backed keys today. SSH agents or WebAuthn
+`registerExternalSignerKey`; the CLI `keys` command only creates file-backed keys today, and there is no
+stdin/stdout Swift command or Touch ID registration flow wired from the UI yet. SSH agents or WebAuthn
 signers can use the same shared library contract.
 
 The macOS helper is compiled only in the macOS app build and its hardware behavior is not exercised by the
@@ -80,17 +103,22 @@ reports `EXTERNAL_SIGNER_FAILED` on failure or malformed output.
 
 ### What verification checks
 
-`verifyCollectionChain` walks the attestation chain in `seq` order and reports concrete codes:
+`verifyCollectionChain` walks the unified attestation chain (receipt and purge links) in `seq` order and
+reports concrete codes:
 
-- `CHAIN_GAP`, `CHAIN_BROKEN`, `CHAIN_HASH_MISMATCH` for missing, reordered or edited links;
-- `SIGNATURE_INVALID`, `KEY_UNKNOWN`, `KEY_REVOKED` for bad or untrusted signatures (revocation is compared with
-  `signed_at_ms`, so signatures made before revocation still verify);
+- `CHAIN_GAP`, `CHAIN_BROKEN`, `CHAIN_HASH_MISMATCH` for missing, reordered or edited links, and
+  `PURGE_MISSING`, `PURGE_HASH_MISMATCH` for signed purge events whose purge record is absent or altered;
+- `SIGNATURE_INVALID`, `KEY_UNKNOWN`, `KEY_REVOKED` for bad or untrusted v2 envelope signatures (revocation is
+  compared with the `signed_at_ms` bound into the envelope, so signatures made before revocation still verify);
 - `PAYLOAD_DIGEST_MISMATCH`, `PAYLOAD_MISSING`, `ORPHAN_VERSION` for direct edits to `memory_versions` or
   `memory_facts`;
-- `RECEIPT_MISSING`, `UNATTESTED_HEAD`, `HEAD_STATE_MISMATCH` for receipts or heads outside the attested chain.
+- `RECEIPT_MISSING`, `UNATTESTED_HEAD`, `HEAD_STATE_MISMATCH` for receipts or heads outside the attested chain;
+- `UNSIGNED_RECEIPT` and `UNSIGNED_PURGE` for entries that have no attestation. A purge nobody signed never
+  counts as verified.
 
 Purged tombstones participate in the chain without exposing text: the receipt digest is `purged` and no payload
-is required.
+is required, while a signed purge event hashes the minimal `memory_purges` record and occupies its own `seq`
+after the receipts it follows.
 
 ### Honest limits
 
@@ -101,10 +129,14 @@ is required.
 - Public keys are registered in the same database they verify against by default. An operator who can rewrite
   the whole SQLite file can also replace the registered key. Keep key fingerprints in an independent place
   (backup, printed record, external log) if you need to detect whole-database replacement. There is no public
-  transparency log.
+  transparency log and no independent external security audit.
 - `strict` treats unsigned legacy receipts as failures. Existing 0.8.0 databases start with unsigned history;
   they remain readable in `off`/`advisory` and become fully `verified` only as new signed receipts accumulate or
-  after an explicit migration decision. There is no bulk signing command for historical receipts yet.
+  after an explicit migration decision. There is no bulk signing command for historical receipts yet, and legacy
+  unsigned purges are reported as `UNSIGNED_PURGE` until re-attested where possible.
+- External signer registration remains programmatic (`registerExternalSignerKey`; no `keys` CLI subcommand),
+  and the Touch ID / Secure Enclave helper source has no command-line entry point or UI registration flow and is
+  not exercised by Node CI.
 - The passphrase may come from `SHARED_MEMORY_KEY_PASSPHRASE`, which is visible to processes that can inspect the
   environment. Without the environment variable the CLI prompts in a terminal.
 - Stored metadata (ids, versions, timestamps, sources, payload text) is not encrypted. Signatures prove
@@ -134,6 +166,11 @@ unchanged bit for bit. `propose_fact` accepts them, `factView` exposes them only
 `evaluateFactDependencies` detects dependency drift (`missing`, `deleted`, `expired`, `not_yet_valid`),
 simultaneously active `supersedes` and explicit `contradicts` links. `doctor` includes these structural
 signals without changing the frozen living-memory corpus.
+
+Every approval preview shows declared `links` and `witnesses` before the digest and escapes their values:
+the terminal `review`/`describe` output, `review --web`, Studio Inbox and the cloud review page. Editing only
+the text (`reviseAndApprove`, Studio edit, `setFactDirect`) preserves the existing links and witnesses; Git
+export/import and sync conflict payloads keep them as well.
 
 ### Workspace evaluator
 
@@ -229,9 +266,15 @@ Runner: [abstention.mjs](../evals/retrieval/abstention.mjs); baseline context in
 
 Semantics: for each fact choose the latest version whose `recorded_at_ms <= recorded_at`; if that version is a
 `delete`, the fact did not exist then. The chosen version must satisfy `valid_from <= valid_at < expires_at`.
-Purged facts never return text. Each call takes one atomic snapshot with `db.batch` across purge tombstones,
-versions and heads, so a concurrent commit or purge cannot split the read. `recorded_at` defaults to now and
-accepts the same ISO 8601 forms as the ledger (date, date-time, `Z` or offset; impossible dates refused).
+Each call takes one atomic snapshot with `db.batch` across purge tombstones, versions and heads, so a
+concurrent commit or purge cannot split the read. `recorded_at` defaults to now and accepts the same ISO 8601
+forms as the ledger (date, date-time, `Z` or offset; impossible dates refused).
+
+The delete contract matches `get_fact`: for a `memory:read` caller, a logically deleted fact is **not found**
+even when asking about a time before the logical delete (delete-as-absent), and `listFactsAsOf` omits it. Only
+an owner-side caller that also holds `memory:approve` may pass `include_deleted: true` to inspect versions
+before a logical delete; that parameter is not exposed on the MCP tools. Purged facts are never readable, even
+for the owner with `include_deleted`.
 
 - MCP: optional `valid_at` and `recorded_at` on `get_fact` and `list_facts`; the tool list stays at seven.
 - CLI: `shared-memory as-of --at <ISO> [--recorded-at <ISO>] [--id <fact-id>] [--collection <name>] [--limit <n>] [--json]`.
@@ -240,8 +283,9 @@ accepts the same ISO 8601 forms as the ledger (date, date-time, `Z` or offset; i
 
 Limits: current grants are checked; time travel does not bypass collection authorization. `listFactsAsOf` is
 bounded to 50 facts per call. Purged facts never reappear, even with `recorded_at` before the purge. A deleted
-fact can be inspected in history but as-of returns it as absent. Times are compared with millisecond storage
-precision; clock order within the same millisecond is resolved by version ordering, not by an external ledger.
+fact can be inspected in history or by an owner with `include_deleted`, but ordinary as-of reads return it as
+absent. Times are compared with millisecond storage precision; clock order within the same millisecond is
+resolved by version ordering, not by an external ledger.
 
 Tests: [bitemporal.test.mjs](../test/memory/bitemporal.test.mjs).
 
@@ -279,76 +323,95 @@ Tests: [local-usage.test.mjs](../test/memory/local-usage.test.mjs),
 ### Protocol
 
 `src/memory/sync.mjs` (Worker-safe) defines the canonical bundle format
-`shared-memory-signed-delta-v1`: an ordered list of entries `{ receipt, version_row, attestation, purged }`
-plus `since_seq`, `last_seq`, `has_more`, `tip_hash` and the public keys referenced by the entries.
+`shared-memory-signed-delta-v1`: an ordered list of entries with a `kind` (`receipt` or `purge`) sharing the
+unified collection `seq`, plus `since_seq`, `last_seq`, `has_more`, `tip_hash` and the public keys referenced
+by the entries. Receipt entries carry `{ kind:'receipt', receipt, version_row, attestation, purged }`; purge
+entries carry `{ kind:'purge', purge, version_row:null, attestation, purged:true }` and no text.
 
-- `exportSignedDelta(db, principal, { collection, since_seq, limit })` exports attested receipts after a
-  sequence number. Unsigned receipts are not exported as signed history. Purged facts are exported as
-  tombstones with no version payload.
+- `exportSignedDelta(db, principal, { collection, since_seq, limit })` exports attested receipts and signed
+  purge events after a sequence number. Unsigned receipts are not exported as signed history; a purge that was
+  never signed produces no purge event, so a receiver refuses its redacted receipt history with
+  `SYNC_UNAUTHENTICATED_PURGE`. Purged facts travel as tombstones (digest `purged`, no payload) plus a signed
+  purge event with `last_version`, `purged_by` and `purged_at_ms`.
 - `applySignedDelta(db, principal, bundle)` verifies **everything before writing anything**: format, owner and
-  collection authorization, sequence continuity, previous hashes, chain hash, payload digest, signature against
-  a known (or explicitly trusted) key, revocation time and idempotent receipt compatibility. A tampered bundle
-  fails with `SYNC_TAMPERED`; an unknown key fails with `SYNC_UNTRUSTED_KEY`; a revoked key fails with
-  `KEY_REVOKED`.
+  collection authorization, sequence continuity, previous hashes, receipt chain hash or purge chain hash,
+  payload digest, v2 envelope signature against a known (or explicitly trusted) key, revocation time and
+  idempotent receipt compatibility. A tampered bundle fails with `SYNC_TAMPERED`; an unknown key fails with
+  `SYNC_UNTRUSTED_KEY`; a revoked key fails with `KEY_REVOKED`. A purge event requires `memory:purge` on the
+  receiving principal in addition to `memory:approve`.
 - Applying is idempotent: a receipt with the same digest and request id is skipped; the same request id with a
   different digest conflicts. New receipts are applied through the canonical receipt triggers, preserving
-  version checks, proposals, approvals and purge tombstones.
-- **Conflicts are never overwritten silently.** A divergent history for the same fact becomes a pending
-  proposal with creator `sync:conflict` and a deterministic request id. The owner reviews it through the normal
-  approval flow; the proposal expires by the normal sync proposal TTL (24 hours by default). The result reports
-  `conflicts` and `conflict_proposals`.
+  version checks, proposals and approvals; a signed purge event removes the fact's versions and text and
+  records the tombstone and purge attestation in one batch.
+- **Conflicts are never overwritten silently.** A divergent receipt history for the same fact becomes a
+  pending proposal with creator `sync:conflict` and a deterministic request id; the page halts before the
+  divergent sequence (`halted_at_seq`). The owner reviews it through the normal approval flow; the proposal
+  expires by the normal sync proposal TTL (24 hours by default). The result reports `conflicts` and
+  `conflict_proposals`. A purge event or redacted history colliding with a different local chain entry is a
+  hard `SYNC_CONFLICT`.
 
 ### Worker endpoint and local client
 
 `src/memory/review/sync-route.mjs` mounts `/memory/sync` on the Worker only when `MEMORY_SYNC_ENABLED='true'`
 (otherwise the route is absent, 404). It validates the authenticated principal, enforces the 512 KiB body limit,
 accepts only `GET`/`POST`, applies the service rate limiter and maps errors to status codes without echoing
-storage details. `GET` exports a delta and requires `memory:read`; `POST` applies one and requires
-`memory:approve`. A read-only bearer client cannot push or approve through sync. Body and response handling
-never logs the bearer token.
+storage details.
+
+The route is for replica peers only: the registered client must carry the dedicated `memory:sync` scope on
+`memory_clients.scopes`. Ordinary MCP clients (`memory:read`/`memory:write`) are refused with 403 even for the
+read-only GET, and `memory:sync` is never accepted on `/memory/mcp`. For a sync peer, `syncPrincipal` exposes
+per-collection grants limited to `memory:read`, `memory:approve` and `memory:purge`; `GET` exports a delta and
+requires `memory:read`, `POST` applies one and requires `memory:approve` (plus `memory:purge` when the delta
+contains a signed purge event). Body and response handling never logs the bearer token.
 
 `local/sync.mjs` is the local fetch-only client:
 
 - `validateRemoteUrl` requires `https://` or plain `http://` only on loopback, and rejects credentials, query
   strings and fragments;
-- requests have a 20-second timeout, refuse redirects and bound responses to 8 MiB;
+- requests have a 20-second timeout, refuse redirects and bound responses to 8 MiB real bytes (streamed);
 - `pullSignedDelta` verifies and applies locally before returning; `pushSignedDelta` exports attested receipts
-  and sends them for re-verification by the remote;
+  and signed purge events and sends them for re-verification by the remote;
+- `ownerId` (CLI `--owner-id`) overrides the owner identity in the local principal so a local database holding
+  the cloud owner's ledger can push/pull under that same signed owner; the default is the local owner;
 - the bearer token is accepted only as a non-empty single-line string and is never included in errors.
 
 ### CLI
 
 ```sh
 shared-memory sync --remote <url> [--direction pull|push|both] [--since-seq N] [--limit N] \
-  [--token-env VAR | --token-file FILE] [--collection <name>] [--json]
+  [--owner-id ID] [--token-env VAR | --token-file FILE] [--collection <name>] [--json]
 ```
 
 - Default `--direction both` runs pull first, then push. `--direction pull` and `--direction push` run one side.
 - `--since-seq` starts after a sequence number (default 0); `--limit` is 1 to 200 (default 100).
+- `--owner-id` sets the owner id used for the signed delta (for a local database that holds a cloud owner's
+  ledger); without it the local owner identity is used.
 - The token is read from `--token-file` (whitespace trimmed) when given, otherwise from the environment
   variable named by `--token-env` (default `SHARED_MEMORY_SYNC_TOKEN`). If no token is available the command
   exits with code **2** and a clear message that names the variable, never a secret. The token is never printed.
 - `--json` prints the pull/push result (both under `{ pull, push }` when direction is `both`).
 
-The receiving database must already trust the owner's public key: the CLI uses the strict default
-`trustRegisteredKeysOnly: true`, so register the public key on the destination first (or use the same owner key
-registration flow). Tests cover this with a fresh local database.
+The receiving database must already trust the owner's public key under the same `owner_id`: the CLI uses the
+strict default `trustRegisteredKeysOnly: true`, so register the public key on the destination first (or use
+the same owner key registration flow). Tests cover this with a fresh local database.
 
 ### Honest limits
 
-- Sync transfers **approved, attested receipts only**. Pending proposals, local usage telemetry, vectors and
-  workspace file contents are never synchronized.
+- Sync transfers **approved, attested receipts and signed purge events only**. Pending proposals, local usage
+  telemetry, vectors and workspace file contents are never synchronized. A purge that was never signed stays
+  local: the receiver rejects its redacted history with `SYNC_UNAUTHENTICATED_PURGE` instead of trusting a bare
+  tombstone.
 - Payloads are visible to the remote service in transit and at rest (HTTPS protects the channel, not the
   server). There is no end-to-end encryption. Only sync with a Worker you control.
-- Key distribution is manual: an unknown signing key is refused unless the receiver has registered it. There is
-  no key discovery or web-of-trust protocol.
+- Key distribution is manual: an unknown signing key is refused unless the receiver has registered it under
+  the same `owner_id`. There is no key discovery or web-of-trust protocol.
 - Conflict proposals need a manual owner decision; there is no automatic merge, and a divergent branch is not
   discarded.
 - The CLI syncs one collection per invocation and is not scheduled automatically. The Worker route is opt-in via
-  `MEMORY_SYNC_ENABLED`; tests ran against local workerd/D1 and a local HTTP harness, not a production cloud
-  deployment.
-- Purge tombstones propagate the deletion and remove text on the receiver, but they cannot erase copies already
-  exported or backed up elsewhere.
+  `MEMORY_SYNC_ENABLED`, and clients need the dedicated `memory:sync` scope plus per-collection grants; tests
+  ran against local workerd/D1 and a local HTTP harness, not a production cloud deployment.
+- Signed purge events propagate the deletion and remove text on the receiver (and require `memory:purge` on the
+  receiving side), but they cannot erase copies already exported or backed up elsewhere.
 
 Tests: [sync.test.mjs](../test/memory/sync.test.mjs), [workerd sync tests](../test/workerd/sync.test.mjs),
 [cli-sync.test.mjs](../test/memory/cli-sync.test.mjs).
@@ -410,19 +473,27 @@ schema installer replaces the old fixed trigger once.
 (`CAPACITY_BELOW_LIVE`). Studio's read model and save action honor the configured capacity. Archive
 validation now bounds active facts by `MAX_CAPACITY` instead of the fixed 200.
 
-Honest limits: there is no `shared-memory capacity set` CLI command yet, and the CLI `status` view still
-displays the default 200 budget; the MCP `CAPACITY_REACHED` message still mentions 200. Raising capacity in the
-cloud increases per-request query and data volumes, so keep an eye on D1 free-plan limits. Multiple collections
-can be configured independently, but each remains bounded at 10,000 live facts and 8,000 UTF-16 code units per
-text. The retrieval eval labels and scale-test observations are unchanged.
+CLI `shared-memory capacity [--set N] [--collection NAME] [--json]` shows or changes the configured capacity,
+and `shared-memory status` sums and displays the actual configured capacity per collection rather than a fixed
+200. Studio Overview/Settings and save checks, the MCP `CAPACITY_REACHED` wording, and the legacy local
+trigger upgrade all follow the configured value. The derived lexical index snapshot covers the whole collection
+capacity (tested at 202 facts with capacity 350), not a fixed 201-fact limit.
+
+Honest limits: raising capacity in the cloud increases per-request query and data volumes, so keep an eye on D1
+free-plan limits. Multiple collections can be configured independently, but each remains bounded at 10,000 live
+facts and 8,000 UTF-16 code units per text. The retrieval eval labels and scale-test observations are unchanged,
+and production cloud load at high capacity remains unqualified.
 
 ## 8. Compatibility, schema and verification
 
 - Zero runtime npm dependencies; no generative model calls in the memory engine.
-- All new schema objects are additive: attestation keys/attestations, collection settings, local usage (local
-  only). Migrations: [0003_attestation.sql](../src/memory/migrations/0003_attestation.sql) and
+- All new schema objects are additive: attestation keys, receipt attestations, purge attestations, collection
+  settings, local usage (local only). Migrations:
+  [0003_attestation.sql](../src/memory/migrations/0003_attestation.sql) and
   [0004_capacity.sql](../src/memory/migrations/0004_capacity.sql).
 - Legacy payload/digest compatibility: omitted `links` and `witnesses` produce the same digest as 0.8.0.
+- Signing envelope v2 binds `seq`, `key_id`, `alg`, `signed_at_ms` and both receipt and purge kinds; purge
+  events share the unified per-collection sequence and are generated by CLI/Studio purge when a key is active.
 - Frozen eval labels and fixtures are untouched: `evals/retrieval/corpus.json`, `evals/retrieval/v3/**`,
   `evals/living-memory/corpus.json` and `fixtures/**`.
 - Public Worker boundary preserved: `src/**` remains free of `local/**`, `node:sqlite`, `node:fs`,
@@ -449,7 +520,9 @@ lowers recall (0.996 -> 0.867), as described in section 3. `npm run eval -- --ch
 and is independent of abstention (opt-in).
 
 Deployment remains an explicit operator action; no CI job or install hook deploys. Evidence types used here are
-native SQLite and local workerd/D1; cloud behavior, latency and cost are unmeasured.
+native SQLite and local workerd/D1; cloud behavior, latency and cost are unmeasured. There is no independent
+external security audit; the Touch ID / Secure Enclave helper is not exercised by Node CI and external signer
+registration is programmatic.
 
 ## 9. Command reference (new in 0.9.0)
 
@@ -457,10 +530,11 @@ native SQLite and local workerd/D1; cloud behavior, latency and cost are unmeasu
 | --- | --- |
 | `keys init [--label ...] [--no-passphrase]` | Create an ES256 key; private half stays in the local keystore |
 | `keys list [--json]` / `keys revoke <id>` | Inspect keys or revoke one from the signing moment onward |
-| `verify [--collection ...] [--strict] [--json]` | Verify receipt signatures, chain links and payload digests |
+| `verify [--collection ...] [--strict] [--json]` | Verify receipt and purge signatures, chain links and payload digests |
 | `verify-evidence [--workspace DIR] [--json]` | Check links, `fact_version` and workspace witnesses; exit 1 on drift |
 | `doctor --workspace DIR --usage [--unused-days N]` | Read-only health report including evidence and local usage |
-| `as-of --at <ISO> [--recorded-at <ISO>] [--id <ID>]` | Bitemporal read of facts valid then and known then |
+| `as-of --at <ISO> [--recorded-at <ISO>] [--id <ID>]` | Bitemporal read of facts valid then and known then; deleted facts hidden for `memory:read` |
 | `layer resolve --layers a,b,c [--id <ID>]` | Resolve overrides across an ordered collection stack |
 | `git export \| diff \| import` | Deterministic team ledger JSONL; import creates pending proposals only |
-| `sync --remote <url> [--direction pull\|push\|both]` | Pull/push attested receipts with `/memory/sync`; token never printed |
+| `capacity [--set N] [--collection NAME] [--json]` | Show or change the per-collection live-fact capacity (default 200, max 10,000) |
+| `sync --remote <url> [--direction pull\|push\|both] [--owner-id ID]` | Pull/push attested receipts and signed purge events with `/memory/sync`; token never printed |

@@ -41,6 +41,30 @@ export async function listPending(db, principal = ownerPrincipal(), now = Date.n
   });
 }
 
+const formatEvidenceValue = value => sanitize(typeof value === 'string' ? JSON.stringify(value) : JSON.stringify(value) ?? String(value));
+
+/** Render declared links and witnesses in the terminal preview before the digest. */
+export function evidenceLines(command) {
+  const lines = [];
+  if (command && command.links !== undefined) {
+    lines.push('', 'links:');
+    if (Array.isArray(command.links) && command.links.length) {
+      for (const link of command.links) lines.push(`  ${sanitize(link?.type)} -> ${sanitize(link?.target_id)}`);
+    } else lines.push('  (none)');
+  }
+  if (command && command.witnesses !== undefined) {
+    lines.push('', 'witnesses:');
+    if (Array.isArray(command.witnesses) && command.witnesses.length) {
+      for (const witness of command.witnesses) {
+        const fields = Object.entries(witness ?? {}).filter(([key]) => key !== 'kind')
+          .map(([key, value]) => `${sanitize(key)}=${formatEvidenceValue(value)}`).join(' ');
+        lines.push(`  ${sanitize(witness?.kind)}${fields ? ' ' + fields : ''}`);
+      }
+    } else lines.push('  (none)');
+  }
+  return lines;
+}
+
 export function describe(proposal) {
   const { command, current } = proposal;
   const lines = [];
@@ -52,6 +76,7 @@ export function describe(proposal) {
     if (current) lines.push('', `current (version ${command.expected_version}):`, indent(sanitize(current.content)));
     lines.push('', current ? 'proposed:' : 'text:', indent(sanitize(command.content)));
   } else if (current) lines.push('', `fact now (version ${command.expected_version}):`, indent(sanitize(current.content)));
+  lines.push(...evidenceLines(command));
   lines.push('', `digest ${proposal.digest.slice(0, 12)}`);
   if (proposal.problem) lines.push(`CANNOT BE APPLIED: ${proposal.problem}`);
   return lines.join('\n');
@@ -84,7 +109,9 @@ export async function reviseAndApprove(db, proposal, content, principal = ownerP
     source: proposal.command.source,
     observed_at: proposal.command.observed_at,
     valid_from: proposal.command.valid_from,
-    expires_at: proposal.command.expires_at
+    expires_at: proposal.command.expires_at,
+    ...(proposal.command.links !== undefined && { links: proposal.command.links }),
+    ...(proposal.command.witnesses !== undefined && { witnesses: proposal.command.witnesses })
   }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
   const result = await approveAndWrite(db, principal, {
     collection: proposal.collection,
@@ -131,11 +158,16 @@ export async function factHistory(db, { collection = DEFAULT_COLLECTION, fact_id
 export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, content, source = 'owner terminal' }, principal = ownerPrincipal({ collections: [collection] }), options = {}) {
   const [owner, col] = authorize(principal, collection, 'memory:approve');
   identifier(fact_id);
-  const head = await db.prepare('SELECT version, deleted FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(owner, col, fact_id).first();
+  const head = await db.prepare(`SELECT f.version,f.deleted,v.payload_json FROM memory_facts f
+    LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+    WHERE f.owner_id=? AND f.collection_id=? AND f.id=?`).bind(owner, col, fact_id).first();
   if (head?.deleted) throw new MemoryError('DELETED_ID');
   const expected_version = head?.version ?? 0;
+  const existing = head?.payload_json ? JSON.parse(head.payload_json) : {};
   const created = await proposeFact(db, assistantPrincipal({ client: 'owner-cli', collections: [col] }), {
-    request_id: crypto.randomUUID(), collection: col, fact_id, operation: 'put', expected_version, content, source
+    request_id: crypto.randomUUID(), collection: col, fact_id, operation: 'put', expected_version, content, source,
+    ...(existing.links !== undefined && { links: existing.links }),
+    ...(existing.witnesses !== undefined && { witnesses: existing.witnesses })
   }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
   const result = await approveAndWrite(db, principal, {
     collection: col, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]

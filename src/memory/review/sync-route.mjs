@@ -13,7 +13,7 @@ const HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-store
 const json = (value, status = 200, extra = {}) => new Response(JSON.stringify(value), { status, headers: { ...HEADERS, ...extra } });
 const STATUS = {
   FORBIDDEN: 403, SYNC_TAMPERED: 400, SYNC_UNTRUSTED_KEY: 400, KEY_REVOKED: 400, SYNC_CONFLICT: 409,
-  INVALID_ARGUMENTS: 400, INVALID_IDENTIFIER: 400, NOT_FOUND: 404,
+  INVALID_ARGUMENTS: 400, INVALID_IDENTIFIER: 400, NOT_FOUND: 404, SYNC_UNAUTHENTICATED_PURGE: 403,
 };
 const INT = /^(0|[1-9]\d{0,9})$/;
 

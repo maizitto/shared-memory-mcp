@@ -1,5 +1,5 @@
 /** Version-scoped lexical statistics. No inference; no canonical writes; request execution never fills the cache. */
-import {identifier} from './ledger.mjs';
+import {identifier,DEFAULT_CAPACITY} from './ledger.mjs';
 import {documentStatistics,LEXICAL_POLICY,queryDocument} from './lexical.mjs';
 import {chunkCount} from './chunks.mjs';
 export class DerivedIndexUnavailable extends Error {}
@@ -30,7 +30,7 @@ export async function indexLexicalTick(db,{owner_id,collections}){
  return {status:await writeLexicalDocument(db,row)?'lexical_indexed':'superseded'};
 }
 export function missingLexicalSchema(error){return /no such table: (?:main\.)?memory_lexical_docs/i.test(String(error?.message??error));}
-export async function searchSnapshot(db,{owner,collection,terms,semanticIds,needWords}){
+export async function searchSnapshot(db,{owner,collection,terms,semanticIds,needWords,limit=DEFAULT_CAPACITY+1}){
  // Query terms are data in one bound JSON array, never interpolated SQL or JSON paths.
  const valid='d.version=f.version AND d.policy=?1';
  const sql=[
@@ -44,9 +44,9 @@ export async function searchSnapshot(db,{owner,collection,terms,semanticIds,need
   'WHERE f.owner_id=?5 AND f.collection_id=?6 AND f.deleted=0',
   "AND json_extract(v.payload_json,'$.valid_from')<=?7",
   "AND (json_extract(v.payload_json,'$.expires_at') IS NULL OR json_extract(v.payload_json,'$.expires_at')>?7)",
-  'ORDER BY f.id LIMIT 201'
+  'ORDER BY f.id LIMIT ?8'
  ].join('\n');
- return (await db.prepare(sql).bind(LEXICAL_POLICY,JSON.stringify(terms),needWords?1:0,JSON.stringify(semanticIds),owner,collection,new Date().toISOString()).all()).results??[];
+ return (await db.prepare(sql).bind(LEXICAL_POLICY,JSON.stringify(terms),needWords?1:0,JSON.stringify(semanticIds),owner,collection,new Date().toISOString(),limit).all()).results??[];
 }
 export function snapshotDocuments(rows,terms,payload){
  return rows.map(row=>{
