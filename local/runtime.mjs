@@ -5,6 +5,7 @@
  */
 import { handleMemoryMcp } from '../src/memory/mcp.mjs';
 import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, parseOwnerCollections } from './db.mjs';
+import { verifyFactAttestation, ATTESTATION_MODES } from '../src/memory/attestation.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore } from './ollama.mjs';
 
 export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
@@ -25,6 +26,14 @@ export function ownerPrincipal({ collections = [DEFAULT_COLLECTION] } = {}) {
  * When `ollamaModel` is given, local semantic + hybrid search runs via Ollama over SQLite vectors.
  */
 export function createLocalContext(db, options = {}) {
+  const attestationMode = options.attestationMode ?? 'off';
+  if (!ATTESTATION_MODES.includes(attestationMode)) throw new Error('INVALID_ATTESTATION_MODE');
+  const context = buildLocalContext(db, options);
+  context.attestationMode = attestationMode;
+  return context;
+}
+
+function buildLocalContext(db, options) {
   const cols = parseCollections(options.collections);
   if (options.ollamaModel || options.embedding?.fingerprint) {
     const embedding = options.embedding ?? ollamaEmbeddingProvider({
@@ -69,5 +78,49 @@ export async function handleLine(line, context) {
   } catch { return null; }
   const response = await handleMemoryMcp(request, context);
   if (response.status === 202) return null;
-  return await response.text();
+  const text = await response.text();
+  const mode = context.attestationMode ?? 'off';
+  if (mode === 'off') return text;
+  return await applyAttestation(text, line, context, mode);
+}
+
+const READ_TOOLS = new Set(['get_fact', 'list_facts', 'search_facts']);
+
+/** Check every fact a read tool is about to return against its signed receipt. Tampered text is never passed on. */
+async function applyAttestation(text, line, context, mode) {
+  let message, body;
+  try { message = JSON.parse(line); body = JSON.parse(text); } catch { return text; }
+  if (message?.method !== 'tools/call' || !READ_TOOLS.has(message.params?.name) || !body?.result || body.result.isError) return text;
+  const tool = message.params.name, data = body.result.structuredContent;
+  const owner = context.principal.owner_id;
+  const check = async (collection, id, version) => {
+    try { return await verifyFactAttestation(context.db, owner, collection, id, version); }
+    catch { return { status: 'tampered', reason: 'VERIFY_FAILED' }; }
+  };
+  const view = a => ({ status: a.status, ...(a.key_id ? { key_id: a.key_id } : {}), ...(a.reason ? { reason: a.reason } : {}) });
+  const reply = out => {
+    body.result = { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false };
+    return JSON.stringify(body);
+  };
+  const refuse = (reason, status) => {
+    const out = { error: 'TAMPERED_RECORD', reason, attestation_status: status };
+    body.result = { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: true };
+    return JSON.stringify(body);
+  };
+  if (tool === 'get_fact') {
+    const a = await check(data.collection, data.id, data.version);
+    if (mode === 'strict' && a.status !== 'verified') return refuse(a.reason ?? a.status, a.status);
+    return reply({ ...data, attestation: view(a) });
+  }
+  const key = tool === 'list_facts' ? 'facts' : 'candidates';
+  const kept = [];
+  let blocked = 0;
+  for (const fact of data[key] ?? []) {
+    const a = await check(fact.collection ?? message.params.arguments?.collection, fact.id, fact.version);
+    if (mode === 'strict' && a.status !== 'verified') { blocked++; continue; }
+    kept.push({ ...fact, attestation: view(a) });
+  }
+  const out = { ...data, [key]: kept };
+  if (mode === 'strict') out.tampered_blocked_count = blocked;
+  return reply(out);
 }

@@ -25,7 +25,8 @@ const { createInterface } = await import('node:readline/promises');
 const { readFile, writeFile } = await import('node:fs/promises');
 const { basename } = await import('node:path');
 const { parseArgs } = await import('node:util');
-const { openLocalDb, defaultDatabasePath, DEFAULT_COLLECTION, parseCollections, discoverCollections } = await import('../local/db.mjs');
+const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, parseCollections, discoverCollections } = await import('../local/db.mjs');
+const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal } = await import('../local/runtime.mjs');
 const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
@@ -61,6 +62,11 @@ Commands
   changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
   context --topic <t> [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens
   purge <fact-id>      Erase a fact for good (needs a terminal)
+  keys init [--label <text>] [--no-passphrase]  Create an ES256 signing key for approved receipts (passphrase needs a terminal)
+  keys list [--json]   Show registered keys, which one is active and whether the private half is stored here
+  keys revoke <key-id> Revoke a key; receipts signed after that moment no longer verify
+  verify [--collection <names>] [--strict] [--json]  Check signed receipts against the stored facts. Exit 1 if tampered;
+                       with --strict also if any receipt is unsigned or only partly signed
 
 Options
   --db <path>          SQLite file (default ${defaultDatabasePath()})
@@ -74,6 +80,11 @@ Options
   --expiring-days <n>  doctor: expiring within n days (default 14)
   --since / --cursor / --topic / --budget / --limit / --json   see the commands above
   --web                Use the local browser review UI with "review"
+  --keys-dir <dir>     Keystore folder (default ${defaultKeysDir()}; env SHARED_MEMORY_KEYS_DIR)
+  --label <text>       Label for "keys init"
+  --no-passphrase      "keys init": store the private key unencrypted (works without a terminal)
+  --attestation <mode> serve: off | advisory | strict (env SHARED_MEMORY_ATTESTATION). strict refuses tampered or unsigned facts
+  --strict             verify: treat unsigned or partial chains as failure; with serve, same as --attestation strict
   --no-open            Print the local review or Studio URL without opening a browser
 `;
 
@@ -82,7 +93,7 @@ try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
     source: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
-    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, web: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
 const { values, positionals } = parsed;
@@ -94,6 +105,20 @@ const collection = collections[0];
 const ollamaModel = values.ollama ?? process.env.SHARED_MEMORY_OLLAMA_MODEL ?? null;
 const ollamaHost = values['ollama-host'] ?? process.env.SHARED_MEMORY_OLLAMA_HOST;
 const allowRemoteOllama = Boolean(values['allow-remote-ollama']);
+const keysDir = values['keys-dir'] ?? process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir();
+const attestationMode = values.attestation ?? process.env.SHARED_MEMORY_ATTESTATION ?? (values.strict && command === 'serve' ? 'strict' : 'off');
+if (!['off', 'advisory', 'strict'].includes(attestationMode)) { console.error('--attestation is off, advisory or strict.'); process.exit(2); }
+/** Signer for approvals: the active key, unlocked with SHARED_MEMORY_KEY_PASSPHRASE or an interactive prompt. Null when no key exists. */
+async function approvalSigner(rl) {
+  let passphrase = process.env.SHARED_MEMORY_KEY_PASSPHRASE || undefined;
+  if (!passphrase && keysMod.activeKeyNeedsPassphrase(keysDir)) {
+    if (!rl) { console.error('The active key is encrypted: set SHARED_MEMORY_KEY_PASSPHRASE or run in a terminal. Saving without a signature.'); return null; }
+    passphrase = await rl.question('Key passphrase (empty = save unsigned) > ');
+    if (!passphrase) return null;
+  }
+  try { return await keysMod.loadLocalSigner({ keysDir, passphrase }); }
+  catch (error) { console.error(`${error.code ?? error.message}: saving without a signature.`); return null; }
+}
 const owner = (cols = collections) => ownerPrincipal({ collections: cols });
 const singleCollection = () => {
   if (collections.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
@@ -123,6 +148,7 @@ async function review() {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const active = owner(explicitCollections ?? await discoverCollections(db));
+    const signer = await approvalSigner(rl);
     const pending = await listPending(db, active);
     if (!pending.length) { console.log('Nothing to review.'); return; }
     console.log(`${pending.length} proposal(s) waiting.\n`);
@@ -131,7 +157,7 @@ async function review() {
       pending.forEach((proposal, i) => { console.log(`--- ${i + 1}/${pending.length} ---`); console.log(describe(proposal), '\n'); });
       const ready = pending.filter(p => !p.problem);
       if (!ready.length) { console.log('None of them can be applied.'); return; }
-      if (await ask(rl, `Approve and save the ${ready.length} shown above? Type yes > `) === 'yes') console.log(report(await approveShown(db, ready, active)));
+      if (await ask(rl, `Approve and save the ${ready.length} shown above? Type yes > `) === 'yes') console.log(report(await approveShown(db, ready, active, { signer })));
       else console.log('Nothing approved.');
       return;
     }
@@ -144,14 +170,14 @@ async function review() {
       const canEdit = proposal.command.operation === 'put';
       const answer = await ask(rl, canEdit ? '[a]pprove and save, [e]dit, [r]eject, [s]kip, [q]uit > ' : '[a]pprove and save, [r]eject, [s]kip, [q]uit > ');
       if (answer === 'q') break;
-      if (answer === 'a') console.log(await approve(db, proposal, active));
+      if (answer === 'a') console.log(await approve(db, proposal, active, { signer }));
       else if (answer === 'e' && canEdit) {
         const fromEditor = await editWithEditor(proposal.command.content);
         const edited = fromEditor !== null ? fromEditor : (await rl.question('New text (empty cancels) > ')).trim();
         if (!edited) console.log('Edit cancelled.');
         else {
           console.log('\n  | ' + sanitize(edited).replace(/\n/g, '\n  | '));
-          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active));
+          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active, { signer }));
           else console.log('Edit cancelled.');
         }
       } else if (answer === 'r') console.log(await reject(db, proposal, active));
@@ -182,7 +208,8 @@ async function setDirect(id, parts) {
   const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
-    const saved = await setFactDirect(db, { collection: col, fact_id: id, content, source: values.source ?? 'owner terminal' }, owner([col]));
+    const signer = await approvalSigner(null);
+    const saved = await setFactDirect(db, { collection: col, fact_id: id, content, source: values.source ?? 'owner terminal' }, owner([col]), { signer });
     console.log(`saved ${sanitize(saved.id)} (v${saved.version}, collection ${sanitize(saved.collection)})`);
   } finally { db.close(); }
 }
@@ -348,6 +375,54 @@ async function purge(id) {
   } finally { rl.close(); db.close(); }
 }
 
+async function keys(args) {
+  const [sub, arg] = args;
+  if (!['init', 'list', 'revoke'].includes(sub)) { console.error('Usage: shared-memory keys <init|list|revoke <key-id>>'); process.exit(2); }
+  if (sub === 'revoke' && !arg) { console.error('Usage: shared-memory keys revoke <key-id>'); process.exit(2); }
+  let passphrase;
+  if (sub === 'init' && !values['no-passphrase']) {
+    requireTerminal('Creating a passphrase-protected key (or use --no-passphrase)');
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      passphrase = await rl.question('New key passphrase > ');
+      if (!passphrase || passphrase !== await rl.question('Repeat passphrase > ')) { console.error('Passphrases are empty or differ.'); process.exit(2); }
+    } finally { rl.close(); }
+  }
+  const db = await openLocalDb(databasePath);
+  try {
+    if (sub === 'init') {
+      const key = await keysMod.createLocalKey(db, { keysDir, label: values.label ?? 'local key', passphrase });
+      console.log(`created ${key.key_id}${key.active ? ' (active)' : ''}, ${key.encrypted ? 'passphrase-protected' : 'NOT passphrase-protected'}\nkeystore ${keysDir}`);
+    } else if (sub === 'list') {
+      const list = await keysMod.listLocalKeys(db, { keysDir });
+      if (values.json) console.log(JSON.stringify(list, null, 2));
+      else if (!list.length) console.log('No keys yet. Run "shared-memory keys init".');
+      else for (const k of list) console.log(`${k.key_id}${k.active ? ' *' : ''}  ${sanitize(k.label)}  ${k.revoked_at_ms ? 'revoked' : 'valid'}  private key ${k.has_local_private_key ? (k.encrypted ? 'here (encrypted)' : 'here') : 'not here'}`);
+    } else {
+      const res = await keysMod.revokeLocalKey(db, { keysDir, keyId: arg });
+      console.log(res.already_revoked ? `${arg} was already revoked` : `revoked ${arg}`);
+    }
+  } finally { db.close(); }
+}
+
+async function verify() {
+  const db = await openLocalDb(databasePath);
+  try {
+    const cols = explicitCollections ?? await discoverCollections(db);
+    const result = await keysMod.verifyLocalDatabase(db, { collections: cols });
+    const failed = result.status === 'tampered' || (values.strict && !result.ok);
+    if (values.json) console.log(JSON.stringify(result, null, 2));
+    else {
+      for (const c of result.collections) {
+        console.log(`${sanitize(c.collection)}: ${c.status} (${c.verified_count} verified, ${c.unsigned_count} unsigned)`);
+        for (const issue of c.issues.slice(0, 20)) console.log(`  ${issue.code}${issue.fact_id ? ' ' + sanitize(issue.fact_id) + (issue.version ? ' v' + issue.version : '') : ''}`);
+      }
+      console.log(failed ? 'FAILED' : 'ok');
+    }
+    if (failed) process.exitCode = 1;
+  } finally { db.close(); }
+}
+
 async function exportAll() {
   const format = values.format ?? 'json';
   if (!['json', 'markdown'].includes(format)) { console.error('--format is json or markdown'); process.exit(2); }
@@ -390,7 +465,7 @@ async function showStatus() {
 try {
   if (values.help || !command) { console.log(USAGE); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
-    case 'serve': await serveStdio({ databasePath, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama }); break;
+    case 'serve': await serveStdio({ databasePath, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode }); break;
     case 'config': {
       if (!rest[0]) { console.error(`Usage: shared-memory config <${CLIENTS.join('|')}>`); process.exit(2); }
       const { title, text } = clientConfig(rest[0], {
@@ -417,6 +492,8 @@ try {
     case 'changes': await changes(); break;
     case 'context': await context(); break;
     case 'purge': await purge(rest[0]); break;
+    case 'keys': await keys(rest); break;
+    case 'verify': await verify(); break;
     default: console.error(`Unknown command: ${command}\n\n${USAGE}`); process.exit(1);
   }
 } catch (error) {

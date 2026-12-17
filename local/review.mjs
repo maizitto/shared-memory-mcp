@@ -7,6 +7,10 @@ import { approveAndWrite, authorize, identifier, proposeFact, MemoryError, MAX_B
 import { discardProposal } from '../src/memory/retention.mjs';
 import { ownerPrincipal, assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
 import { DEFAULT_COLLECTION } from './db.mjs';
+import { signReceiptsForProposals } from './keys.mjs';
+
+const signWritten = (db, principal, collection, ids, options) =>
+  options.signer && ids.length ? signReceiptsForProposals(db, { owner_id: principal.owner_id, collection_id: collection, proposalIds: ids, signer: options.signer }) : undefined;
 
 /**
  * Proposal text comes from an assistant. Terminal control sequences could redraw the screen and show
@@ -55,9 +59,9 @@ export function describe(proposal) {
 const indent = text => text.split('\n').map(line => '  | ' + line).join('\n');
 
 /** Approving saves the fact in the same step. The digest binds exactly what the owner saw. */
-export async function approve(db, proposal, principal = ownerPrincipal()) {
+export async function approve(db, proposal, principal = ownerPrincipal(), options = {}) {
   const result = await approveAndWrite(db, principal, { collection: proposal.collection, items: [{ proposal_id: proposal.id, expected_digest: proposal.digest }] });
-  if (result.written.includes(proposal.id)) return 'saved';
+  if (result.written.includes(proposal.id)) { await signWritten(db, principal, proposal.collection, [proposal.id], options); return 'saved'; }
   if (result.approved_not_written.includes(proposal.id)) return 'approved but not written (the fact changed meanwhile; the assistant must propose again)';
   return 'skipped (expired, changed or already decided)';
 }
@@ -68,7 +72,7 @@ export async function reject(db, proposal, principal = ownerPrincipal()) {
 }
 
 /** Re-propose a pending put with owner-edited text, approve it immediately, and discard the original proposal. */
-export async function reviseAndApprove(db, proposal, content, principal = ownerPrincipal()) {
+export async function reviseAndApprove(db, proposal, content, principal = ownerPrincipal(), options = {}) {
   if (proposal.command.operation !== 'put') throw new MemoryError('INVALID_COMMAND');
   const created = await proposeFact(db, assistantPrincipal({ client: 'owner-edit', collections: [proposal.collection] }), {
     request_id: crypto.randomUUID(),
@@ -87,6 +91,7 @@ export async function reviseAndApprove(db, proposal, content, principal = ownerP
     items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]
   });
   if (!result.written.includes(created.proposal_id)) return 'skipped (the fact changed meanwhile; review again)';
+  await signWritten(db, principal, proposal.collection, [created.proposal_id], options);
   if (created.proposal_id !== proposal.id) await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }).catch(() => {});
   return 'edited and saved';
 }
@@ -123,7 +128,7 @@ export async function factHistory(db, { collection = DEFAULT_COLLECTION, fact_id
 }
 
 /** Directly write or update a fact from the owner's terminal (propose + immediate approval in one step). */
-export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, content, source = 'owner terminal' }, principal = ownerPrincipal({ collections: [collection] })) {
+export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, content, source = 'owner terminal' }, principal = ownerPrincipal({ collections: [collection] }), options = {}) {
   const [owner, col] = authorize(principal, collection, 'memory:approve');
   identifier(fact_id);
   const head = await db.prepare('SELECT version, deleted FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(owner, col, fact_id).first();
@@ -136,6 +141,7 @@ export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_
     collection: col, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]
   });
   if (!result.written.includes(created.proposal_id)) throw new MemoryError('VERSION_CONFLICT');
+  await signWritten(db, principal, col, [created.proposal_id], options);
   return { id: fact_id, collection: col, version: expected_version + 1 };
 }
 
@@ -161,13 +167,14 @@ export async function editWithEditor(initialText, { editor = process.env.VISUAL 
  * Approve a list of proposals the owner was just shown in full. Each item carries its own digest, so a proposal
  * that changed after it was listed is skipped, never approved. Never pass proposals that were not displayed.
  */
-export async function approveShown(db, shown, principal = ownerPrincipal()) {
+export async function approveShown(db, shown, principal = ownerPrincipal(), options = {}) {
   const total = { written: [], approved_not_written: [], skipped: [] };
   const byCollection = Map.groupBy(shown.filter(p => !p.problem), p => p.collection);
   for (const [collection, list] of byCollection) {
     for (let at = 0; at < list.length; at += MAX_BATCH_APPROVALS) {
       const chunk = list.slice(at, at + MAX_BATCH_APPROVALS);
       const result = await approveAndWrite(db, principal, { collection, items: chunk.map(p => ({ proposal_id: p.id, expected_digest: p.digest })) });
+      await signWritten(db, principal, collection, result.written, options);
       for (const key of Object.keys(total)) total[key].push(...result[key]);
     }
   }

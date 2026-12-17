@@ -1,4 +1,5 @@
 import {LEXICAL_SCHEMA} from './lexical-schema.mjs';
+import {ATTESTATION_SCHEMA} from './attestation-schema.mjs';
 /** Prototype schema. Each item is a complete SQLite statement, including trigger bodies. */
 export const SQL_NOW = "CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)";
 export const SCHEMA = [
@@ -75,4 +76,4 @@ END`,
  UPDATE memory_proposals SET status='consumed' WHERE id=NEW.proposal_id;
 END`,
 ];
-export async function installSchema(db) { for (const sql of [...SCHEMA,...LEXICAL_SCHEMA]) await db.prepare(sql).run(); }
+export async function installSchema(db) { for (const sql of [...SCHEMA,...LEXICAL_SCHEMA,...ATTESTATION_SCHEMA]) await db.prepare(sql).run(); }

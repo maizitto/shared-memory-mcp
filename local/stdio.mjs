@@ -3,9 +3,9 @@ import { createInterface } from 'node:readline';
 import { openLocalDb } from './db.mjs';
 import { createLocalContext, handleLine } from './runtime.mjs';
 
-export async function serveStdio({ databasePath, client, collections, ollamaModel, ollamaHost, allowRemoteOllama, input = process.stdin, output = process.stdout } = {}) {
+export async function serveStdio({ databasePath, client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, input = process.stdin, output = process.stdout } = {}) {
   const db = await openLocalDb(databasePath);
-  const context = createLocalContext(db, { client, collections, ollamaModel, ollamaHost, allowRemoteOllama });
+  const context = createLocalContext(db, { client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode });
   const lines = createInterface({ input, crlfDelay: Infinity });
   let queue = Promise.resolve();
   lines.on('line', line => {
