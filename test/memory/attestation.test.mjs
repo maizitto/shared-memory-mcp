@@ -392,3 +392,28 @@ test('H4: verifyFactAttestation includePayload returns the authenticated payload
   const bad = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { includePayload: true });
   assert.equal(bad.status, 'tampered'); assert.equal('verified_payload' in bad, false);
 });
+
+test('N3 local: purge redacts the receipt actor and any later SQL alteration of it is tampered', async () => {
+  const [r1, r2] = [await write(put('r1', 'fact-a', 'Fictional alpha note.')), await write(put('r2', 'fact-b', 'Fictional beta note.'))];
+  await sign(r1); await sign(r2);
+  await purgeFact(db, owner, { collection: COL, fact_id: 'fact-a' });
+  await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-a', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: 2000 });
+  assert.equal(one("SELECT actor FROM memory_receipts WHERE request_id='r1'").actor, 'purged');
+  assert.equal((await verify()).status, 'verified');
+  db.raw.prepare("UPDATE memory_receipts SET actor='ALTERED' WHERE request_id='r1'").run();
+  const r = await verify();
+  assert.equal(r.status, 'tampered');
+  assert.ok(codes(r).includes('CHAIN_HASH_MISMATCH'));
+  db.raw.prepare("UPDATE memory_receipts SET actor='purged' WHERE request_id='r1'").run();
+  assert.equal((await verify()).status, 'verified');
+});
+
+test('H4: verifyFactAttestation includePayload also returns verified_meta (actor, recorded_at_utc)', async () => {
+  const r1 = await write(put('r1', 'fact-a', 'Fictional alpha note.'));
+  await sign(r1);
+  const v = await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1, { includePayload: true });
+  assert.equal(v.status, 'verified');
+  assert.equal(typeof v.verified_meta.actor, 'string');
+  assert.match(v.verified_meta.recorded_at_utc, /^\d{4}-\d\d-\d\dT/);
+  assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-a', 1)).verified_meta, undefined);
+});

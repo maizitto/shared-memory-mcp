@@ -286,6 +286,7 @@ async function checkLink(owner, att, receipt, key, versionRow, purged, prevChain
   if (att.prev_hash !== prevChain) codes.push('CHAIN_BROKEN');
   if (!purged && await computeChainHash(receipt, att.prev_hash) !== att.chain_hash) codes.push('CHAIN_HASH_MISMATCH');
   codes.push(...await checkSignature('receipt', att, key, publicKeyCache, receipt));
+  if (purged && receipt.actor !== 'purged') codes.push('CHAIN_HASH_MISMATCH');
   if (!purged) {
     if (!versionRow) codes.push('PAYLOAD_MISSING');
     else {
@@ -415,6 +416,6 @@ export async function verifyFactAttestation(db, owner, collection, factId, versi
   }
   const base = { key_id: att.key_id, seq: att.seq, chain_hash: att.chain_hash };
   if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, ...base };
-  if (includePayload === true) return { status: 'verified', ...base, verified_payload: JSON.parse(vrow.payload_json) };
+  if (includePayload === true) return { status: 'verified', ...base, verified_payload: JSON.parse(vrow.payload_json), verified_meta: { actor: vrow.actor, recorded_at_utc: new Date(vrow.recorded_at_ms).toISOString() } };
   return { status: 'verified', ...base };
 }

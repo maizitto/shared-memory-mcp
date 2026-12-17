@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openLocalDb } from '../../local/db.mjs';
-import { createLocalContext, handleLine, ownerPrincipal, assistantPrincipal, matchesVerifiedPayload } from '../../local/runtime.mjs';
+import { createLocalContext, handleLine, ownerPrincipal, assistantPrincipal, matchesVerifiedPayload, applyAttestation } from '../../local/runtime.mjs';
 import { createLocalKey, loadLocalSigner, signReceiptsForProposals } from '../../local/keys.mjs';
 import { setFactDirect } from '../../local/review.mjs';
 import { purgeFactDirect } from '../../local/studio/actions.mjs';
@@ -169,6 +169,73 @@ test('H4: TOCTOU payload swap between read and verification is blocked on every 
     const prompt = await withToctou(line(26, 'prompts/get', { name: 'memory-context', arguments: { collection: 'shared' } }));
     assertBlocked(prompt, 'prompts/get memory-context', 'PAYLOAD_SNAPSHOT_MISMATCH');
     assert.equal(JSON.parse(prompt.raw).error?.code, -32001);
+  } finally {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('H4: TOCTOU alteration of memory_versions.actor / recorded_at_ms is blocked on every surface', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hardening-h4m-'));
+  const keysDir = join(root, 'keys');
+  const db = await openLocalDb(':memory:');
+  try {
+    await createLocalKey(db, { keysDir, label: 'h4 meta fictional key' });
+    const signer = await loadLocalSigner({ keysDir });
+    await setFactDirect(db, { collection: 'shared', fact_id: 'h4.meta', content: 'Fictional H4 meta fact.' }, undefined, { signer });
+    const strict = createLocalContext(db, { client: 'h4-test', collections: ['shared'], attestationMode: 'strict' });
+    const originalPrepare = db.prepare.bind(db);
+    const orig = await originalPrepare('SELECT actor,recorded_at_ms FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=1')
+      .bind(OWNER.owner_id, 'shared', 'h4.meta').first();
+    const setMeta = (actor, ms) => db.raw.prepare('UPDATE memory_versions SET actor=?,recorded_at_ms=? WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=1')
+      .run(actor, ms, OWNER.owner_id, 'shared', 'h4.meta');
+    const line = (id, method, params) => JSON.stringify({ jsonrpc: '2.0', id, method, params });
+    for (const [kind, actor, ms] of [['actor', 'ALTERED-ACTOR', orig.recorded_at_ms], ['recorded_at_ms', orig.actor, 4102444800000]]) {
+      const altered = kind === 'actor' ? /ALTERED/ : /2100-01-01/;
+      const run = async l => {
+        setMeta(actor, ms);
+        let restored = false;
+        db.prepare = (sql, ...rest) => {
+          if (!restored && sql.includes('FROM memory_purges')) { restored = true; setMeta(orig.actor, orig.recorded_at_ms); }
+          return originalPrepare(sql, ...rest);
+        };
+        try { return { raw: await handleLine(l, strict), restored }; } finally { db.prepare = originalPrepare; setMeta(orig.actor, orig.recorded_at_ms); }
+      };
+      const surfaces = [
+        ['get_fact', line(31, 'tools/call', { name: 'get_fact', arguments: { collection: 'shared', id: 'h4.meta' } })],
+        ['list_facts', line(32, 'tools/call', { name: 'list_facts', arguments: { collection: 'shared' } })],
+        ['search_facts', line(33, 'tools/call', { name: 'search_facts', arguments: { collection: 'shared', query: 'h4.meta' } })],
+        ['get_memory_changes', line(34, 'tools/call', { name: 'get_memory_changes', arguments: { collection: 'shared' } })],
+        ['resources/read single', line(35, 'resources/read', { uri: 'memory://shared/h4.meta' })],
+      ];
+      for (const [label, l] of surfaces) {
+        const { raw } = await run(l);
+        assert.doesNotMatch(raw, altered, `${kind} ${label}: no altered value`);
+        assert.doesNotMatch(raw, /"status":"verified"/, `${kind} ${label}: never verified`);
+        assert.doesNotMatch(raw, /verified_meta|verified_payload/, `${kind} ${label}: no verifier internals`);
+      }
+    }
+  } finally {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('H4: get_memory_changes blocks a created entry without content but with altered source in strict', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hardening-h4c-'));
+  const keysDir = join(root, 'keys');
+  const db = await openLocalDb(':memory:');
+  try {
+    await createLocalKey(db, { keysDir, label: 'h4 changes fictional key' });
+    const signer = await loadLocalSigner({ keysDir });
+    await setFactDirect(db, { collection: 'shared', fact_id: 'h4.chg', content: 'Fictional H4 change fact.' }, undefined, { signer });
+    const strict = createLocalContext(db, { client: 'h4-test', collections: ['shared'], attestationMode: 'strict' });
+    const fake = { id: 'h4.chg', version: 1, collection: 'shared', change: 'created', source: 'ALTERED source' };
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 41, result: { content: [{ type: 'text', text: JSON.stringify({ changes: [fake] }) }], structuredContent: { changes: [fake] } } });
+    const request = JSON.stringify({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'get_memory_changes', arguments: { collection: 'shared' } } });
+    const raw = await applyAttestation(body, request, strict, 'strict');
+    assert.doesNotMatch(raw, /ALTERED/);
+    assert.ok(JSON.parse(raw).result.structuredContent.tampered_blocked_count >= 1);
   } finally {
     db.close();
     await rm(root, { recursive: true, force: true });

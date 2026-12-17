@@ -103,13 +103,15 @@ class VerifyInternalError extends Error {
  * H4: the served snapshot must be the payload authenticated by the signature (prevents TOCTOU between read and verify).
  * `cleaned` compares the cleaned content/source rendered in memory-context prompts.
  */
-export function matchesVerifiedPayload(expected, verifiedPayload, { cleaned = false } = {}) {
+export function matchesVerifiedPayload(expected, verifiedPayload, { cleaned = false, verifiedMeta = null } = {}) {
   if (!verifiedPayload || typeof verifiedPayload !== 'object') return false;
   if (!expected || typeof expected !== 'object') return false;
   const vp = verifiedPayload;
   if (cleaned === true) {
     return expected.content === cleanText(vp.content) && expected.source === cleanText(vp.source);
   }
+  if ('actor' in expected && (!verifiedMeta || expected.actor !== verifiedMeta.actor)) return false;
+  if ('recorded_at_utc' in expected && (!verifiedMeta || expected.recorded_at_utc !== verifiedMeta.recorded_at_utc)) return false;
   for (const key of ['content', 'source', 'observed_at', 'valid_from']) {
     if (key in expected && expected[key] !== vp[key]) return false;
   }
@@ -176,7 +178,8 @@ const READ_TOOLS = new Set(['get_fact', 'list_facts', 'search_facts']);
 const ATTESTED_TOOLS = new Set([...READ_TOOLS, 'get_memory_changes', 'put_fact']);
 
 /** Check every fact served on every MCP surface. Strict never passes unverified or purged-tombstone text on. */
-async function applyAttestation(text, line, context, mode) {
+/** Exported for tests: rewrites one MCP response text under an attestation mode. */
+export async function applyAttestation(text, line, context, mode) {
   const failClosed = (id, reason, status = 'tampered') => strictFailureResponse(id, reason, status);
   let message, body;
   try { message = JSON.parse(line); } catch { return mode === 'strict' ? failClosed(null, 'UNPARSEABLE_REQUEST') : text; }
@@ -194,7 +197,7 @@ async function applyAttestation(text, line, context, mode) {
       // Historical reads opt out of the head check; includePayload binds the served snapshot to the signed payload.
       const attestation = await verifyFactAttestation(context.db, owner, collection, id, version, { requireLatestHead, includePayload: true });
       if (attestation?.status === 'verified' && options.expected !== undefined
-        && !matchesVerifiedPayload(options.expected, attestation.verified_payload, { cleaned: options.cleaned === true })) {
+        && !matchesVerifiedPayload(options.expected, attestation.verified_payload, { cleaned: options.cleaned === true, verifiedMeta: attestation.verified_meta })) {
         return { status: 'tampered', reason: 'PAYLOAD_SNAPSHOT_MISMATCH' };
       }
       if (requireLatestHead && attestation?.status === 'verified') {
@@ -266,8 +269,14 @@ async function applyAttestation(text, line, context, mode) {
       const kept = [];
       let blockedCount = 0;
       for (const entry of Array.isArray(data.changes) ? data.changes : []) {
-        if (!entry || typeof entry !== 'object' || entry.content === undefined) { kept.push(entry); continue; }
-        const a = await check(entry.collection ?? args.collection, entry.id, entry.version, { expected: entry, requireLatestHead: true });
+        if (!entry || typeof entry !== 'object') { kept.push(entry); continue; }
+        const isDeleteTombstone = (entry.change === 'deleted' || entry.change === 'purged') && entry.content === undefined
+          && entry.source === undefined && entry.observed_at === undefined && entry.valid_from === undefined
+          && entry.expires_at === undefined && entry.links === undefined && entry.witnesses === undefined;
+        if (isDeleteTombstone) { kept.push(entry); continue; }
+        const incomplete = entry.change !== 'inactive' && entry.content === undefined;
+        const a = incomplete ? { status: 'tampered', reason: 'PAYLOAD_SNAPSHOT_MISMATCH' }
+          : await check(entry.collection ?? args.collection, entry.id, entry.version, { expected: entry, requireLatestHead: true });
         if (mode === 'strict' && blocked(a)) { blockedCount++; continue; }
         kept.push({ ...entry, attestation: view(a) });
       }

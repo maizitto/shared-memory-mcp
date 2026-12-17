@@ -31,7 +31,7 @@ export async function purgeFact(db, principal, args, now = Date.now()) {
     db.prepare(`UPDATE memory_approvals SET digest='purged',expires_at_ms=0 WHERE proposal_id IN (SELECT id FROM memory_proposals WHERE ${where})`).bind(...keys),
     db.prepare(`UPDATE memory_proposals SET digest='purged',expires_at_ms=0,payload_json=json_object('collection',collection_id,'request_id',request_id,
       'fact_id',fact_id,'operation',operation,'expected_version',expected_version,'purged',json('true')) WHERE ${where}`).bind(...keys),
-    db.prepare(`UPDATE memory_receipts SET digest='purged' WHERE ${where}`).bind(...keys),
+    db.prepare(`UPDATE memory_receipts SET digest='purged',actor='purged' WHERE ${where}`).bind(...keys),
     db.prepare(`DELETE FROM memory_index_jobs WHERE ${where}`).bind(...keys),
     db.prepare(`INSERT INTO memory_index_jobs(owner_id,collection_id,fact_id,version,operation) VALUES(?,?,?,${head},'purge')`).bind(...keys, ...keys),
   ]);
