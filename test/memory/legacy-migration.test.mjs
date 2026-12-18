@@ -86,6 +86,13 @@ async function freshTarget() {
   return { db, kp, signer };
 }
 
+async function tableCounts(db) {
+  const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()).results.map(r => r.name);
+  const counts = {};
+  for (const name of tables) counts[name] = (await db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).first()).n;
+  return counts;
+}
+
 test('N5: provenance distinguishes legacy hash-only, compact v2, current v2 and unsigned; legacy signatures do not verify as current fallback', async () => {
   const { archive, trustedKey, fingerprint } = await legacySourceArchive();
   const verification = await verifyLegacyArchiveProvenance(restorePrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
@@ -222,6 +229,93 @@ test('N5: 0.8 unsigned archive (no keys, no attestations) migrates only through 
     assert.equal(archive.receipt_attestations.length, 0); // source evidence not silently upgraded
     assert.ok((await db.prepare('SELECT key_id FROM memory_receipt_attestations').all()).results.every(r => r.key_id === targetKp.key_id));
   } finally { db.close(); }
+});
+
+test('N5: migration is atomic: signer failure at first, second and last signature rolls back every table and allows retry', async () => {
+  const { archive, trustedKey, fingerprint } = await legacySourceArchive();
+  const preview = await previewLegacyMigration(migrationPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
+  const versions = archive.facts.reduce((n, f) => n + f.versions.length, 0);
+  assert.equal(versions, 3);
+  for (const failAt of [1, 2, versions]) {
+    const { db, signer } = await freshTarget();
+    try {
+      const before = await tableCounts(db);
+      const boom = new Error(`boom at signature ${failAt}`);
+      let calls = 0;
+      const flaky = {
+        key_id: signer.key_id,
+        sign: async chainHash => {
+          calls++;
+          if (calls === failAt) throw boom;
+          return signer.sign(chainHash);
+        }
+      };
+      await assert.rejects(
+        migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer: flaky, reviewDigest: preview.review_digest, now: 5000 }),
+        error => error === boom
+      );
+      assert.equal(calls, failAt);
+      assert.deepEqual(await tableCounts(db), before);
+      const empty = await verifyCollectionChain(db, OWNER, COL);
+      assert.equal(empty.status, 'verified');
+      assert.equal(empty.verified_count, 0);
+      assert.equal(empty.tip_seq, 0);
+      // A subsequent run with a working signer succeeds on the unchanged target.
+      const manifest = await migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer, reviewDigest: preview.review_digest, now: 5000 });
+      assert.equal(manifest.coverage.length, versions);
+      assert.equal(manifest.target.proposals, versions);
+      assert.equal(manifest.target.receipts, versions);
+      const chain = await verifyCollectionChain(db, OWNER, COL);
+      assert.equal(chain.status, 'verified');
+      assert.equal(chain.verified_count, versions);
+      assert.equal(chain.tip_seq, versions);
+      assert.equal(manifest.target.new_chain.tip_hash, chain.tip_hash);
+    } finally { db.close(); }
+  }
+});
+
+test('N5: invalid signature and tampered final chain roll back the destination exactly', async () => {
+  const { archive, trustedKey, fingerprint } = await legacySourceArchive();
+  const preview = await previewLegacyMigration(migrationPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
+  // Invalid signature on the second attestation, after two facts/receipts and one attestation were written.
+  {
+    const { db, signer } = await freshTarget();
+    try {
+      const before = await tableCounts(db);
+      let calls = 0;
+      const bad = { key_id: signer.key_id, sign: async chainHash => (++calls === 2 ? 'AAAA' : signer.sign(chainHash)) };
+      await assert.rejects(
+        migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer: bad, reviewDigest: preview.review_digest, now: 5000 }),
+        error('SIGNATURE_INVALID')
+      );
+      assert.equal(calls, 2);
+      assert.deepEqual(await tableCounts(db), before);
+      const manifest = await migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer, reviewDigest: preview.review_digest, now: 5000 });
+      assert.equal(manifest.coverage.length, 3);
+      assert.equal((await verifyCollectionChain(db, OWNER, COL)).status, 'verified');
+    } finally { db.close(); }
+  }
+  // Final chain tampered by a trigger: migration reports MIGRATION_TARGET_TAMPERED and rolls back all writes.
+  {
+    const { db, signer } = await freshTarget();
+    try {
+      db.raw.exec(`CREATE TRIGGER test_tamper_last_att AFTER INSERT ON memory_receipt_attestations
+        WHEN NEW.seq=3 BEGIN
+          UPDATE memory_receipt_attestations SET signature_b64='AA'
+          WHERE owner_id=NEW.owner_id AND collection_id=NEW.collection_id AND seq=1;
+        END`);
+      const before = await tableCounts(db);
+      await assert.rejects(
+        migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer, reviewDigest: preview.review_digest, now: 5000 }),
+        error('MIGRATION_TARGET_TAMPERED')
+      );
+      assert.deepEqual(await tableCounts(db), before);
+      db.raw.exec('DROP TRIGGER test_tamper_last_att');
+      const manifest = await migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer, reviewDigest: preview.review_digest, now: 5000 });
+      assert.equal(manifest.target.new_chain.status, 'verified');
+      assert.equal((await verifyCollectionChain(db, OWNER, COL)).status, 'verified');
+    } finally { db.close(); }
+  }
 });
 
 test('N5: offline CLI preview is write-free and exact; migration requires reviewed digest, refuses post-review archive replacement, and preserves source', async () => {

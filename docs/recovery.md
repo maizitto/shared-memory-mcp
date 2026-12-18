@@ -61,6 +61,15 @@ Procedure and guarantees:
   target key. Every listed version, including unsigned/legacy records, needs new owner approval;
   legacy provenance is recorded only in the migration manifest and is never relabeled or promoted
   to current-v2 evidence.
+- The replay is all-or-nothing on the destination database: all writes, the final chain
+  verification and manifest construction run inside a single SQLite `BEGIN IMMEDIATE`
+  transaction; ledger batches inside it use a `SAVEPOINT`. Any failure (signer error, invalid
+  signature, commit error, tampered final chain, ...) rolls the whole transaction back, propagates
+  the original error, leaves the destination with the same rows/state as before the call, and
+  allows a later retry with a working signer. The precondition is a dedicated local SQLite
+  connection (`LocalDb`) with no other statement or writer on it during the migration: the write
+  lock is held across the signer callbacks, so concurrent writers on the file wait or fail, while
+  WAL readers never observe uncommitted partial rows.
 - The source archive is read-only and preserved; the manifest records source digests, provenance
   counts, per-version old/new provenance, reviewed digest, target tip/hash and purged entries.
   Purged text is unavailable and is preserved only as source tombstones; it is not recreated.

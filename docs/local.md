@@ -35,6 +35,18 @@ correct a fact instead of duplicating it, and to say "saved" only after `put_fac
 node bin/shared-memory.mjs instructions >> /path/to/your/project/AGENTS.md
 ```
 
+## Local trust anchors and path permissions (0.9.2)
+
+For a file-backed database, `serve` coordinates local trust anchors with attestation. Anchor checks require a safe local hierarchy: the database path and keystore path, including every ancestor, must be owned by you or root and must not be group/other writable without the sticky bit (for example `0755` or `0700`, not `0775`); an existing `--keys-dir` must have mode `0700`; the database file must be owned by you and not group/other writable; SQLite sidecars follow the same rule. By default the database is created `0600` and the keystore `0700`.
+
+- **Safe paths:** behavior is unchanged. Anchors are loaded and projected in `advisory`/`strict`; `off` never promotes an anchor.
+- **Effective `off`** (explicit `--attestation off` / `SHARED_MEMORY_ATTESTATION=off`, or the default when no keys or attestations are configured): if anchor checks are the only obstacle (an unsafe path such as a `0775` ancestor or a `0755` keys folder, or a platform without `process.geteuid`), `serve` starts without anchors, prints a warning on stderr naming the path and expected requirement, and keeps stdout JSON-RPC only. `trusted_anchored` can never be true.
+- **`advisory` / `strict`** (explicit, or the default when keys/attestations exist): `serve` refuses fail-closed with `ANCHOR_INSECURE_PATH` (or `ANCHOR_PLATFORM_UNSUPPORTED`) and prints the offending path and requirement on stderr.
+- **`serve --no-anchors`** explicitly starts without anchors in any attestation mode, with a warning on stderr. It is never a silent fallback. `keys anchor` and `keys anchor-status` remain fail-closed and unchanged.
+- **Windows:** local anchors are unsupported (no POSIX `geteuid`): `off` or `--no-anchors` start with a warning; `advisory`/`strict` refuse.
+
+See [local trust anchors](trust-anchors.md) for the full contract and limits.
+
 ## How a fact gets saved
 
 1. The assistant calls `propose_fact`. Nothing is memory yet; the reply tells it to ask you to run `review`.

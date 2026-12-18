@@ -303,9 +303,11 @@ test('CLI first-run serve and :memory: continue working; unsafe paths fail witho
   const unsafe = join(root, 'unsafe-keys');
   mkdirSync(unsafe, { mode: 0o700 });
   chmodSync(unsafe, 0o755);
-  const refused = runCli({ root, dbPath: `${dbPath}.missing`, keysDir: unsafe }, ['serve', '--attestation', 'off'], { message });
+  const refused = runCli({ root, dbPath: `${dbPath}.missing`, keysDir: unsafe }, ['serve', '--attestation', 'advisory'], { message });
   assert.equal(refused.status, 1);
-  assert.equal(refused.stderr.trim(), 'ANCHOR_INSECURE_PATH');
+  assert.match(refused.stderr, /ANCHOR_INSECURE_PATH/);
+  assert.ok(refused.stderr.includes(unsafe), refused.stderr);
+  assert.match(refused.stderr, /0700/);
   assert.equal(refused.stdout, '');
   assert.equal(existsSync(`${dbPath}.missing`), false);
   symlinkSync(dbPath, `${dbPath}.link`);

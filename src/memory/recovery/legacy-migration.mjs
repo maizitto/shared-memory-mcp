@@ -257,10 +257,38 @@ async function collectionOccupied(db,owner,collection){
 }
 
 /**
+ * Facade for the migration's single SQLite write transaction. Ledger/attestation helpers call db.batch,
+ * whose local implementation issues its own BEGIN IMMEDIATE/COMMIT; inside the migration transaction
+ * that would fail with a nested transaction, so batch uses a SAVEPOINT on the same connection instead.
+ */
+function transactionalDb(db){
+ const active=new Set();
+ const batch=async statements=>{
+  const name=`migration_batch_${active.size+1}`;
+  db.raw.exec(`SAVEPOINT ${name}`);
+  active.add(name);
+  try {
+   const rows=statements.map(statement=>statement.direct());
+   db.raw.exec(`RELEASE ${name}`);
+   return rows;
+  } catch(error){
+   try{db.raw.exec(`ROLLBACK TO ${name}`);db.raw.exec(`RELEASE ${name}`);}catch{/* outer ROLLBACK still discards everything */}
+   throw error;
+  } finally { active.delete(name); }
+ };
+ return {prepare:(...args)=>db.prepare(...args),batch};
+}
+
+/**
  * Explicit offline migration into a new empty collection: verifies legacy provenance and requires
  * owner approval explicitly bound to the preview digest (reviewDigest); then replays every archived
  * version through propose -> owner approve -> commit with fresh current-v2 signatures. Purged
  * tombstones are preserved in the manifest/source only.
+ *
+ * All target writes, the final chain verification and the manifest construction run inside one
+ * BEGIN IMMEDIATE transaction on the dedicated local SQLite connection. Any failure (signer throw,
+ * invalid signature, commit error, tampered chain, ...) rolls the transaction back and rethrows the
+ * original error, so the destination database is identical to before the call and can be retried.
  */
 export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expectedFingerprint,signer,reviewDigest,now=Date.now()}={}){
  if(!isObj(archive)) fail('INVALID_LEGACY_ARCHIVE');
@@ -277,40 +305,58 @@ export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expe
  const signerKey=await db.prepare('SELECT key_id,revoked_at_ms,created_at_ms FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(owner,signer.key_id).first();
  if(!signerKey) fail('SIGNER_KEY_UNKNOWN');
  if(signerKey.revoked_at_ms!==null) fail('SIGNER_KEY_REVOKED');
+ if(typeof db?.raw?.exec!=='function') fail('MIGRATION_DATABASE_UNSUPPORTED');
+ const tx=transactionalDb(db);
  const coverage=[], newReceipts=[];
- let clock=Math.max(now,Number(signerKey.created_at_ms)||0);
  const provenanceByRequest=verification.provenance_by_request;
- for(const fact of archive.facts){
-  for(const version of fact.versions){
-   const payload=version.payload;
-   const proposed=await proposeFact(db,principal,{...payload,collection});
-   const approved=await approveProposal(db,principal,{collection,proposal_id:proposed.proposal_id,expected_digest:proposed.digest});
-   const committed=await commitProposal(db,principal,{collection,proposal_id:proposed.proposal_id},version.operation);
-   const att=await attachReceiptAttestation(db,{owner_id:owner,collection_id:collection,request_id:payload.request_id,key_id:signer.key_id,signer:signer.sign,signed_at_ms:++clock});
-   const old=provenanceByRequest.get(payload.request_id);
-   const oldProvenance=old?.provenance??LEGACY_PROVENANCE.UNSIGNED;
-   const entry={request_id:payload.request_id,fact_id:fact.id,version:version.version,operation:version.operation,old_provenance:oldProvenance,old_verified:!!old?.verified,
-    new_owner_approval:true,new_approval_id:approved.approval_id,new_seq:att.seq,new_chain_hash:att.chain_hash,new_key_id:att.key_id,new_provenance:LEGACY_PROVENANCE.CURRENT_V2,
-    approved_by:principal.subject,committed_status:committed.status};
-   coverage.push(entry); newReceipts.push({request_id:payload.request_id,seq:att.seq,chain_hash:att.chain_hash,key_id:att.key_id});
+ let inTx=false;
+ try {
+  // Dedicated connection, no other statement/transaction on it while the migration runs.
+  db.raw.exec('BEGIN IMMEDIATE');
+  inTx=true;
+  // Re-check under the write lock so no concurrent writer can slip in between pre-checks and writes.
+  if(await collectionOccupied(tx,owner,collection)) fail('COLLECTION_NOT_EMPTY');
+  const lockedKey=await tx.prepare('SELECT key_id,revoked_at_ms,created_at_ms FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(owner,signer.key_id).first();
+  if(!lockedKey) fail('SIGNER_KEY_UNKNOWN');
+  if(lockedKey.revoked_at_ms!==null) fail('SIGNER_KEY_REVOKED');
+  let clock=Math.max(now,Number(lockedKey.created_at_ms)||0);
+  for(const fact of archive.facts){
+   for(const version of fact.versions){
+    const payload=version.payload;
+    const proposed=await proposeFact(tx,principal,{...payload,collection});
+    const approved=await approveProposal(tx,principal,{collection,proposal_id:proposed.proposal_id,expected_digest:proposed.digest});
+    const committed=await commitProposal(tx,principal,{collection,proposal_id:proposed.proposal_id},version.operation);
+    const att=await attachReceiptAttestation(tx,{owner_id:owner,collection_id:collection,request_id:payload.request_id,key_id:signer.key_id,signer:signer.sign,signed_at_ms:++clock});
+    const old=provenanceByRequest.get(payload.request_id);
+    const oldProvenance=old?.provenance??LEGACY_PROVENANCE.UNSIGNED;
+    const entry={request_id:payload.request_id,fact_id:fact.id,version:version.version,operation:version.operation,old_provenance:oldProvenance,old_verified:!!old?.verified,
+     new_owner_approval:true,new_approval_id:approved.approval_id,new_seq:att.seq,new_chain_hash:att.chain_hash,new_key_id:att.key_id,new_provenance:LEGACY_PROVENANCE.CURRENT_V2,
+     approved_by:principal.subject,committed_status:committed.status};
+    coverage.push(entry); newReceipts.push({request_id:payload.request_id,seq:att.seq,chain_hash:att.chain_hash,key_id:att.key_id});
+   }
   }
+  const chain=await verifyCollectionChain(tx,owner,collection);
+  if(chain.status==='tampered') fail('MIGRATION_TARGET_TAMPERED');
+  const manifest={
+   format:LEGACY_MIGRATION_FORMAT,format_version:1,created_at_utc:new Date(now).toISOString(),owner_id:owner,collection,
+   source:{canonical_sha256:archive.canonical_sha256,archive_sha256:archive.sha256,exported_at_utc:archive.exported_at_utc},
+   trusted_key:{key_id:verification.trusted_key.key_id,fingerprint:verification.trusted_key.fingerprint,revoked_at_ms:verification.trusted_key.revoked_at_ms??null},
+   source_provenance:{legacy_hash_only:verification.summary.legacy_hash_only,legacy_v2_compact:verification.summary.legacy_v2_compact,current_v2:verification.summary.current_v2,
+    unsigned_receipts:verification.summary.unsigned_receipts,unsigned_purges:verification.summary.unsigned_purges,unsigned_versions:verification.summary.unsigned_versions,
+    unsigned_receipt_list:verification.unsigned_receipts,unsigned_purge_list:verification.unsigned_purges,unsigned_version_list:verification.unsigned_versions},
+   review:{format:LEGACY_MIGRATION_REVIEW_FORMAT,review_digest:reviewed.review_digest,entries:reviewed.entries.length},
+   owner_approval:{approved:true,approved_by:principal.subject,approvals:coverage.length,review_digest:reviewed.review_digest,
+    reason:'explicit offline owner approval bound to the reviewed preview digest; legacy provenance is preserved separately and never promoted to current v2'},
+   coverage,
+   purged_preserved:archive.purged.map(p=>({fact_id:p.fact_id,last_version:p.last_version,purged_by:p.purged_by,purged_at_ms:p.purged_at_ms,note:'content unavailable; preserved in source archive only'})),
+   target:{key_id:signer.key_id,proposals:coverage.length,receipts:newReceipts.length,new_chain:{status:chain.status,tip_seq:chain.tip_seq,tip_hash:chain.tip_hash,verified_count:chain.verified_count,unsigned_count:chain.unsigned_count}},
+   limits:['original archive is preserved untouched and remains the evidence of legacy provenance','legacy signatures are not accepted as current v2 fallback','purged text is absent from source and is not recreated','new approvals create a new current-v2 chain in a fresh collection; original request ids are re-approved by the owner']
+  };
+  db.raw.exec('COMMIT');
+  inTx=false;
+  return manifest;
+ } catch(error){
+  if(inTx){try{db.raw.exec('ROLLBACK');}catch{/* preserve the original error */}}
+  throw error;
  }
- const chain=await verifyCollectionChain(db,owner,collection);
- if(chain.status==='tampered') fail('MIGRATION_TARGET_TAMPERED');
- const manifest={
-  format:LEGACY_MIGRATION_FORMAT,format_version:1,created_at_utc:new Date(now).toISOString(),owner_id:owner,collection,
-  source:{canonical_sha256:archive.canonical_sha256,archive_sha256:archive.sha256,exported_at_utc:archive.exported_at_utc},
-  trusted_key:{key_id:verification.trusted_key.key_id,fingerprint:verification.trusted_key.fingerprint,revoked_at_ms:verification.trusted_key.revoked_at_ms??null},
-  source_provenance:{legacy_hash_only:verification.summary.legacy_hash_only,legacy_v2_compact:verification.summary.legacy_v2_compact,current_v2:verification.summary.current_v2,
-   unsigned_receipts:verification.summary.unsigned_receipts,unsigned_purges:verification.summary.unsigned_purges,unsigned_versions:verification.summary.unsigned_versions,
-   unsigned_receipt_list:verification.unsigned_receipts,unsigned_purge_list:verification.unsigned_purges,unsigned_version_list:verification.unsigned_versions},
-  review:{format:LEGACY_MIGRATION_REVIEW_FORMAT,review_digest:reviewed.review_digest,entries:reviewed.entries.length},
-  owner_approval:{approved:true,approved_by:principal.subject,approvals:coverage.length,review_digest:reviewed.review_digest,
-   reason:'explicit offline owner approval bound to the reviewed preview digest; legacy provenance is preserved separately and never promoted to current v2'},
-  coverage,
-  purged_preserved:archive.purged.map(p=>({fact_id:p.fact_id,last_version:p.last_version,purged_by:p.purged_by,purged_at_ms:p.purged_at_ms,note:'content unavailable; preserved in source archive only'})),
-  target:{key_id:signer.key_id,proposals:coverage.length,receipts:newReceipts.length,new_chain:{status:chain.status,tip_seq:chain.tip_seq,tip_hash:chain.tip_hash,verified_count:chain.verified_count,unsigned_count:chain.unsigned_count}},
-  limits:['original archive is preserved untouched and remains the evidence of legacy provenance','legacy signatures are not accepted as current v2 fallback','purged text is absent from source and is not recreated','new approvals create a new current-v2 chain in a fresh collection; original request ids are re-approved by the owner']
- };
- return manifest;
 }

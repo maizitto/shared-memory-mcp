@@ -48,6 +48,12 @@ function statIfPresent(path) {
 
 const identity = stat => `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`;
 const revision = stat => `${identity(stat)}:${stat.mode}:${stat.uid}:${stat.nlink}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+const modeString = stat => `0${(stat.mode & 0o7777n).toString(8)}`;
+function insecurePath(path, requirement, stat) {
+  const error = new MemoryError('ANCHOR_INSECURE_PATH');
+  error.detail = Object.freeze({ path, requirement, mode: modeString(stat) });
+  throw error;
+}
 
 // Inspect every component instead of silently resolving symlinks. As with other
 // path-based Node I/O, these checks are not a sandbox against racing renames.
@@ -70,12 +76,22 @@ function pathState(path, kind, create = false) {
     if (!stat) fail('ANCHOR_INSTANCE_MISSING');
     if (stat.isSymbolicLink()) fail('ANCHOR_SYMLINK');
     if ((!last || kind === 'keys') ? !stat.isDirectory() : !stat.isFile()) fail('ANCHOR_INVALID_PATH');
-    if (!last && ((stat.uid !== 0n && stat.uid !== currentUid()) ||
-        ((stat.mode & 0o022n) && !(stat.mode & 0o1000n)))) fail('ANCHOR_INSECURE_PATH');
-    if (last && stat.uid !== currentUid()) fail('ANCHOR_INSECURE_PATH');
-    if (last && kind === 'keys' && ((stat.mode & 0o7777n) !== 0o700n || stat.birthtimeNs <= 0n)) fail('ANCHOR_INSECURE_PATH');
+    if (!last && stat.uid !== 0n && stat.uid !== currentUid()) {
+      insecurePath(name, 'must be owned by the current user or root', stat);
+    }
+    if (!last && (stat.mode & 0o022n) && !(stat.mode & 0o1000n)) {
+      insecurePath(name, 'must not be group/world writable without the sticky bit (expected 0755 or 0700)', stat);
+    }
+    if (last && stat.uid !== currentUid()) {
+      insecurePath(name, kind === 'keys' ? 'keystore directory must be owned by the current user' : 'database file must be owned by the current user', stat);
+    }
+    if (last && kind === 'keys' && ((stat.mode & 0o7777n) !== 0o700n || stat.birthtimeNs <= 0n)) {
+      insecurePath(name, 'keystore directory must have mode 0700 and a stable birth time (expected 0700)', stat);
+    }
     if (last && kind === 'db' && (stat.nlink !== 1n || stat.birthtimeNs <= 0n)) fail('ANCHOR_INSTANCE_UNSUPPORTED');
-    if (last && kind === 'db' && (stat.mode & 0o022n)) fail('ANCHOR_INSECURE_PATH');
+    if (last && kind === 'db' && (stat.mode & 0o022n)) {
+      insecurePath(name, 'database file must not be group/world writable (expected 0600)', stat);
+    }
     states.push(identity(stat));
     if (last) return { token: JSON.stringify(states), stat };
   }

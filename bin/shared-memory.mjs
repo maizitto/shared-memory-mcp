@@ -156,6 +156,7 @@ Options
   --links <json>       set: replace this fact's links with the JSON array ([] clears them, resolving an explicit conflict)
   --no-passphrase      "keys init": store the private key unencrypted (works without a terminal)
   --attestation <mode> serve: off | advisory | strict (env SHARED_MEMORY_ATTESTATION). strict refuses tampered or unsigned facts
+  --no-anchors         serve: start without local trust anchors in any attestation mode (warns on stderr; trusted_anchored is never true)
   --strict             verify: treat unsigned or partial chains as failure; with serve, same as --attestation strict
   --unsigned           terminal review, set and purge only: intentionally save without a signature and record that in the receipt (never web/Studio/MCP)
   --allow-env-passphrase  Allow the deprecated SHARED_MEMORY_KEY_PASSPHRASE for this command (warns on stderr)
@@ -171,7 +172,7 @@ try {
     remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'owner-id': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
     'public-key': { type: 'string' }, fingerprint: { type: 'string' }, checkpoint: { type: 'string' }, 'anchor-seq': { type: 'string' }, 'anchor-hash': { type: 'string' },
     'trusted-key': { type: 'string' }, approve: { type: 'boolean' }, manifest: { type: 'string' }, target: { type: 'string' },
-    preview: { type: 'boolean' }, 'review-digest': { type: 'string' },
+    preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' },
     'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
     unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
     all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }
@@ -203,6 +204,10 @@ else { attestationMode = undefined; attestationSource = 'default'; }
 if (attestationMode !== undefined && !['off', 'advisory', 'strict'].includes(attestationMode)) { console.error('--attestation is off, advisory or strict.'); process.exit(2); }
 if (values.unsigned && (values.web || !['review', 'set', 'purge'].includes(command))) {
   console.error('--unsigned is only accepted by terminal review, set and purge');
+  process.exit(2);
+}
+if (values['no-anchors'] && command !== 'serve') {
+  console.error('--no-anchors is only accepted by serve');
   process.exit(2);
 }
 /** M09: read a secret from a terminal without echoing it (no plaintext in scrollback or logs). */
@@ -1121,7 +1126,7 @@ async function showStatus() {
 try {
   if (values.help || !command) { console.log(USAGE); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
-    case 'serve': await serveStdio({ databasePath, keysDir, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource }); break;
+    case 'serve': await serveStdio({ databasePath, keysDir, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource, noAnchors: Boolean(values['no-anchors']) }); break;
     case 'config': {
       if (!rest[0]) { console.error(`Usage: shared-memory config <${CLIENTS.join('|')}>`); process.exit(2); }
       const { title, text } = clientConfig(rest[0], {

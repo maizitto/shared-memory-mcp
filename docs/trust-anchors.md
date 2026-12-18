@@ -43,19 +43,60 @@ separately. A pin does not keep a key usable beyond a revocation cutoff, nor
 does revocation erase a pin or invalidate earlier receipts that still verify
 under the revocation policy.
 
+## Path requirements and serve startup
+
+File-backed local anchors require a canonical, symlink-free path hierarchy:
+
+- every ancestor of the database and keystore must be owned by the effective
+  user or root and must not be group/other writable unless it has the sticky
+  bit (for example `0755` or `0700`, not `0775`);
+- an existing `keysDir` must be owned by the effective user, have mode `0700`,
+  and have a stable birth time;
+- the database file must be owned by the effective user and not group/other
+  writable;
+- SQLite sidecars follow the same ownership and restrictive-mode rules.
+
+`keys anchor` and `keys anchor-status` always enforce these checks and fail
+closed. `serve` behavior depends on the effective attestation mode:
+
+- With safe paths, `serve` keeps the existing behavior: it opens and binds the
+  database and anchor verifier, and reads anchors in `advisory` and `strict`
+  modes. `off` never promotes an anchor.
+- The effective mode is `off` when `--attestation off` (or
+  `SHARED_MEMORY_ATTESTATION=off`) is given, or by default when the database
+  has no keys or attestations. If anchor path verification
+  (`ANCHOR_INSECURE_PATH`) or platform support
+  (`ANCHOR_PLATFORM_UNSUPPORTED`, e.g. Windows where `process.geteuid` is
+  unavailable) is the only obstacle, `serve` opens the database normally to
+  resolve the default mode and proceeds without anchors (`anchorVerifier`
+  absent) only when the effective mode is `off`. It writes a warning to stderr
+  naming the offending path component and the expected requirement (ownership,
+  not group/other writable without sticky, `keysDir` `0700`). MCP stdout stays
+  protocol-only and `trusted_anchored` can never be true without anchors. Other
+  anchor failures such as symlinks still fail closed.
+- In `advisory` or `strict` (explicit, or by default when keys/attestations
+  exist), `serve` refuses fail-closed with `ANCHOR_INSECURE_PATH` (or
+  `ANCHOR_PLATFORM_UNSUPPORTED`). stderr names the offending path component and
+  the requirement; the error code is unchanged.
+- `serve --no-anchors` explicitly starts without anchors in any attestation
+  mode, with a warning on stderr. It is never a silent fallback. The operator
+  commands `keys anchor` and `keys anchor-status` do not accept it and remain
+  fail-closed.
+
 ## Local bootstrap
 
 `serve` opens and binds the SQLite handle through `openAnchorRuntime` with
-exclusive first-run file creation. It does not create an anchor or a keystore
-on first start. `--db :memory:` retains the legacy in-memory bootstrap and has
-no anchors. Existing safe relative paths are resolved; on macOS only the
-standard root-owned `/tmp` and `/var` aliases to their `/private` targets get
-special treatment. Other symlinks, unsafe DB/keystore paths, and unsafe SQLite
-sidecars are refused. If the bound DB is replaced while `serve` is running,
-requests fail closed, including in `off` mode; restart to bind the new file.
-If the keystore directory is created or replaced after startup, restart as
-well. A missing/malformed anchor **file** within an unchanged directory is an
-anchor status, not a way to bypass attestation.
+exclusive first-run file creation when anchors are used. It does not create an
+anchor or a keystore on first start. `--db :memory:` retains the legacy
+in-memory bootstrap and has no anchors. Existing safe relative paths are
+resolved; on macOS only the standard root-owned `/tmp` and `/var` aliases to
+their `/private` targets get special treatment. When anchors are active, other
+symlinks, unsafe DB/keystore paths, and unsafe SQLite sidecars are refused. If
+the bound DB is replaced while `serve` is running, requests fail closed,
+including in `off` mode; restart to bind the new file. If the keystore
+directory is created or replaced after startup, restart as well. A
+missing/malformed anchor **file** within an unchanged directory is an anchor
+status, not a way to bypass attestation.
 
 `local/stdio.mjs` hands the **same** returned `db` and `anchorVerifier` to
 `createLocalContext` and closes it at shutdown. The local macOS runtime
@@ -201,7 +242,7 @@ revocation rollback. Pins attest to an operator-confirmed key identity, not to
 the security of a device or approval of every statement signed by that key.
 
 Targeted reproduction:
-`node --test test/memory/trust-anchors.test.mjs test/memory/anchor-integration.test.mjs`.
+`node --test test/memory/trust-anchors.test.mjs test/memory/anchor-integration.test.mjs test/memory/anchor-startup.test.mjs`.
 Evidence is local temp-directory filesystem behavior, native SQLite with
 fictional keys, injected test providers, a pseudo-terminal transcript when
 Python PTY support is available, and an encrypted verifiable archive
