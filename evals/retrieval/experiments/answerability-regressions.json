@@ -1,0 +1,381 @@
+{
+  "format": "shared-memory-answerability-regressions-v1",
+  "scope": "Fictional difficult multilingual regression cases authored for the Answerability Engine experiment. Not a benchmark, not derived from Holdout v2/v3 or from the calibration/validation corpus labels.",
+  "cases": [
+    {
+      "id": "reg.entity-attribute-value.price-positive",
+      "category": "entity_attribute_value",
+      "query": "How much does a return ticket on the Kestrel ferry cost?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.fare",
+          "content": "A return ticket on the Kestrel ferry costs 11 euros; bicycles travel free in the afternoon.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.kestrel.fare"
+      ]
+    },
+    {
+      "id": "reg.entity-attribute-value.wrong-modifier",
+      "category": "entity_attribute_value",
+      "query": "What is the parking fee at the Kestrel ferry?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.fare",
+          "content": "A return ticket on the Kestrel ferry costs 11 euros; bicycles travel free in the afternoon.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.answer-shape.missing-value",
+      "category": "answer_shape",
+      "query": "What is the Kestrel ferry fare?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.capacity",
+          "content": "The Kestrel ferry carries 40 passengers and has a blue hull.",
+          "retrieval": {
+            "channels": [
+              "semantic"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.answer-shape.wrong-count-noun",
+      "category": "answer_shape",
+      "query": "How many crew members work on the Kestrel ferry?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.schedule",
+          "content": "The Kestrel ferry departs at 07:10 every weekday.",
+          "retrieval": {
+            "channels": [
+              "semantic"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.negation.explicit-negative-evidence",
+      "category": "negation",
+      "query": "Does Bramble Guild insurance cover lamps repaired privately at home?",
+      "candidates": [
+        {
+          "id": "reg.bramble.insurance",
+          "content": "Bramble Guild insures only lamps used at official events, not private repairs at home.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.bramble.insurance"
+      ]
+    },
+    {
+      "id": "reg.negation.object-mismatch",
+      "category": "negation",
+      "query": "Does Bramble Guild insurance cover laptops repaired privately at home?",
+      "candidates": [
+        {
+          "id": "reg.bramble.insurance",
+          "content": "Bramble Guild insures only lamps used at official events, not private repairs at home.",
+          "retrieval": {
+            "channels": [
+              "semantic"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.negation.temporal-restriction",
+      "category": "negation",
+      "query": "Can bicycles travel free on the morning crossing?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.bikes",
+          "content": "Bicycles travel free on the Kestrel ferry outside the morning rush.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.kestrel.bikes"
+      ]
+    },
+    {
+      "id": "reg.entity-mismatch.across-facts",
+      "category": "entity_identity",
+      "query": "What is the altitude of Lumen Tower?",
+      "candidates": [
+        {
+          "id": "reg.cinder.altitude",
+          "content": "Cinder Tower stands at 410 meters and records wind speed every hour.",
+          "retrieval": {
+            "channels": [
+              "semantic"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.attribute-mismatch.same-entity",
+      "category": "entity_attribute_value",
+      "query": "What is the altitude of Cinder Tower?",
+      "candidates": [
+        {
+          "id": "reg.cinder.history",
+          "content": "Cinder Tower opened in 1998 and hosts a weekly market.",
+          "retrieval": {
+            "channels": [
+              "semantic"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.temporal.conflict-now-vs-formerly",
+      "category": "temporality",
+      "query": "Where is the Kestrel office located now?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.old-office",
+          "content": "The Kestrel office was formerly located beside the old pier.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "uncertain",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.ambiguity.conflicting-values",
+      "category": "ambiguity",
+      "query": "How much does a ticket on the Kestrel ferry cost?",
+      "candidates": [
+        {
+          "id": "reg.kestrel.single",
+          "content": "A single ticket on the Kestrel ferry costs 4 euros.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        },
+        {
+          "id": "reg.kestrel.day",
+          "content": "A day ticket on the Kestrel ferry costs 9 euros.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "uncertain",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.multilingual.italian-location",
+      "category": "multilingual",
+      "query": "Dove si trova adesso l'ufficio del museo?",
+      "candidates": [
+        {
+          "id": "reg.museum.office",
+          "content": "The museum office moved to Building D on the west quay in April; the old hall is now a cafe.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.museum.office"
+      ]
+    },
+    {
+      "id": "reg.multilingual.german-price",
+      "category": "multilingual",
+      "query": "Wie viel kostet der Essraum der Lumen-K\u00fcche f\u00fcr eine private Feier?",
+      "candidates": [
+        {
+          "id": "reg.lumen.rental",
+          "content": "The Lumen community kitchen rents its dining room for private events at 48 euros per evening.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.lumen.rental"
+      ]
+    },
+    {
+      "id": "reg.multilingual.spanish-negation",
+      "category": "multilingual",
+      "query": "\u00bfPuedo usar bol\u00edgrafo en las mesas del archivo Lumen?",
+      "candidates": [
+        {
+          "id": "reg.lumen.copy",
+          "content": "The Lumen archive allows photographs without flash; ink pens are not permitted at the tables.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.lumen.copy"
+      ]
+    },
+    {
+      "id": "reg.multilingual.french-schedule",
+      "category": "multilingual",
+      "query": "Quand les membres de la guilde Lumen se r\u00e9unissent-ils chaque mois ?",
+      "candidates": [
+        {
+          "id": "reg.lumen.meeting",
+          "content": "The Lumen Guild meets on the second Thursday of each month at 18:30.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.lumen.meeting"
+      ]
+    },
+    {
+      "id": "reg.loan.negative-restriction",
+      "category": "negation",
+      "query": "Borrow original Lumen charts?",
+      "candidates": [
+        {
+          "id": "reg.lumen.loan",
+          "content": "Original charts from the Lumen archive never leave the building; digital scans can be ordered.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.lumen.loan"
+      ]
+    },
+    {
+      "id": "reg.hours.clock-time-required",
+      "category": "temporality",
+      "query": "What are the opening hours of Cinder Tower?",
+      "candidates": [
+        {
+          "id": "reg.cinder.harvest",
+          "content": "Cinder Tower picks apples only on dry mornings between September and October.",
+          "retrieval": {
+            "channels": [
+              "semantic",
+              "lexical"
+            ]
+          }
+        }
+      ],
+      "expected_status": "abstained",
+      "expected_ids": []
+    },
+    {
+      "id": "reg.exact-id.passthrough",
+      "category": "exact_id",
+      "query": "reg.kestrel.fare",
+      "candidates": [
+        {
+          "id": "reg.kestrel.fare",
+          "content": "A return ticket on the Kestrel ferry costs 11 euros.",
+          "retrieval": {
+            "channels": [
+              "exact_id"
+            ]
+          }
+        },
+        {
+          "id": "reg.kestrel.other",
+          "content": "The Kestrel ferry carries 40 passengers.",
+          "retrieval": {
+            "channels": [
+              "semantic"
+            ]
+          }
+        }
+      ],
+      "expected_status": "supported",
+      "expected_ids": [
+        "reg.kestrel.fare",
+        "reg.kestrel.other"
+      ],
+      "expect_exact_passthrough": true
+    }
+  ]
+}

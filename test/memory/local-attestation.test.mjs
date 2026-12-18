@@ -1,7 +1,7 @@
 /** Local keystore, signed approvals, verify and strict reads. Fictional data only. */
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, stat, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, readFile, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -74,6 +74,23 @@ test('keys with passphrase are encrypted; wrong or missing passphrase is refused
   assert.equal(await verifyChainHashSignature(key.public_jwk, hash, await signer.sign(hash)), true);
   const [listed] = await listLocalKeys(db, { keysDir, owner: 'local-owner' });
   assert.deepEqual([listed.has_local_private_key, listed.encrypted, listed.active], [true, true, true]);
+});
+
+test('M09: key files bound KDF parameters and require effective private permissions', async () => {
+  const key = await createLocalKey(db, { keysDir, label: 'bounded', passphrase: 'fictional passphrase' });
+  const path = join(keysDir, `${key.key_id}.json`);
+  const original = JSON.parse(await readFile(path, 'utf8'));
+  for (const bad of [{ iterations: 1 }, { iterations: 999999999 }, { salt_b64: 'AA==' }, { iv_b64: 'AA==' }, { ciphertext_b64: '' }]) {
+    await writeFile(path, JSON.stringify({ ...original, ...bad }));
+    await assert.rejects(loadLocalSigner({ keysDir, passphrase: 'fictional passphrase' }), e => e instanceof MemoryError && e.code === 'INVALID_KEY_FILE', JSON.stringify(bad));
+  }
+  await writeFile(path, JSON.stringify(original));
+  if (process.platform !== 'win32') {
+    await chmod(path, 0o644);
+    await assert.rejects(loadLocalSigner({ keysDir, passphrase: 'fictional passphrase' }), e => e instanceof MemoryError && e.code === 'INSECURE_KEYSTORE');
+    await chmod(path, 0o600);
+  }
+  assert.equal((await loadLocalSigner({ keysDir, passphrase: 'fictional passphrase' })).key_id, key.key_id);
 });
 
 test('propose -> approve with signer -> verify ok; setFactDirect signs too; unsigned approvals show as partial', async () => {

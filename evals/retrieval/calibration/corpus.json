@@ -1,0 +1,1015 @@
+{
+  "format": "shared-memory-abstention-calibration-corpus-v1",
+  "scope": "Independent fictional calibration and topic-separated validation corpus for abstention experiments. Authored without reading holdout v3 facts or questions; labels and text were frozen before any vector or search run. Calibration topics: harbor, ridge, verde, lantern, orchard. Validation topics: vesper, mira, quill, tamsin. Includes paired hard negatives and positives on the same topic/entity but asking a different or absent property, multilingual paraphrases, typos, short and indirect questions.",
+  "facts": [
+    {
+      "id": "harbor.ferry.schedule",
+      "content": "The Halcyon ferry departs the north pier every weekday at 07:15 and 17:40, except on public holidays.",
+      "topic": "harbor"
+    },
+    {
+      "id": "harbor.ferry.fares",
+      "content": "A return ticket on the Halcyon ferry costs 9 euros; bicycles travel free outside the morning rush.",
+      "topic": "harbor"
+    },
+    {
+      "id": "harbor.ferry.dock",
+      "content": "The Halcyon ferry uses dock number 4 at the south quay; dock 7 is reserved for cargo barges.",
+      "topic": "harbor"
+    },
+    {
+      "id": "harbor.tide.rule",
+      "content": "Dock pilots only guide vessels into the harbor when the tide is above 1.8 meters.",
+      "topic": "harbor"
+    },
+    {
+      "id": "harbor.clinic.policy",
+      "content": "The harbor first-aid clinic treats crew members free of charge and keeps a defibrillator beside the east entrance.",
+      "topic": "harbor"
+    },
+    {
+      "id": "harbor.office.location",
+      "history": [
+        "The harbor office is in the old ticket hall beside the north pier."
+      ],
+      "content": "The harbor office moved to Building C on the east side of the quay in May; the old ticket hall is now a cafe.",
+      "topic": "harbor"
+    },
+    {
+      "id": "ridge.station.altitude",
+      "content": "The Sable Ridge weather station stands at 2,350 meters and records wind speed every ten minutes.",
+      "topic": "ridge"
+    },
+    {
+      "id": "ridge.station.access",
+      "content": "Sable Ridge weather station can only be reached on foot; the service track is locked between November and March.",
+      "topic": "ridge"
+    },
+    {
+      "id": "ridge.station.power",
+      "content": "Solar panels supply the Sable Ridge weather station; a diesel generator is used only during prolonged snowstorms.",
+      "topic": "ridge"
+    },
+    {
+      "id": "ridge.snowfall.record",
+      "content": "The highest snow depth recorded at Sable Ridge was 3.1 meters in February 2019.",
+      "topic": "ridge"
+    },
+    {
+      "id": "ridge.sensor.repair",
+      "content": "Sensors at Sable Ridge are calibrated every six months, and faulty units are replaced within ten days.",
+      "topic": "ridge"
+    },
+    {
+      "id": "verde.workshop.hours",
+      "content": "The Verde botanical workshop opens Tuesday to Saturday from 09:00 to 16:30, and is closed on Sundays.",
+      "topic": "verde"
+    },
+    {
+      "id": "verde.workshop.fee",
+      "content": "The Verde botanical workshop charges 6 euros for adults and offers free entry to students on Thursdays.",
+      "topic": "verde"
+    },
+    {
+      "id": "verde.workshop.room",
+      "content": "The seed-drying room at Verde keeps humidity at 35 percent and is lit with amber lamps.",
+      "topic": "verde"
+    },
+    {
+      "id": "verde.workshop.library",
+      "content": "Verde's reference library holds 1,200 botanical drawings and does not lend them; photocopies are permitted for research.",
+      "topic": "verde"
+    },
+    {
+      "id": "verde.compost.rule",
+      "content": "Kitchen scraps brought to Verde must be wrapped in paper; plastic bags are refused at the gate.",
+      "topic": "verde"
+    },
+    {
+      "id": "lantern.guild.meeting",
+      "content": "The Lantern Guild meets on the first Wednesday of each month in the old clock tower at 19:00.",
+      "topic": "lantern"
+    },
+    {
+      "id": "lantern.guild.membership",
+      "content": "The Lantern Guild accepts new members after a practical lamp-repair test and a short interview.",
+      "topic": "lantern"
+    },
+    {
+      "id": "lantern.guild.loan",
+      "content": "Members may borrow a portable lamp for up to 14 days; late returns suspend borrowing for one month.",
+      "topic": "lantern"
+    },
+    {
+      "id": "lantern.guild.festival",
+      "content": "The Lantern Guild winter festival moves to the riverside promenade and starts at dusk on 21 December.",
+      "topic": "lantern"
+    },
+    {
+      "id": "lantern.guild.insurance",
+      "content": "The Lantern Guild insures only lamps used at official guild events, not private repairs at home.",
+      "topic": "lantern"
+    },
+    {
+      "id": "orchard.harvest",
+      "topic": "orchard",
+      "content": "Marrow Orchard picks its apples only on dry mornings between September and October."
+    },
+    {
+      "id": "orchard.fee",
+      "topic": "orchard",
+      "content": "Visitors to Marrow Orchard pay 4 euros for a basket; children under six enter free."
+    },
+    {
+      "id": "orchard.road",
+      "topic": "orchard",
+      "content": "The Marrow Orchard entrance is on Larkspur Lane, opposite the old mill."
+    },
+    {
+      "id": "orchard.store",
+      "topic": "orchard",
+      "content": "Marrow Orchard keeps its cider in oak barrels inside the stone barn."
+    },
+    {
+      "id": "vesper.tram.route",
+      "topic": "vesper",
+      "content": "Vesper tram line 3 runs from the central station to the old observatory every twelve minutes."
+    },
+    {
+      "id": "vesper.tram.fare",
+      "topic": "vesper",
+      "content": "A single ticket on the Vesper tram costs 2.50 euros; day passes are sold at the station kiosk."
+    },
+    {
+      "id": "vesper.tram.night",
+      "topic": "vesper",
+      "content": "Vesper tram service stops at 23:30 on weekdays and runs all night on Saturdays."
+    },
+    {
+      "id": "vesper.tram.bikes",
+      "topic": "vesper",
+      "content": "Folding bicycles are allowed on the Vesper tram, but full-size bicycles are not."
+    },
+    {
+      "id": "mira.museum.hours",
+      "topic": "mira",
+      "content": "The Mira Museum of Maps opens Wednesday to Sunday from 10:00 to 17:00 and closes on Mondays."
+    },
+    {
+      "id": "mira.museum.fee",
+      "topic": "mira",
+      "content": "Entry to the Mira Museum costs 8 euros; members and children under twelve enter free."
+    },
+    {
+      "id": "mira.museum.room",
+      "topic": "mira",
+      "content": "The Mira Museum map vault is kept at 18 degrees Celsius and 45 percent humidity."
+    },
+    {
+      "id": "mira.museum.tour",
+      "topic": "mira",
+      "content": "Guided tours of the Mira Museum start at 14:00 and last forty minutes; booking is required."
+    },
+    {
+      "id": "quill.kitchen.schedule",
+      "topic": "quill",
+      "content": "The Quill community kitchen serves free soup on Tuesdays and Fridays from 18:00 to 20:00."
+    },
+    {
+      "id": "quill.kitchen.donation",
+      "topic": "quill",
+      "content": "Quill community kitchen accepts sealed dry goods and fresh vegetables, but not expired food."
+    },
+    {
+      "id": "quill.kitchen.volunteer",
+      "topic": "quill",
+      "content": "Volunteers at Quill community kitchen must complete a one-hour safety briefing before their first shift."
+    },
+    {
+      "id": "quill.kitchen.rental",
+      "topic": "quill",
+      "content": "The Quill community kitchen rents its dining room for private events at 35 euros per evening."
+    },
+    {
+      "id": "tamsin.archive.reading",
+      "topic": "tamsin",
+      "content": "The Tamsin map archive reading room is open to researchers by appointment on Thursdays."
+    },
+    {
+      "id": "tamsin.archive.copy",
+      "topic": "tamsin",
+      "content": "The Tamsin archive allows photographs without flash; ink pens are not permitted at the tables."
+    },
+    {
+      "id": "tamsin.archive.catalog",
+      "topic": "tamsin",
+      "content": "The Tamsin archive catalogue lists 14,000 hand-drawn coastal charts and is updated every winter."
+    },
+    {
+      "id": "tamsin.archive.loan",
+      "topic": "tamsin",
+      "content": "Original charts from the Tamsin archive never leave the building; digital scans can be ordered."
+    }
+  ],
+  "excluded": [],
+  "queries": [
+    {
+      "id": "cal.keyword.01",
+      "split": "calibration",
+      "category": "keyword",
+      "query": "dock number 4 Halcyon ferry",
+      "relevant": [
+        "harbor.ferry.dock"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.keyword.02",
+      "split": "calibration",
+      "category": "keyword",
+      "query": "amber lamps seed-drying room",
+      "relevant": [
+        "verde.workshop.room"
+      ],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.paraphrase.01",
+      "split": "calibration",
+      "category": "paraphrase",
+      "query": "How much is a round-trip crossing on the Halcyon boat?",
+      "relevant": [
+        "harbor.ferry.fares"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.paraphrase.02",
+      "split": "calibration",
+      "category": "paraphrase",
+      "query": "What conditions let dock pilots bring ships into the harbor?",
+      "relevant": [
+        "harbor.tide.rule"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.paraphrase.03",
+      "split": "calibration",
+      "category": "paraphrase",
+      "query": "Where do the weather instruments on Sable Ridge get their electricity?",
+      "relevant": [
+        "ridge.station.power"
+      ],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.paraphrase.04",
+      "split": "calibration",
+      "category": "paraphrase",
+      "query": "Can I take botanical drawings home from Verde?",
+      "relevant": [
+        "verde.workshop.library"
+      ],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.paraphrase.05",
+      "split": "calibration",
+      "category": "paraphrase",
+      "query": "What happens if I bring a borrowed lamp back late to the guild?",
+      "relevant": [
+        "lantern.guild.loan"
+      ],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.paraphrase.06",
+      "split": "calibration",
+      "category": "paraphrase",
+      "query": "When do the guild members gather each month?",
+      "relevant": [
+        "lantern.guild.meeting"
+      ],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.crossling.01",
+      "split": "calibration",
+      "category": "cross_lingual",
+      "query": "Qual è il prezzo di un biglietto andata e ritorno per il traghetto Halcyon?",
+      "relevant": [
+        "harbor.ferry.fares"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.crossling.02",
+      "split": "calibration",
+      "category": "cross_lingual",
+      "query": "Dove si trova adesso l'ufficio del porto?",
+      "relevant": [
+        "harbor.office.location"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.crossling.03",
+      "split": "calibration",
+      "category": "cross_lingual",
+      "query": "Quand les membres de la guilde se réunissent-ils chaque mois ?",
+      "relevant": [
+        "lantern.guild.meeting"
+      ],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.crossling.04",
+      "split": "calibration",
+      "category": "cross_lingual",
+      "query": "¿Cuánto cuesta la entrada al taller botánico Verde?",
+      "relevant": [
+        "verde.workshop.fee"
+      ],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.crossling.05",
+      "split": "calibration",
+      "category": "cross_lingual",
+      "query": "Wie hoch liegt die Wetterstation Sable Ridge?",
+      "relevant": [
+        "ridge.station.altitude"
+      ],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.typo.01",
+      "split": "calibration",
+      "category": "typo",
+      "query": "Halcyon ferri fare",
+      "relevant": [
+        "harbor.ferry.fares"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.conversational.01",
+      "split": "calibration",
+      "category": "conversational",
+      "query": "Hey, could you tell me when the ferry leaves the north pier on weekdays?",
+      "relevant": [
+        "harbor.ferry.schedule"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.correction.01",
+      "split": "calibration",
+      "category": "correction",
+      "query": "Where is the harbor office located now?",
+      "relevant": [
+        "harbor.office.location"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.number.01",
+      "split": "calibration",
+      "category": "number",
+      "query": "What snow depth record did Sable Ridge set?",
+      "relevant": [
+        "ridge.snowfall.record"
+      ],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.negation.01",
+      "split": "calibration",
+      "category": "negation",
+      "query": "Does the guild insurance cover lamps repaired privately at home?",
+      "relevant": [
+        "lantern.guild.insurance"
+      ],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.negation.02",
+      "split": "calibration",
+      "category": "negation",
+      "query": "Can bicycles travel free on the morning crossing?",
+      "relevant": [
+        "harbor.ferry.fares"
+      ],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.multi.01",
+      "split": "calibration",
+      "category": "multi_fact",
+      "query": "What are the Verde workshop opening hours and the adult entry fee?",
+      "relevant": [
+        "verde.workshop.hours",
+        "verde.workshop.fee"
+      ],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.near.01",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "What is the budget for the Halcyon ferry terminal renovation?",
+      "relevant": [],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.near.02",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "What is the Halcyon ferry street address?",
+      "relevant": [],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.near.03",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "How many people work at the Sable Ridge weather station?",
+      "relevant": [],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.near.04",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "What is the telephone number for Sable Ridge bookings?",
+      "relevant": [],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.near.05",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "What is the parking fee at the Verde botanical workshop?",
+      "relevant": [],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.near.06",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "Who founded the Verde botanical workshop?",
+      "relevant": [],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.near.07",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "How much does it cost to join the Lantern Guild?",
+      "relevant": [],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.near.08",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "Which street is the Lantern Guild clock tower on?",
+      "relevant": [],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.near.09",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "When does the Halcyon ferry stop for lunch?",
+      "relevant": [],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.near.10",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "What is the tide height at Sable Ridge?",
+      "relevant": [],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.near.11",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "Does Verde lend gardening tools to visitors?",
+      "relevant": [],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.near.12",
+      "split": "calibration",
+      "category": "near_miss",
+      "query": "What is the emergency phone number of the harbor clinic?",
+      "relevant": [],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.none.01",
+      "split": "calibration",
+      "category": "no_answer",
+      "query": "What is the Wi-Fi password for the harbor office?",
+      "relevant": [],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.none.02",
+      "split": "calibration",
+      "category": "no_answer",
+      "query": "How many parking spaces are behind the clock tower?",
+      "relevant": [],
+      "topic": "lantern"
+    },
+    {
+      "id": "cal.none.03",
+      "split": "calibration",
+      "category": "no_answer",
+      "query": "What is the name of the Sable Ridge station manager?",
+      "relevant": [],
+      "topic": "ridge"
+    },
+    {
+      "id": "cal.none.04",
+      "split": "calibration",
+      "category": "no_answer",
+      "query": "When was the Verde workshop building constructed?",
+      "relevant": [],
+      "topic": "verde"
+    },
+    {
+      "id": "cal.none.05",
+      "split": "calibration",
+      "category": "no_answer",
+      "query": "What color is the Halcyon ferry?",
+      "relevant": [],
+      "topic": "harbor"
+    },
+    {
+      "id": "cal.orchard.paraphrase.01",
+      "split": "calibration",
+      "category": "paraphrase",
+      "topic": "orchard",
+      "query": "When does Marrow Orchard pick its apples?",
+      "relevant": [
+        "orchard.harvest"
+      ]
+    },
+    {
+      "id": "cal.orchard.crossling.01",
+      "split": "calibration",
+      "category": "cross_lingual",
+      "topic": "orchard",
+      "query": "Quanto costa un cesto al frutteto Marrow?",
+      "relevant": [
+        "orchard.fee"
+      ]
+    },
+    {
+      "id": "cal.orchard.paraphrase.02",
+      "split": "calibration",
+      "category": "paraphrase",
+      "topic": "orchard",
+      "query": "Where is the entrance to Marrow Orchard?",
+      "relevant": [
+        "orchard.road"
+      ]
+    },
+    {
+      "id": "cal.orchard.short.01",
+      "split": "calibration",
+      "category": "keyword",
+      "topic": "orchard",
+      "query": "Marrow Orchard cider storage?",
+      "relevant": [
+        "orchard.store"
+      ]
+    },
+    {
+      "id": "cal.orchard.keyword.01",
+      "split": "calibration",
+      "category": "keyword",
+      "topic": "orchard",
+      "query": "Larkspur Lane Marrow Orchard",
+      "relevant": [
+        "orchard.road"
+      ]
+    },
+    {
+      "id": "cal.orchard.near.01",
+      "split": "calibration",
+      "category": "near_miss",
+      "topic": "orchard",
+      "query": "What are the opening hours of Marrow Orchard?",
+      "relevant": []
+    },
+    {
+      "id": "cal.orchard.near.02",
+      "split": "calibration",
+      "category": "near_miss",
+      "topic": "orchard",
+      "query": "How tall are the apple trees at Marrow Orchard?",
+      "relevant": []
+    },
+    {
+      "id": "cal.orchard.near.03",
+      "split": "calibration",
+      "category": "near_miss",
+      "topic": "orchard",
+      "query": "Who owns Marrow Orchard?",
+      "relevant": []
+    },
+    {
+      "id": "cal.orchard.near.04",
+      "split": "calibration",
+      "category": "near_miss",
+      "topic": "orchard",
+      "query": "Does Marrow Orchard sell honey?",
+      "relevant": []
+    },
+    {
+      "id": "cal.orchard.near.05",
+      "split": "calibration",
+      "category": "near_miss",
+      "topic": "orchard",
+      "query": "Where can I park at Marrow Orchard?",
+      "relevant": []
+    },
+    {
+      "id": "val.vesper.paraphrase.01",
+      "split": "validation",
+      "category": "paraphrase",
+      "topic": "vesper",
+      "query": "How often does the tram to the old observatory leave?",
+      "relevant": [
+        "vesper.tram.route"
+      ]
+    },
+    {
+      "id": "val.vesper.crossling.01",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "vesper",
+      "query": "Quanto costa un biglietto singolo per il tram Vesper?",
+      "relevant": [
+        "vesper.tram.fare"
+      ]
+    },
+    {
+      "id": "val.vesper.crossling.02",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "vesper",
+      "query": "Le tram Vesper circule-t-il toute la nuit le samedi ?",
+      "relevant": [
+        "vesper.tram.night"
+      ]
+    },
+    {
+      "id": "val.vesper.short.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "vesper",
+      "query": "Folding bike on Vesper tram?",
+      "relevant": [
+        "vesper.tram.bikes"
+      ]
+    },
+    {
+      "id": "val.vesper.keyword.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "vesper",
+      "query": "Vesper tram ticket price",
+      "relevant": [
+        "vesper.tram.fare"
+      ]
+    },
+    {
+      "id": "val.vesper.near.01",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "vesper",
+      "query": "What is the name of the Vesper tram line 3 driver?",
+      "relevant": []
+    },
+    {
+      "id": "val.vesper.near.02",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "vesper",
+      "query": "How much does a monthly pass for the Vesper tram cost?",
+      "relevant": []
+    },
+    {
+      "id": "val.vesper.near.03",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "vesper",
+      "query": "Does the Vesper tram stop at the airport?",
+      "relevant": []
+    },
+    {
+      "id": "val.vesper.near.04",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "vesper",
+      "query": "Where can I rent a bicycle near the Vesper tram stop?",
+      "relevant": []
+    },
+    {
+      "id": "val.vesper.near.05",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "vesper",
+      "query": "What is the maximum speed of the Vesper tram?",
+      "relevant": []
+    },
+    {
+      "id": "val.mira.paraphrase.01",
+      "split": "validation",
+      "category": "paraphrase",
+      "topic": "mira",
+      "query": "When is the Mira Museum open?",
+      "relevant": [
+        "mira.museum.hours"
+      ]
+    },
+    {
+      "id": "val.mira.crossling.01",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "mira",
+      "query": "¿Cuánto cuesta la entrada al Museo Mira?",
+      "relevant": [
+        "mira.museum.fee"
+      ]
+    },
+    {
+      "id": "val.mira.paraphrase.02",
+      "split": "validation",
+      "category": "paraphrase",
+      "topic": "mira",
+      "query": "What temperature is the map vault kept at?",
+      "relevant": [
+        "mira.museum.room"
+      ]
+    },
+    {
+      "id": "val.mira.short.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "mira",
+      "query": "Reserve a Mira guided tour?",
+      "relevant": [
+        "mira.museum.tour"
+      ]
+    },
+    {
+      "id": "val.mira.typo.01",
+      "split": "validation",
+      "category": "typo",
+      "topic": "mira",
+      "query": "Mira Museam opening hours",
+      "relevant": [
+        "mira.museum.hours"
+      ]
+    },
+    {
+      "id": "val.mira.near.01",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "mira",
+      "query": "What is on the menu at the Mira Museum cafe?",
+      "relevant": []
+    },
+    {
+      "id": "val.mira.near.02",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "mira",
+      "query": "Where is the Mira Museum located?",
+      "relevant": []
+    },
+    {
+      "id": "val.mira.near.03",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "mira",
+      "query": "How long is the Mira Museum open on Mondays?",
+      "relevant": []
+    },
+    {
+      "id": "val.mira.near.04",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "mira",
+      "query": "How much does an annual membership at the Mira Museum cost?",
+      "relevant": []
+    },
+    {
+      "id": "val.mira.near.05",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "mira",
+      "query": "Who designed the Mira Museum building?",
+      "relevant": []
+    },
+    {
+      "id": "val.quill.keyword.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "quill",
+      "query": "Quill community kitchen free soup Tuesday Friday",
+      "relevant": [
+        "quill.kitchen.schedule"
+      ]
+    },
+    {
+      "id": "val.quill.paraphrase.01",
+      "split": "validation",
+      "category": "paraphrase",
+      "topic": "quill",
+      "query": "What kind of food can I bring to the Quill kitchen?",
+      "relevant": [
+        "quill.kitchen.donation"
+      ]
+    },
+    {
+      "id": "val.quill.crossling.01",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "quill",
+      "query": "Cosa deve fare un volontario prima del primo turno alla cucina Quill?",
+      "relevant": [
+        "quill.kitchen.volunteer"
+      ]
+    },
+    {
+      "id": "val.quill.crossling.02",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "quill",
+      "query": "Wie viel kostet der Essraum der Quill-Küche für eine private Feier?",
+      "relevant": [
+        "quill.kitchen.rental"
+      ]
+    },
+    {
+      "id": "val.quill.short.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "quill",
+      "query": "Quill kitchen soup hours?",
+      "relevant": [
+        "quill.kitchen.schedule"
+      ]
+    },
+    {
+      "id": "val.quill.near.01",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "quill",
+      "query": "What is the Quill community kitchen phone number?",
+      "relevant": []
+    },
+    {
+      "id": "val.quill.near.02",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "quill",
+      "query": "How many meals does the Quill kitchen serve each day?",
+      "relevant": []
+    },
+    {
+      "id": "val.quill.near.03",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "quill",
+      "query": "Can I donate frozen meat to the Quill kitchen?",
+      "relevant": []
+    },
+    {
+      "id": "val.quill.near.04",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "quill",
+      "query": "Who runs the Quill community kitchen?",
+      "relevant": []
+    },
+    {
+      "id": "val.quill.near.05",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "quill",
+      "query": "What is the dress code at the Quill kitchen?",
+      "relevant": []
+    },
+    {
+      "id": "val.tamsin.keyword.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "tamsin",
+      "query": "Tamsin archive reading room Thursdays appointment",
+      "relevant": [
+        "tamsin.archive.reading"
+      ]
+    },
+    {
+      "id": "val.tamsin.paraphrase.01",
+      "split": "validation",
+      "category": "paraphrase",
+      "topic": "tamsin",
+      "query": "Can I take photos in the Tamsin archive?",
+      "relevant": [
+        "tamsin.archive.copy"
+      ]
+    },
+    {
+      "id": "val.tamsin.crossling.01",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "tamsin",
+      "query": "Combien de cartes côtières le catalogue Tamsin contient-il ?",
+      "relevant": [
+        "tamsin.archive.catalog"
+      ]
+    },
+    {
+      "id": "val.tamsin.short.01",
+      "split": "validation",
+      "category": "keyword",
+      "topic": "tamsin",
+      "query": "Borrow original Tamsin charts?",
+      "relevant": [
+        "tamsin.archive.loan"
+      ]
+    },
+    {
+      "id": "val.tamsin.crossling.02",
+      "split": "validation",
+      "category": "cross_lingual",
+      "topic": "tamsin",
+      "query": "¿Puedo usar bolígrafo en las mesas del archivo Tamsin?",
+      "relevant": [
+        "tamsin.archive.copy"
+      ]
+    },
+    {
+      "id": "val.tamsin.near.01",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "tamsin",
+      "query": "What is the Tamsin archive entry fee?",
+      "relevant": []
+    },
+    {
+      "id": "val.tamsin.near.02",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "tamsin",
+      "query": "When was the Tamsin archive founded?",
+      "relevant": []
+    },
+    {
+      "id": "val.tamsin.near.03",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "tamsin",
+      "query": "Does the Tamsin archive sell printed maps?",
+      "relevant": []
+    },
+    {
+      "id": "val.tamsin.near.04",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "tamsin",
+      "query": "Where is the Tamsin archive located?",
+      "relevant": []
+    },
+    {
+      "id": "val.tamsin.near.05",
+      "split": "validation",
+      "category": "near_miss",
+      "topic": "tamsin",
+      "query": "How many staff work at the Tamsin archive?",
+      "relevant": []
+    }
+  ],
+  "topics": {
+    "harbor": "calibration",
+    "ridge": "calibration",
+    "verde": "calibration",
+    "lantern": "calibration",
+    "orchard": "calibration",
+    "vesper": "validation",
+    "mira": "validation",
+    "quill": "validation",
+    "tamsin": "validation"
+  }
+}

@@ -1,0 +1,438 @@
+{
+  "format": "shared-memory-answerability-results-v1",
+  "stages": {
+    "calibration": {
+      "format": "shared-memory-answerability-run-v1",
+      "stage": "calibration",
+      "engine_version": "answerability-engine-v1",
+      "result_format": "shared-memory-answerability-result-v1",
+      "implementation_sha256": "6abf04e0ec5263eace5526fbc04dc16eb5da82effa766e3fa2e8b29e7ede5f8e",
+      "policy_sha256": "e581c001502be3cc06e84a3f54a22ed68aa3538b83beda7758fc28c7c715967c",
+      "policy": {
+        "version": "answerability-engine-v1",
+        "maxFuzzyDistance": 1,
+        "minKeywordCoverage": 0.75,
+        "minSubjectCoverage": {
+          "price": 0.6,
+          "hours": 0.5,
+          "schedule": 0.5,
+          "frequency": 0.5,
+          "location": 0.5,
+          "address": 0.5,
+          "contact": 0.5,
+          "credential": 0.5,
+          "color": 0.5,
+          "person": 0.5,
+          "originDate": 0.5,
+          "dimension": 0.75,
+          "count": 0.5,
+          "duration": 0.5,
+          "temperature": 0.5,
+          "power": 0.5,
+          "condition": 0.5,
+          "consequence": 0.5,
+          "loan": 0.6,
+          "polar": 0.85,
+          "acceptance": 0.5,
+          "keyword": 0.75,
+          "unknown": 0.75
+        }
+      },
+      "scope": {
+        "fictional_corpus": true,
+        "live_inference": false,
+        "network": false,
+        "corpus": "evals/retrieval/calibration/corpus.json",
+        "split": "calibration",
+        "topic_disjoint_topics": [
+          "harbor",
+          "lantern",
+          "orchard",
+          "ridge",
+          "verde"
+        ],
+        "result_limit": 5,
+        "baseline_min_similarity": 0.5,
+        "raw_min_similarity_for_support_replay": 0.4,
+        "holdout_used": false,
+        "calibration_topics": [
+          "harbor",
+          "lantern",
+          "orchard",
+          "ridge",
+          "verde"
+        ]
+      },
+      "sets": {
+        "baseline_hybrid": {
+          "queries": 47,
+          "answerable": 25,
+          "unanswerable": 22,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 1,
+          "answerable_supported": 25,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 21,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 1,
+          "abstention_rate": 0.045454545454545456,
+          "abstention_wilson_95": {
+            "lower": 0.00806942762126385,
+            "upper": 0.21798045838657332
+          },
+          "supported_recall_at_3_wilson_95": null,
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 21
+          },
+          "leaked": 0
+        },
+        "frozen_support_score": {
+          "queries": 47,
+          "answerable": 25,
+          "unanswerable": 22,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 1,
+          "answerable_supported": 25,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 8,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 14,
+          "abstention_rate": 0.6363636363636364,
+          "abstention_wilson_95": {
+            "lower": 0.4295170809013101,
+            "upper": 0.8026679532963388
+          },
+          "supported_recall_at_3_wilson_95": null,
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 8
+          },
+          "leaked": 0
+        },
+        "frozen_answer_shape": {
+          "queries": 47,
+          "answerable": 25,
+          "unanswerable": 22,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 1,
+          "answerable_supported": 25,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 4,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 18,
+          "abstention_rate": 0.8181818181818182,
+          "abstention_wilson_95": {
+            "lower": 0.6148339256287345,
+            "upper": 0.9269311541657794
+          },
+          "supported_recall_at_3_wilson_95": null,
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 4
+          },
+          "leaked": 0
+        },
+        "answerability_engine": {
+          "queries": 47,
+          "answerable": 25,
+          "unanswerable": 22,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 1,
+          "answerable_supported": 25,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 0,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 22,
+          "abstention_rate": 1,
+          "abstention_wilson_95": {
+            "lower": 0.8513451253913791,
+            "upper": 1
+          },
+          "supported_recall_at_3_wilson_95": null,
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 0
+          },
+          "leaked": 0
+        }
+      },
+      "diagnostics": {
+        "reason_totals": {
+          "missing_attribute": 29,
+          "missing_entity": 71,
+          "missing_relation": 25,
+          "missing_modifier": 3,
+          "empty_candidates": 1
+        },
+        "frame_counts": {
+          "keyword": 4,
+          "price": 9,
+          "condition": 1,
+          "power": 1,
+          "loan": 2,
+          "consequence": 1,
+          "schedule": 5,
+          "location": 4,
+          "dimension": 4,
+          "polar": 3,
+          "hours": 2,
+          "address": 2,
+          "count": 1,
+          "contact": 2,
+          "originDate": 2,
+          "credential": 1,
+          "unknown": 1,
+          "color": 1,
+          "person": 1
+        }
+      },
+      "targets": {
+        "abstention_gt_80": true,
+        "recall_at_3_gt_95": true,
+        "zero_leaks": true
+      },
+      "targets_met": true
+    },
+    "validation": {
+      "format": "shared-memory-answerability-run-v1",
+      "stage": "validation",
+      "engine_version": "answerability-engine-v1",
+      "result_format": "shared-memory-answerability-result-v1",
+      "implementation_sha256": "6abf04e0ec5263eace5526fbc04dc16eb5da82effa766e3fa2e8b29e7ede5f8e",
+      "policy_sha256": "e581c001502be3cc06e84a3f54a22ed68aa3538b83beda7758fc28c7c715967c",
+      "policy": {
+        "version": "answerability-engine-v1",
+        "maxFuzzyDistance": 1,
+        "minKeywordCoverage": 0.75,
+        "minSubjectCoverage": {
+          "price": 0.6,
+          "hours": 0.5,
+          "schedule": 0.5,
+          "frequency": 0.5,
+          "location": 0.5,
+          "address": 0.5,
+          "contact": 0.5,
+          "credential": 0.5,
+          "color": 0.5,
+          "person": 0.5,
+          "originDate": 0.5,
+          "dimension": 0.75,
+          "count": 0.5,
+          "duration": 0.5,
+          "temperature": 0.5,
+          "power": 0.5,
+          "condition": 0.5,
+          "consequence": 0.5,
+          "loan": 0.6,
+          "polar": 0.85,
+          "acceptance": 0.5,
+          "keyword": 0.75,
+          "unknown": 0.75
+        }
+      },
+      "scope": {
+        "fictional_corpus": true,
+        "live_inference": false,
+        "network": false,
+        "corpus": "evals/retrieval/calibration/corpus.json",
+        "split": "validation",
+        "topic_disjoint_topics": [
+          "mira",
+          "quill",
+          "tamsin",
+          "vesper"
+        ],
+        "result_limit": 5,
+        "baseline_min_similarity": 0.5,
+        "raw_min_similarity_for_support_replay": 0.4,
+        "holdout_used": false,
+        "calibration_topics": [
+          "harbor",
+          "lantern",
+          "orchard",
+          "ridge",
+          "verde"
+        ]
+      },
+      "sets": {
+        "baseline_hybrid": {
+          "queries": 40,
+          "answerable": 20,
+          "unanswerable": 20,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 0.95,
+          "answerable_supported": 20,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 20,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 0,
+          "abstention_rate": 0,
+          "abstention_wilson_95": {
+            "lower": 0,
+            "upper": 0.16112515805281938
+          },
+          "supported_recall_at_3_wilson_95": {
+            "lower": 0.8388748419471806,
+            "upper": 1
+          },
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 20
+          },
+          "leaked": 0
+        },
+        "frozen_support_score": {
+          "queries": 40,
+          "answerable": 20,
+          "unanswerable": 20,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 1,
+          "answerable_supported": 20,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 8,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 12,
+          "abstention_rate": 0.6,
+          "abstention_wilson_95": {
+            "lower": 0.38658150076225317,
+            "upper": 0.7811934676271829
+          },
+          "supported_recall_at_3_wilson_95": {
+            "lower": 0.8388748419471806,
+            "upper": 1
+          },
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 8
+          },
+          "leaked": 0
+        },
+        "frozen_answer_shape": {
+          "queries": 40,
+          "answerable": 20,
+          "unanswerable": 20,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 1,
+          "mrr": 0.95,
+          "answerable_supported": 20,
+          "answerable_uncertain": 0,
+          "answerable_abstained": 0,
+          "unanswerable_supported": 12,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 8,
+          "abstention_rate": 0.4,
+          "abstention_wilson_95": {
+            "lower": 0.21880653237281708,
+            "upper": 0.6134184992377468
+          },
+          "supported_recall_at_3_wilson_95": {
+            "lower": 0.8388748419471806,
+            "upper": 1
+          },
+          "uncertain_answerable": 0,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 0,
+          "errors": {
+            "false_negative_answerable": 0,
+            "false_positive_unanswerable": 12
+          },
+          "leaked": 0
+        },
+        "answerability_engine": {
+          "queries": 40,
+          "answerable": 20,
+          "unanswerable": 20,
+          "baseline_recall_at_3": 1,
+          "recall_at_3": 0.7,
+          "mrr": 0.7,
+          "answerable_supported": 14,
+          "answerable_uncertain": 2,
+          "answerable_abstained": 4,
+          "unanswerable_supported": 1,
+          "unanswerable_uncertain": 0,
+          "unanswerable_abstained": 19,
+          "abstention_rate": 0.95,
+          "abstention_wilson_95": {
+            "lower": 0.763868806553258,
+            "upper": 0.9911185511992047
+          },
+          "supported_recall_at_3_wilson_95": {
+            "lower": 0.4810271816464765,
+            "upper": 0.8545227551323956
+          },
+          "uncertain_answerable": 2,
+          "uncertain_unanswerable": 0,
+          "uncertain_total": 2,
+          "errors": {
+            "false_negative_answerable": 6,
+            "false_positive_unanswerable": 1
+          },
+          "leaked": 0
+        }
+      },
+      "diagnostics": {
+        "reason_totals": {
+          "missing_attribute": 74,
+          "missing_modifier": 1,
+          "missing_relation": 27,
+          "ambiguous_value": 2,
+          "missing_entity": 31
+        },
+        "frame_counts": {
+          "frequency": 1,
+          "price": 9,
+          "polar": 6,
+          "keyword": 5,
+          "unknown": 4,
+          "location": 3,
+          "hours": 2,
+          "temperature": 1,
+          "schedule": 1,
+          "person": 2,
+          "acceptance": 1,
+          "contact": 1,
+          "count": 2,
+          "loan": 1,
+          "originDate": 1
+        }
+      },
+      "targets": {
+        "abstention_gt_80": true,
+        "recall_at_3_gt_95": false,
+        "zero_leaks": true
+      },
+      "targets_met": false
+    }
+  }
+}

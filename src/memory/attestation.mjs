@@ -10,6 +10,14 @@ export { ATTESTATION_SCHEMA };
 export const ATTESTATION_ALG = 'ES256';
 export const GENESIS_HASH = '0'.repeat(64);
 export const ATTESTATION_MODES = ['off', 'advisory', 'strict'];
+/** Delay after the original commit beyond which a verified signature is reported as a late attestation (indicator only). */
+export const LATE_ATTESTATION_THRESHOLD_MS = 10 * 60 * 1000;
+export function isLateAttestation(receipt, att) {
+ const committed = receipt?.committed_at_ms, signed = att?.signed_at_ms;
+ return Number.isSafeInteger(committed) && committed >= 0
+  && Number.isSafeInteger(signed) && signed >= committed
+  && signed - committed > LATE_ATTESTATION_THRESHOLD_MS;
+}
 const fail = code => { throw new MemoryError(code); };
 const HEX64 = /^[0-9a-f]{64}$/, B64URL = /^[A-Za-z0-9_-]+$/;
 const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
@@ -34,9 +42,20 @@ function cleanJwk(jwk, { priv }) {
   else if (jwk.d !== undefined) fail('INVALID_KEY'); // a public registration must never carry private material
   return priv ? { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d } : { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
 }
-async function thumbprintKeyId(publicJwk) {
+/** Full SHA-256 fingerprint of the canonical public JWK (same bytes used for the key id thumbprint). */
+export async function publicKeyFingerprint(publicJwk) {
   const j = cleanJwk(publicJwk, { priv: false });
-  return 'k-' + (await hash(JSON.stringify({ crv: j.crv, kty: j.kty, x: j.x, y: j.y }))).slice(0, 24);
+  return hash(JSON.stringify({ crv: j.crv, kty: j.kty, x: j.x, y: j.y }));
+}
+export async function publicKeyId(publicJwk) {
+  return 'k-' + (await publicKeyFingerprint(publicJwk)).slice(0, 24);
+}
+async function keyFingerprintOfRow(key) {
+  if (!key || typeof key.public_key_jwk !== 'string') return null;
+  try { return await publicKeyFingerprint(JSON.parse(key.public_key_jwk)); } catch { return null; }
+}
+async function thumbprintKeyId(publicJwk) {
+  return publicKeyId(publicJwk);
 }
 
 export async function importPublicKey(publicJwk) {
@@ -121,6 +140,37 @@ export async function verifyEnvelope(publicJwkOrKey, env, signatureB64) {
 /** A key may sign at `signedAt` when it was not yet revoked. Creation time is checked where it is authoritative (signing, sync). */
 export const keyUsableAt = (key, signedAt) => key.revoked_at_ms === null || key.revoked_at_ms === undefined || signedAt < key.revoked_at_ms;
 
+export const KEY_REVOCATION_MODES = ['none', 'legacy_time', 'sequence'];
+/** Explicit revocation mode; legacy revoked rows (time only) never pretend to have a sequence cutoff. */
+export function keyRevocationMode(key, revocation = null) {
+ if (revocation?.seq_revocation === 1) return 'sequence';
+ if ((key?.revoked_at_ms !== null && key?.revoked_at_ms !== undefined) ||
+  (revocation?.revoked_at_ms !== null && revocation?.revoked_at_ms !== undefined)) return 'legacy_time';
+ return 'none';
+}
+/**
+ * Owner-bound revocation check for one chain link. Sequence-revoked keys accept only links through the
+ * captured per-collection cutoff (and the cutoff position must match its captured hash); legacy keys keep
+ * the explicit time rule and gain no retroactive protection they never had.
+ */
+export function keyUsableForAttestation(key, revocation, threshold, att) {
+ const mode = keyRevocationMode(key, revocation);
+ if (mode === 'sequence') {
+  // Missing or malformed thresholds never fail open: the key is unusable until a valid cutoff exists.
+  if (!threshold || !Number.isSafeInteger(att?.seq) || att.seq < 1
+   || !Number.isSafeInteger(threshold.cutoff_seq) || threshold.cutoff_seq < 0
+   || typeof threshold.cutoff_hash !== 'string' || !HEX64.test(threshold.cutoff_hash)) return false;
+  if (att.seq > threshold.cutoff_seq) return false;
+  if (att.seq === threshold.cutoff_seq && threshold.cutoff_hash !== att.chain_hash) return false;
+  return true;
+ }
+ if (mode === 'legacy_time') {
+  const revokedAt = key?.revoked_at_ms ?? revocation?.revoked_at_ms ?? null;
+  return revokedAt === null || revokedAt === undefined || att.signed_at_ms < revokedAt;
+ }
+ return true;
+}
+
 const PURGE_FIELDS = ['owner_id', 'collection_id', 'fact_id', 'last_version', 'purged_by', 'purged_at_ms'];
 export function canonicalPurgeInput(purge, prevHash) {
   if (!purge || typeof purge !== 'object' || typeof prevHash !== 'string' || !HEX64.test(prevHash)) fail('INVALID_ARGUMENTS');
@@ -156,20 +206,98 @@ export async function registerOwnerKey(db, principal, args, now = Date.now()) {
   } catch (error) { if (await keyRow(db, owner, args.key_id)) fail('KEY_EXISTS'); throw error; }
   return { key_id: args.key_id, alg: ATTESTATION_ALG, label: args.label, created_at_ms: now, revoked_at_ms: null };
 }
-const keyView = r => ({ key_id: r.key_id, alg: r.alg, public_jwk: JSON.parse(r.public_key_jwk), label: r.label, created_at_ms: r.created_at_ms, revoked_at_ms: r.revoked_at_ms });
+const noRevocationTable = error => { if (missingTable(error)) return []; throw error; };
+async function ownerRevocationRows(db, owner) {
+  const revocations = (await db.prepare('SELECT * FROM memory_attestation_key_revocations WHERE owner_id=?').bind(owner).all().catch(noRevocationTable)).results ?? [];
+  const thresholds = (await db.prepare('SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? ORDER BY key_id,collection_id').bind(owner).all().catch(noRevocationTable)).results ?? [];
+  return { revocations, thresholds };
+}
+const keyView = (r, revocation, thresholds) => {
+  const mode = keyRevocationMode(r, revocation);
+  const rows = thresholds.filter(t => t.key_id === r.key_id).map(t => ({ collection_id: t.collection_id, cutoff_seq: t.cutoff_seq, cutoff_hash: t.cutoff_hash }));
+  return { key_id: r.key_id, alg: r.alg, public_jwk: JSON.parse(r.public_key_jwk), label: r.label, created_at_ms: r.created_at_ms, revoked_at_ms: r.revoked_at_ms,
+    revocation_mode: mode, ...(mode === 'sequence' ? { thresholds: rows } : {}) };
+};
 export async function listOwnerKeys(db, owner) {
   identifier(owner);
-  return ((await db.prepare('SELECT * FROM memory_attestation_keys WHERE owner_id=? ORDER BY created_at_ms,key_id').bind(owner).all()).results ?? []).map(keyView);
+  const rows = (await db.prepare('SELECT * FROM memory_attestation_keys WHERE owner_id=? ORDER BY created_at_ms,key_id').bind(owner).all()).results ?? [];
+  const { revocations, thresholds } = await ownerRevocationRows(db, owner);
+  const byKey = new Map(revocations.map(r => [r.key_id, r]));
+  return rows.map(r => keyView(r, byKey.get(r.key_id) ?? null, thresholds));
 }
+async function revocationView(db, owner, keyId) {
+  const revocation = await db.prepare('SELECT * FROM memory_attestation_key_revocations WHERE owner_id=? AND key_id=?').bind(owner, keyId).first().catch(error => noRevocationTable(error)[0] ?? null);
+  const rows = (await db.prepare('SELECT collection_id,cutoff_seq,cutoff_hash FROM memory_attestation_revocation_thresholds WHERE owner_id=? AND key_id=? ORDER BY collection_id').bind(owner, keyId).all().catch(noRevocationTable)).results ?? [];
+  const thresholds = rows.map(t => ({ collection_id: t.collection_id, cutoff_seq: t.cutoff_seq, cutoff_hash: t.cutoff_hash }));
+  return { revocation, thresholds };
+}
+async function revocationState(db, owner, keyId, collection) {
+  const revocation = await db.prepare('SELECT * FROM memory_attestation_key_revocations WHERE owner_id=? AND key_id=?').bind(owner, keyId).first().catch(error => noRevocationTable(error)[0] ?? null);
+  const threshold = revocation?.seq_revocation === 1
+    ? await db.prepare('SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? AND key_id=? AND collection_id=?').bind(owner, keyId, collection).first().catch(error => noRevocationTable(error)[0] ?? null)
+    : null;
+  return { revocation, threshold };
+}
+export async function keyRevocationState(db, owner, keyId, collection) { return revocationState(db, owner, keyId, collection); }
+const ownerCollections = async (db, owner, principalCollections = []) => {
+  const collected = new Set();
+  const add = value => { if (typeof value !== 'string') return; try { identifier(value); collected.add(value); } catch { /* ignore invalid */ } };
+  for (const collection of Array.isArray(principalCollections) ? principalCollections : []) add(collection);
+  const union = `SELECT collection_id FROM memory_facts WHERE owner_id=?1
+    UNION SELECT collection_id FROM memory_proposals WHERE owner_id=?1
+    UNION SELECT collection_id FROM memory_receipts WHERE owner_id=?1
+    UNION SELECT collection_id FROM memory_collection_settings WHERE owner_id=?1`;
+  let rows;
+  try { rows = (await db.prepare(union).bind(owner).all()).results ?? []; }
+  catch (error) { if (!missingTable(error)) throw error; rows = []; }
+  try {
+    const purges = await db.prepare('SELECT collection_id FROM memory_purges WHERE owner_id=?1').bind(owner).all();
+    rows = [...rows, ...(purges.results ?? [])];
+  } catch (error) { if (!missingTable(error)) throw error; }
+  for (const row of rows) add(row.collection_id);
+  return [...collected].sort();
+};
 export async function revokeOwnerKey(db, principal, args, now = Date.now()) {
   const owner = ownerOf(principal);
   strict(args, ['key_id'], ['key_id']);
   identifier(args.key_id);
+  if (!Number.isSafeInteger(now) || now < 0) fail('INVALID_ARGUMENTS');
   const row = await keyRow(db, owner, args.key_id);
   if (!row) fail('NOT_FOUND');
-  if (row.revoked_at_ms !== null) return { key_id: args.key_id, revoked_at_ms: row.revoked_at_ms, already_revoked: true };
-  await db.prepare('UPDATE memory_attestation_keys SET revoked_at_ms=? WHERE owner_id=? AND key_id=? AND revoked_at_ms IS NULL').bind(now, owner, args.key_id).run();
-  return { key_id: args.key_id, revoked_at_ms: now, already_revoked: false };
+  const existing = await revocationView(db, owner, args.key_id);
+  if (row.revoked_at_ms !== null || existing.revocation) {
+    const mode = keyRevocationMode(row, existing.revocation);
+    return {
+      key_id: args.key_id, revoked_at_ms: row.revoked_at_ms ?? existing.revocation?.revoked_at_ms ?? null, already_revoked: true,
+      revocation_mode: mode, thresholds: mode === 'sequence' ? existing.thresholds : []
+    };
+  }
+  const collections = await ownerCollections(db, owner, principal.collections);
+  const collectionsJson = JSON.stringify(collections);
+  // One atomic batch: claim the key, create the sequence revocation marker and snapshot every collection's
+  // unified chain tip (receipts and purges share memory_chain_links) inside the same transaction.
+  const revokedResults = await db.batch([
+    db.prepare('UPDATE memory_attestation_keys SET revoked_at_ms=? WHERE owner_id=? AND key_id=? AND revoked_at_ms IS NULL').bind(now, owner, args.key_id),
+    db.prepare(`INSERT INTO memory_attestation_key_revocations(owner_id,key_id,revoked_at_ms,seq_revocation)
+      SELECT ?,?,?,1 WHERE EXISTS(SELECT 1 FROM memory_attestation_keys WHERE owner_id=? AND key_id=? AND revoked_at_ms=?)
+      ON CONFLICT(owner_id,key_id) DO NOTHING`).bind(owner, args.key_id, now, owner, args.key_id, now),
+    db.prepare(`INSERT OR IGNORE INTO memory_attestation_revocation_thresholds(owner_id,key_id,collection_id,cutoff_seq,cutoff_hash)
+      SELECT ?1,?2,value,
+       COALESCE((SELECT MAX(seq) FROM memory_chain_links l WHERE l.owner_id=?1 AND l.collection_id=value),0),
+       COALESCE((SELECT chain_hash FROM memory_chain_links l WHERE l.owner_id=?1 AND l.collection_id=value ORDER BY seq DESC LIMIT 1),?5)
+      FROM json_each(?3)
+      WHERE EXISTS(SELECT 1 FROM memory_attestation_key_revocations r WHERE r.owner_id=?1 AND r.key_id=?2 AND r.revoked_at_ms=?4 AND r.seq_revocation=1)`)
+      .bind(owner, args.key_id, collectionsJson, now, GENESIS_HASH)
+  ]);
+  const current = await keyRow(db, owner, args.key_id);
+  const view = await revocationView(db, owner, args.key_id);
+  const mode = keyRevocationMode(current, view.revocation);
+  const claimed = (revokedResults?.[0]?.meta?.changes ?? 0) === 1;
+  return {
+    key_id: args.key_id, revoked_at_ms: current?.revoked_at_ms ?? now,
+    already_revoked: !claimed,
+    revocation_mode: mode, thresholds: mode === 'sequence' ? view.thresholds : []
+  };
 }
 
 /** Installations without the retention schema or the purge attestation table have no purge events. */
@@ -189,6 +317,11 @@ const signWithSource = (args, envelope) => typeof args.signer === 'function'
 /** The signer receives the 64-hex envelope digest, exactly like a chain hash for external signers. */
 async function signerCall(signer, envelope) { return signer(await signatureDigest(envelope)); }
 
+const INSERT_KEY_ALLOWED = `NOT EXISTS(SELECT 1 FROM memory_attestation_keys k WHERE k.owner_id=? AND k.key_id=? AND k.revoked_at_ms IS NOT NULL)
+ AND NOT EXISTS(SELECT 1 FROM memory_attestation_key_revocations r WHERE r.owner_id=? AND r.key_id=? AND r.seq_revocation=1
+  AND NOT EXISTS(SELECT 1 FROM memory_attestation_revocation_thresholds t WHERE t.owner_id=r.owner_id AND t.key_id=r.key_id AND t.collection_id=?
+   AND ? <= t.cutoff_seq AND (? != t.cutoff_seq OR ? = t.cutoff_hash)))`;
+
 export async function attachReceiptAttestation(db, args) {
   strict(args, ['owner_id', 'collection_id', 'request_id', 'key_id', 'signer', 'private_jwk', 'signed_at_ms'], ['owner_id', 'collection_id', 'request_id', 'key_id']);
   const { owner_id: owner, collection_id: collection, request_id: requestId, key_id: keyId } = args;
@@ -205,6 +338,7 @@ export async function attachReceiptAttestation(db, args) {
   if (await db.prepare('SELECT 1 FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner, collection, requestId).first()) fail('ALREADY_ATTESTED');
   if (signedAt < key.created_at_ms) fail('KEY_NOT_YET_VALID');
   // N2: a concurrent signer (receipt or purge) can take our seq while we wait for the signature: re-read the tip and re-sign.
+  // The insert also re-checks revocation atomically, so a slow signature finishing after revocation is never stored.
   for (let attempt = 1; ; attempt++) {
     const tip = await chainTip(db, owner, collection);
     const seq = tip.seq + 1, prevHash = tip.chain_hash;
@@ -213,9 +347,16 @@ export async function attachReceiptAttestation(db, args) {
     const signature = await signWithSource(args, envelope);
     if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
     try {
-      await db.prepare(`INSERT INTO memory_receipt_attestations(owner_id,collection_id,request_id,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
-        VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, requestId, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt).run();
+      const inserted = await db.prepare(`INSERT INTO memory_receipt_attestations(owner_id,collection_id,request_id,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
+        SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${INSERT_KEY_ALLOWED}`)
+        .bind(owner, collection, requestId, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt,
+          owner, keyId, owner, keyId, collection, seq, seq, chainHash).run();
+      if ((inserted?.meta?.changes ?? 0) === 0) {
+        if (await db.prepare('SELECT 1 FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner, collection, requestId).first()) fail('ALREADY_ATTESTED');
+        fail('KEY_REVOKED');
+      }
     } catch (error) {
+      if (error instanceof MemoryError) throw error;
       if (!isConflict(error)) fail('ATTESTATION_FAILED');
       if (await db.prepare('SELECT 1 FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner, collection, requestId).first()) fail('ALREADY_ATTESTED');
       if (attempt >= ATTACH_RETRIES) fail('ATTESTATION_CONFLICT');
@@ -247,9 +388,16 @@ export async function attachPurgeAttestation(db, args) {
     const signature = await signWithSource(args, envelope);
     if (!await verifyEnvelope(JSON.parse(key.public_key_jwk), envelope, signature)) fail('SIGNATURE_INVALID');
     try {
-      await db.prepare(`INSERT INTO memory_purge_attestations(owner_id,collection_id,fact_id,last_version,purged_by,purged_at_ms,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, factId, purge.last_version, purge.purged_by, purge.purged_at_ms, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt).run();
+      const inserted = await db.prepare(`INSERT INTO memory_purge_attestations(owner_id,collection_id,fact_id,last_version,purged_by,purged_at_ms,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${INSERT_KEY_ALLOWED}`)
+        .bind(owner, collection, factId, purge.last_version, purge.purged_by, purge.purged_at_ms, seq, prevHash, chainHash, keyId, ATTESTATION_ALG, signature, signedAt,
+          owner, keyId, owner, keyId, collection, seq, seq, chainHash).run();
+      if ((inserted?.meta?.changes ?? 0) === 0) {
+        if (await db.prepare('SELECT 1 FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).first()) fail('ALREADY_ATTESTED');
+        fail('KEY_REVOKED');
+      }
     } catch (error) {
+      if (error instanceof MemoryError) throw error;
       if (!isConflict(error)) fail('ATTESTATION_FAILED');
       if (await db.prepare('SELECT 1 FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).first()) fail('ALREADY_ATTESTED');
       if (attempt >= ATTACH_RETRIES) fail('ATTESTATION_CONFLICT');
@@ -268,10 +416,10 @@ const CRITICAL = new Set(['CHAIN_GAP', 'CHAIN_BROKEN', 'CHAIN_HASH_MISMATCH', 'S
   'HEAD_VERSION_ROLLBACK', 'MISSING_HEAD', 'VERSION_METADATA_MISMATCH', 'PURGE_MISSING', 'PURGE_HASH_MISMATCH']);
 
 /** Checks the key and the v2 envelope signature of one link (receipt or purge). */
-async function checkSignature(kind, att, key, publicKeyCache, receipt = null) {
+async function checkSignature(kind, att, key, publicKeyCache, receipt = null, revocation = null, threshold = null) {
   const codes = [];
   if (!key) return ['KEY_UNKNOWN'];
-  if (!keyUsableAt(key, att.signed_at_ms)) codes.push('KEY_REVOKED');
+  if (!keyUsableForAttestation(key, revocation, threshold, att)) codes.push('KEY_REVOKED');
   let pub = publicKeyCache.get(key.key_id);
   if (pub === undefined) { try { pub = await importPublicKey(JSON.parse(key.public_key_jwk)); } catch { pub = null; } publicKeyCache.set(key.key_id, pub); }
   const envelope = kind === 'receipt' ? receiptEnvelope(att, receipt) : purgeEnvelope(att);
@@ -280,12 +428,12 @@ async function checkSignature(kind, att, key, publicKeyCache, receipt = null) {
 }
 
 /** Checks one receipt attestation link in isolation. `prevChain` is the chain_hash the previous link must have. */
-async function checkLink(owner, att, receipt, key, versionRow, purged, prevChain, publicKeyCache) {
+async function checkLink(owner, att, receipt, key, versionRow, purged, prevChain, publicKeyCache, revocation = null, threshold = null) {
   const codes = [];
   if (!receipt) return ['RECEIPT_MISSING'];
   if (att.prev_hash !== prevChain) codes.push('CHAIN_BROKEN');
   if (!purged && await computeChainHash(receipt, att.prev_hash) !== att.chain_hash) codes.push('CHAIN_HASH_MISMATCH');
-  codes.push(...await checkSignature('receipt', att, key, publicKeyCache, receipt));
+  codes.push(...await checkSignature('receipt', att, key, publicKeyCache, receipt, revocation, threshold));
   if (purged && receipt.actor !== 'purged') codes.push('CHAIN_HASH_MISMATCH');
   if (!purged) {
     if (!versionRow) codes.push('PAYLOAD_MISSING');
@@ -299,13 +447,13 @@ async function checkLink(owner, att, receipt, key, versionRow, purged, prevChain
 }
 
 /** Checks one signed purge event: the purge row must hash to the signed chain hash. */
-async function checkPurgeLink(att, purgeRow, key, prevChain, publicKeyCache) {
+async function checkPurgeLink(att, purgeRow, key, prevChain, publicKeyCache, revocation = null, threshold = null) {
   const codes = [];
   if (!purgeRow) return ['PURGE_MISSING'];
   if (att.prev_hash !== prevChain) codes.push('CHAIN_BROKEN');
   if (await computePurgeChainHash(purgeRow, att.prev_hash) !== att.chain_hash
     || ['last_version', 'purged_by', 'purged_at_ms'].some(k => att[k] !== purgeRow[k])) codes.push('PURGE_HASH_MISMATCH');
-  codes.push(...await checkSignature('purge', att, key, publicKeyCache));
+  codes.push(...await checkSignature('purge', att, key, publicKeyCache, null, revocation, threshold));
   return codes;
 }
 
@@ -327,6 +475,9 @@ export async function verifyCollectionChain(db, owner, collection) {
   const byReq = new Map(receipts.map(r => [r.request_id, r])), vMap = new Map(versions.map(v => [fv(v.fact_id, v.version), v]));
   const purgeRows = new Map(purges.map(p => [p.fact_id, p])), purgedFacts = new Set(purges.map(p => p.fact_id));
   const keyMap = new Map(keys.map(k => [k.key_id, k])), cache = new Map();
+  const revocations = (await db.prepare('SELECT * FROM memory_attestation_key_revocations WHERE owner_id=?').bind(owner).all().catch(noRevocationTable)).results ?? [];
+  const thresholds = (await db.prepare('SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? AND collection_id=?').bind(owner, collection).all().catch(noRevocationTable)).results ?? [];
+  const revocationMap = new Map(revocations.map(r => [r.key_id, r])), thresholdMap = new Map(thresholds.map(t => [t.key_id, t]));
   const issues = [], links = [], attested = new Set(), okFV = new Set(), purgeAttested = new Set();
   const issue = (code, extra = {}) => issues.push({ code, ...extra });
   const ring = [...atts.map(a => ({ kind: 'receipt', att: a })), ...purgeAtts.map(a => ({ kind: 'purge', att: a }))].sort((a, b) => a.att.seq - b.att.seq);
@@ -337,14 +488,16 @@ export async function verifyCollectionChain(db, owner, collection) {
     seenSeq = att.seq;
     if (kind === 'purge') {
       purgeAttested.add(att.fact_id);
-      const codes = await checkPurgeLink(att, purgeRows.get(att.fact_id) ?? null, keyMap.get(att.key_id), prevChain, cache);
+      const codes = await checkPurgeLink(att, purgeRows.get(att.fact_id) ?? null, keyMap.get(att.key_id), prevChain, cache,
+        revocationMap.get(att.key_id) ?? null, thresholdMap.get(att.key_id) ?? null);
       for (const code of codes) issue(code, { seq: att.seq, fact_id: att.fact_id });
       links.push({ seq: att.seq, kind: 'purge', request_id: null, fact_id: att.fact_id, version: att.last_version, status: codes.length ? 'tampered' : 'purge_event' });
     } else {
       const receipt = byReq.get(att.request_id) ?? null;
       attested.add(att.request_id);
       const purged = !!receipt && receipt.digest === 'purged' && purgedFacts.has(receipt.fact_id);
-      const codes = await checkLink(owner, att, receipt, keyMap.get(att.key_id), receipt && vMap.get(fv(receipt.fact_id, receipt.version)), purged, prevChain, cache);
+      const codes = await checkLink(owner, att, receipt, keyMap.get(att.key_id), receipt && vMap.get(fv(receipt.fact_id, receipt.version)), purged, prevChain, cache,
+        revocationMap.get(att.key_id) ?? null, thresholdMap.get(att.key_id) ?? null);
       for (const code of codes) issue(code, { seq: att.seq, request_id: att.request_id, ...(receipt ? { fact_id: receipt.fact_id, version: receipt.version } : {}) });
       const status = codes.length ? 'tampered' : purged ? 'purged_tombstone' : 'verified';
       links.push({ seq: att.seq, kind: 'receipt', request_id: att.request_id, fact_id: receipt?.fact_id ?? null, version: receipt?.version ?? null, status });
@@ -389,10 +542,13 @@ export async function verifyFactAttestation(db, owner, collection, factId, versi
   if (purgeRow) {
     // A purged fact is never a readable fact: report the tombstone, never `verified`.
     const key = purgeAtt && await one('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?', owner, purgeAtt.key_id);
-    const codes = purgeAtt ? await checkSignature('purge', purgeAtt, key, new Map()) : [];
+    const keyFingerprint = await keyFingerprintOfRow(key);
+    const fingerprintField = keyFingerprint ? { key_fingerprint: keyFingerprint } : {};
+    const rev = purgeAtt ? await revocationState(db, owner, purgeAtt.key_id, collection) : { revocation: null, threshold: null };
+    const codes = purgeAtt ? await checkSignature('purge', purgeAtt, key, new Map(), null, rev.revocation, rev.threshold) : [];
     if (purgeAtt && await computePurgeChainHash(purgeRow, purgeAtt.prev_hash) !== purgeAtt.chain_hash) codes.push('PURGE_HASH_MISMATCH');
-    if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, key_id: purgeAtt.key_id, seq: purgeAtt.seq, chain_hash: purgeAtt.chain_hash };
-    return { status: 'purged', purged_tombstone: true, purge_attested: !!purgeAtt, ...(purgeAtt ? { key_id: purgeAtt.key_id, seq: purgeAtt.seq, chain_hash: purgeAtt.chain_hash } : {}) };
+    if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, key_id: purgeAtt.key_id, seq: purgeAtt.seq, chain_hash: purgeAtt.chain_hash, ...fingerprintField };
+    return { status: 'purged', purged_tombstone: true, purge_attested: !!purgeAtt, ...(purgeAtt ? { key_id: purgeAtt.key_id, seq: purgeAtt.seq, chain_hash: purgeAtt.chain_hash, ...fingerprintField } : {}) };
   }
   const receipt = await one('SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?', owner, collection, factId, version);
   if (!receipt) {
@@ -401,25 +557,42 @@ export async function verifyFactAttestation(db, owner, collection, factId, versi
   }
   const att = await one('SELECT * FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?', owner, collection, receipt.request_id);
   if (!att) return { status: 'unsigned', reason: 'UNSIGNED_RECEIPT' };
+  const key = await one('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?', owner, att.key_id);
   let prevChain = GENESIS_HASH;
   if (att.seq > 1) {
     const prev = await one('SELECT chain_hash FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND seq=?', owner, collection, att.seq - 1)
       ?? await one('SELECT chain_hash FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND seq=?', owner, collection, att.seq - 1).catch(error => noPurgeTable(error)[0] ?? null);
-    if (!prev) return { status: 'tampered', reason: 'CHAIN_GAP', key_id: att.key_id, seq: att.seq, chain_hash: att.chain_hash };
-    prevChain = prev.chain_hash;
+    prevChain = prev?.chain_hash ?? null;
   }
-  const key = await one('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?', owner, att.key_id);
-  const vrow = await one('SELECT operation,actor,recorded_at_ms,payload_json FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?', owner, collection, factId, version);
-  const codes = await checkLink(owner, att, receipt, key, vrow, false, prevChain, new Map());
-  if (requireLatestHead === true) {
-    // H5: an authentic old version must never pass as the current head. Compare against the highest receipt, not just this one.
-    if (vrow && (vrow.operation !== receipt.operation || vrow.actor !== receipt.actor || vrow.recorded_at_ms !== receipt.committed_at_ms) && !codes.includes('VERSION_METADATA_MISMATCH')) codes.push('VERSION_METADATA_MISMATCH');
+  const { revocation, threshold } = prevChain === null ? {} : await revocationState(db, owner, att.key_id, collection);
+  const vrow = prevChain === null ? null : await one('SELECT operation,actor,recorded_at_ms,payload_json FROM memory_versions WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?', owner, collection, factId, version);
+  const readHead = requireLatestHead === true ? async () => {
     const max = await one('SELECT MAX(version) AS max_v FROM memory_receipts WHERE owner_id=? AND collection_id=? AND fact_id=?', owner, collection, factId);
     const head = await one('SELECT version FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?', owner, collection, factId);
-    if (version !== max?.max_v || (head && head.version !== max?.max_v)) codes.push('HEAD_VERSION_ROLLBACK');
+    return { maxVersion: max?.max_v, headVersion: head?.version };
+  } : null;
+  return verifyReceiptSnapshot({ owner, version, receipt, att, key, vrow, prevChain, revocation, threshold, readHead, includePayload });
+}
+
+/** Verify one signed receipt; batch callers must fence their snapshot until publication. */
+export async function verifyReceiptSnapshot({
+  owner, version, receipt, att, key, vrow, prevChain, revocation, threshold, readHead, includePayload,
+  publicKeys = new Map(), fingerprints = new Map()
+}) {
+  const jwk = key?.public_key_jwk;
+  if (jwk && !fingerprints.has(jwk)) fingerprints.set(jwk, await keyFingerprintOfRow(key));
+  const keyFingerprint = fingerprints.get(jwk);
+  const base = { key_id: att.key_id, ...(keyFingerprint ? { key_fingerprint: keyFingerprint } : {}), seq: att.seq, chain_hash: att.chain_hash };
+  if (prevChain === null) return { status: 'tampered', reason: 'CHAIN_GAP', ...base };
+  const codes = await checkLink(owner, att, receipt, key, vrow, false, prevChain, publicKeys, revocation, threshold);
+  if (readHead) {
+    // H5: an authentic old version must never pass as the current head. Compare against the highest receipt, not just this one.
+    if (vrow && (vrow.operation !== receipt.operation || vrow.actor !== receipt.actor || vrow.recorded_at_ms !== receipt.committed_at_ms) && !codes.includes('VERSION_METADATA_MISMATCH')) codes.push('VERSION_METADATA_MISMATCH');
+    const { maxVersion, headVersion } = await readHead();
+    if (version !== maxVersion || (headVersion !== undefined && headVersion !== null && headVersion !== maxVersion)) codes.push('HEAD_VERSION_ROLLBACK');
   }
-  const base = { key_id: att.key_id, seq: att.seq, chain_hash: att.chain_hash };
   if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, ...base };
-  if (includePayload === true) return { status: 'verified', ...base, verified_payload: JSON.parse(vrow.payload_json), verified_meta: { actor: vrow.actor, recorded_at_utc: new Date(vrow.recorded_at_ms).toISOString() } };
-  return { status: 'verified', ...base };
+  const late_attestation = isLateAttestation(receipt, att);
+  if (includePayload === true) return { status: 'verified', ...base, late_attestation, verified_payload: JSON.parse(vrow.payload_json), verified_meta: { actor: vrow.actor, recorded_at_utc: new Date(vrow.recorded_at_ms).toISOString() } };
+  return { status: 'verified', ...base, late_attestation };
 }

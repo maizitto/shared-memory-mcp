@@ -146,7 +146,7 @@ is retained for the operator; collection purge does not erase auth history.
 [Offline recovery](recovery.md) exports a collection, not OAuth state or KV.
 After a lost auth store, revoke old D1 connections and create new connections;
 do not assume a restored collection restores client access. See
-[security](../SECURITY.md) and [verification](verification.md) for evidence and
+[security in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md) and [verification](verification.md) for evidence and
 remaining limits.
 
 The authorization design follows the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).

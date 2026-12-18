@@ -1,0 +1,35 @@
+{
+  "format": "shared-memory-answerability-policy-v1",
+  "policy": {
+    "version": "answerability-engine-v1",
+    "maxFuzzyDistance": 1,
+    "minKeywordCoverage": 0.75,
+    "minSubjectCoverage": {
+      "price": 0.6,
+      "hours": 0.5,
+      "schedule": 0.5,
+      "frequency": 0.5,
+      "location": 0.5,
+      "address": 0.5,
+      "contact": 0.5,
+      "credential": 0.5,
+      "color": 0.5,
+      "person": 0.5,
+      "originDate": 0.5,
+      "dimension": 0.75,
+      "count": 0.5,
+      "duration": 0.5,
+      "temperature": 0.5,
+      "power": 0.5,
+      "condition": 0.5,
+      "consequence": 0.5,
+      "loan": 0.6,
+      "polar": 0.85,
+      "acceptance": 0.5,
+      "keyword": 0.75,
+      "unknown": 0.75
+    }
+  },
+  "implementation_sha256": "6abf04e0ec5263eace5526fbc04dc16eb5da82effa766e3fa2e8b29e7ede5f8e",
+  "note": "Frozen after calibration-topic development and before any validation-topic run. No grid search on validation or holdout."
+}

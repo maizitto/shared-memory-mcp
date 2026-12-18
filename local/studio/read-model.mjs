@@ -24,6 +24,8 @@ import { StudioError } from './errors.mjs';
 
 export const CAPACITY = 200;
 export const MAX_LIBRARY_LIST = 50;
+/** M13: bound full-chain verification work in one Overview request; larger files get a deferred status. */
+export const OVERVIEW_VERIFY_FACT_LIMIT = 2000;
 const DEFAULT_COLLECTION_FIRST = (a, b) => a === 'shared' ? -1 : b === 'shared' ? 1 : a.localeCompare(b);
 
 const ollamaOptions = o => ({ ollamaModel: o?.ollamaModel || undefined, ollamaHost: o?.ollamaHost, allowRemoteOllama: Boolean(o?.allowRemoteOllama), fetchImpl: o?.fetchImpl });
@@ -64,7 +66,7 @@ const hasAttestation = async db => Boolean(await db.prepare("SELECT 1 AS ok FROM
 
 export async function overviewModel(db, principal, options = {}) {
   const collections = await collectionsModel(db, principal, options);
-  const reports = await runDoctor(db, principal, collections.map(c => c.name), { staleDays: DEFAULT_STALE_DAYS, expiringDays: DEFAULT_EXPIRING_DAYS });
+  const reports = await runDoctor(db, principal, collections.map(c => c.name), { staleDays: DEFAULT_STALE_DAYS, expiringDays: DEFAULT_EXPIRING_DAYS, ...(options.relationLimits && { relationLimits: options.relationLimits }) });
   const summaryKeys = [...new Set(reports.flatMap(r => Object.keys(r.summary ?? {})))];
   const health = Object.fromEntries(summaryKeys.map(key => [key, reports.reduce((sum, r) => sum + (r.summary?.[key] ?? 0), 0)]));
   const totals = { facts: collections.reduce((n, c) => n + c.facts, 0), pending: collections.reduce((n, c) => n + c.pending, 0), blocked: collections.reduce((n, c) => n + c.blocked, 0), capacity: collections.reduce((n, c) => n + c.capacity, 0) };
@@ -73,11 +75,17 @@ export async function overviewModel(db, principal, options = {}) {
   const last = await db.prepare('SELECT MAX(committed_at_ms) AS at FROM memory_receipts WHERE owner_id=?').bind(principal.owner_id).first();
   // Ledger integrity (signed receipt chain). Null when this file predates attestation or verification cannot run.
   let trust = null;
+  const verifyLimit = Number.isSafeInteger(options.verifyLimit) && options.verifyLimit >= 0 ? options.verifyLimit : OVERVIEW_VERIFY_FACT_LIMIT;
   if (await hasAttestation(db)) {
-    try { trust = await verifyLocalDatabase(db, { collections: collections.map(c => c.name), owner: principal.owner_id }); } catch { trust = null; }
+    if (totals.facts > verifyLimit) {
+      trust = { ok: false, status: 'deferred', reason: 'OVERVIEW_FACT_LIMIT', limit: verifyLimit, total_facts: totals.facts };
+    } else {
+      try { trust = await verifyLocalDatabase(db, { collections: collections.map(c => c.name), owner: principal.owner_id }); } catch { trust = null; }
+    }
   }
   return { database: db.path ?? ':memory:', bytes, node: process.version, collections, totals, trust,
-    pending: totals.pending, healthSummary: { ...health, findings: Object.values(health).reduce((a, b) => a + b, 0) },
+    pending: totals.pending, healthPartial: reports.some(r => r.partial === true),
+    healthSummary: { ...health, findings: Object.values(health).reduce((a, b) => a + b, 0) },
     recentHint: { last_write_utc: last?.at ? new Date(last.at).toISOString() : null } };
 }
 
@@ -184,7 +192,18 @@ export async function healthModel(db, principal, { collection, staleDays, expiri
       report.usage = await getUsageReport(db, { owner_id: principal.owner_id, collection_id: report.collection, currentRows: rows });
     } catch { report.usage = null; }
   }
-  return { reports, collections: cols, stale_days: stale, expiring_days: expiring, read_only: true,
+  const attestationReports = reports.map(r => r.attestation).filter(Boolean);
+  const attestation = attestationReports.length ? {
+    mode: attestationReports[0].mode,
+    unavailable: attestationReports.some(a => a.unavailable === true),
+    unsigned_count: attestationReports.reduce((n, a) => n + Number(a.unsigned_count ?? 0), 0),
+    signed_count: attestationReports.reduce((n, a) => n + Number(a.signed_count ?? 0), 0),
+    receipt_count: attestationReports.reduce((n, a) => n + Number(a.receipt_count ?? 0), 0),
+    unsigned_observed_failure_count: attestationReports.reduce((n, a) => n + Number(a.unsigned_observed_failure_count ?? 0), 0),
+    unsigned_voluntary_count: attestationReports.reduce((n, a) => n + Number(a.unsigned_voluntary_count ?? 0), 0),
+    unsigned_legacy_unknown_count: attestationReports.reduce((n, a) => n + Number(a.unsigned_legacy_unknown_count ?? 0), 0)
+  } : null;
+  return { reports, collections: cols, stale_days: stale, expiring_days: expiring, read_only: true, attestation,
     note: 'Lexical hints only: paraphrases and other languages are not compared. Nothing was changed; the owner decides.' };
 }
 

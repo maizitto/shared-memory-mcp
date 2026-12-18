@@ -179,7 +179,8 @@ test('two assistants on separate stdio processes share one file without lock err
     const listed = await a.tool('list_facts', { collection: 'shared', limit: 50 });
     assert.equal(listed.structuredContent.facts.length, 10);
   } finally { await Promise.all([a.close(), b.close()]); }
-  assert.equal(a.stderr() + b.stderr(), '');
+  const stderr = a.stderr() + b.stderr();
+  assert.equal(stderr.replace(/attestation mode: off \(default; no keys or attestations yet\)\n/g, ''), '', 'serve only announces the effective attestation mode on stderr');
 });
 
 test('the file survives a reopen and keeps its history', async () => {

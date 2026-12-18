@@ -1,0 +1,25 @@
+{
+  "format": "shared-memory-cross-encoder-model-v1",
+  "model": "mmarco-mMiniLMv2-L12-H384-v1",
+  "repository": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+  "revision": "1427fd652930e4ba29e8149678df786c240d8825",
+  "onnx_file": "onnx/model_qint8_arm64.onnx",
+  "multilingual": true,
+  "languages": [
+    "en",
+    "it",
+    "fr",
+    "es",
+    "de"
+  ],
+  "max_length": 512,
+  "activation": "identity",
+  "batch_size": 1,
+  "score_threshold": -1.5,
+  "files": {
+    "model.onnx": "1825907d6c1a9001ff78124780bbde20a614a8c3df3b63409cf3c72c6fe5c8b4",
+    "tokenizer.json": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"
+  },
+  "license_note": "Public Hugging Face model card terms apply; only the two public ONNX/tokenizer artifacts were downloaded to a private temporary directory for offline local evaluation.",
+  "threshold_criterion": "recall_first_then_abstention_then_stricter"
+}

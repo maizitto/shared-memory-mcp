@@ -357,29 +357,27 @@ test('N4: a strict verifier exception becomes JSON-RPC -32001 TAMPERED_RECORD/VE
   }
 });
 
-test('H8: Studio Library and Inbox redirect to *_unsigned notices when receipt signing fails', async () => {
+test('H8: Studio Library and Inbox refuse unsigned saves when the configured local key is locked', async () => {
   const root = await mkdtemp(join(tmpdir(), 'hardening-h8-'));
   const keysDir = join(root, 'locked-keys');
   const t = await studio({ pages: [library, inbox], keysDir });
   try {
-    // Encrypted key without passphrase: the record saves, but signing fails with a warning.
+    // D5(a): encrypted key without passphrase and no passphrase UI in Studio: refuse before any mutation.
     await createLocalKey(t.db, { keysDir, label: 'fictional locked key', passphrase: 'fictional passphrase' });
+    const beforeSave = await t.snapshot();
     const saved = await t.post('/library/save', {
       collection: 'shared', fact_id: 'h8.unsigned', expected_version: '0', content: 'Fictional H8 unsigned save.', source: 'h8 test'
     });
-    assert.equal(saved.status, 303);
-    const savedUrl = location(saved);
-    assert.equal(savedUrl.searchParams.get('notice'), 'saved_unsigned');
-    const savedPage = await (await t.get(savedUrl.pathname + savedUrl.search)).text();
-    assert.match(savedPage, /Saved, but receipt signing failed \(record is unsigned\)\./);
+    assert.equal(saved.status, 409);
+    assert.match(await saved.text(), /Signing is locked for this session/i);
+    assert.equal(await t.snapshot(), beforeSave, 'refused save writes nothing');
 
     const p = await t.propose('h8.inbox.unsigned', 'Fictional H8 inbox fact.');
+    const beforeApprove = await t.snapshot();
     const approved = await t.post('/inbox/approve', { collection: 'shared', proposal_id: p.proposal_id, expected_digest: p.digest });
-    assert.equal(approved.status, 303);
-    const approvedUrl = location(approved);
-    assert.equal(approvedUrl.searchParams.get('notice'), 'approved_unsigned');
-    const approvedPage = await (await t.get(approvedUrl.pathname + approvedUrl.search)).text();
-    assert.match(approvedPage, /Proposal approved and saved, but receipt signing failed \(record is unsigned\)\./);
+    assert.equal(approved.status, 409);
+    assert.match(await approved.text(), /Signing is locked for this session/i);
+    assert.equal(await t.snapshot(), beforeApprove, 'refused approval writes nothing');
     const attested = await t.db.prepare('SELECT COUNT(*) AS n FROM memory_receipt_attestations').first();
     assert.equal(attested.n, 0);
   } finally {

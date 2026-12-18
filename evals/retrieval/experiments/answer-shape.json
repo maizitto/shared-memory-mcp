@@ -1,0 +1,7 @@
+{
+  "policy": {
+    "frames": ["contact", "credential", "address", "paint", "person", "originDate", "price", "dimension", "count", "schedule", "polar"],
+    "matchModifier": true
+  },
+  "implementation_sha256": "395df08f00d9836e1a3e55fdf0258d1b72993ca0a0cadebc57b7339dfd57303e"
+}

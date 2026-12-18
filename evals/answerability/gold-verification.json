@@ -1,0 +1,119 @@
+{
+  "format": "shared-memory-answerability-gold-verification-v1",
+  "version": "1.0.0",
+  "generated_by": "evals/answerability/generate.mjs",
+  "frozen_at": "2026-12-18T00:00:00.000Z",
+  "blind_authored": false,
+  "blind_commitment_sha256": null,
+  "verifiers": [],
+  "splits": {
+    "development": {
+      "dataset_sha256": "a28db391bac83d63e5e895c489ee8c27ae756662d35da1fab01c303f41ffb8e2",
+      "counts": {
+        "split": "development",
+        "facts": 336,
+        "queries": 300,
+        "groups": 72,
+        "language_counts": {
+          "en": 225,
+          "it": 21,
+          "fr": 18,
+          "es": 18,
+          "de": 18
+        },
+        "category_counts": {
+          "entity_attribute_value": 40,
+          "answer_shape": 30,
+          "same_entity_wrong_attribute": 28,
+          "same_entity_wrong_modifier": 24,
+          "same_topic_wrong_entity": 24,
+          "negation_restriction": 24,
+          "temporality": 24,
+          "ambiguity_conflict": 16,
+          "multi_fact": 20,
+          "exact_id": 20,
+          "eligibility": 16,
+          "typo_conversational_short": 22,
+          "unknown_unclassified": 12
+        },
+        "expected_status_counts": {
+          "supported": 156,
+          "uncertain": 16,
+          "abstained": 128
+        }
+      },
+      "fact_states": {
+        "current": 320,
+        "deleted": 4,
+        "expired": 4,
+        "future": 4,
+        "foreign_owner": 4
+      },
+      "structural_verifier": {
+        "id": "auto-gold-structural-v1",
+        "ok": true,
+        "errors": 0
+      },
+      "evidence_verifier": {
+        "id": "auto-gold-evidence-v1",
+        "ok": true,
+        "errors": 0
+      },
+      "contamination_checked_against_documents": true
+    },
+    "validation": {
+      "dataset_sha256": "9a38d1c4b7e04294ea7dff5a6e8b3211fb8103aec0da1557b34adb0fb043ade0",
+      "counts": {
+        "split": "validation",
+        "facts": 288,
+        "queries": 300,
+        "groups": 60,
+        "language_counts": {
+          "en": 225,
+          "it": 21,
+          "fr": 18,
+          "es": 18,
+          "de": 18
+        },
+        "category_counts": {
+          "entity_attribute_value": 40,
+          "answer_shape": 30,
+          "same_entity_wrong_attribute": 28,
+          "same_entity_wrong_modifier": 24,
+          "same_topic_wrong_entity": 24,
+          "negation_restriction": 24,
+          "temporality": 24,
+          "ambiguity_conflict": 16,
+          "multi_fact": 20,
+          "exact_id": 20,
+          "eligibility": 16,
+          "typo_conversational_short": 22,
+          "unknown_unclassified": 12
+        },
+        "expected_status_counts": {
+          "supported": 156,
+          "uncertain": 16,
+          "abstained": 128
+        }
+      },
+      "fact_states": {
+        "current": 272,
+        "deleted": 4,
+        "expired": 4,
+        "future": 4,
+        "foreign_owner": 4
+      },
+      "structural_verifier": {
+        "id": "auto-gold-structural-v1",
+        "ok": true,
+        "errors": 0
+      },
+      "evidence_verifier": {
+        "id": "auto-gold-evidence-v1",
+        "ok": true,
+        "errors": 0
+      },
+      "contamination_checked_against_documents": true
+    }
+  }
+}

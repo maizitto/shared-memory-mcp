@@ -1,0 +1,83 @@
+{
+  "format": "shared-memory-answerability-freeze-v1",
+  "version": "1.0.0",
+  "frozen_at": "2026-12-18T00:00:00.000Z",
+  "seed": "7c9f5d0e4b3a2198f6e1c0d9b8a7654321fedcba9876543210abcdef13579bdf",
+  "split_rule": "sorted-group-id + committed seed",
+  "blind_commitment_sha256": null,
+  "blind_status": "not_authored_not_in_repository; separate blind author required",
+  "engine_policy_frozen_sha256": "c9e1c80ca63fabc2bd1733c5768a8f320d0fc90aa18e5af2aa490ba5cd8ff1db",
+  "files": {
+    "development": {
+      "path": "evals/answerability/dataset/development.json",
+      "sha256": "1b856c1435663047344d857f89985596f1fd71328b924b47acd1aedfd7b2b500",
+      "dataset_sha256": "a28db391bac83d63e5e895c489ee8c27ae756662d35da1fab01c303f41ffb8e2",
+      "facts": 336,
+      "queries": 300,
+      "groups": 72,
+      "category_counts": {
+        "entity_attribute_value": 40,
+        "answer_shape": 30,
+        "same_entity_wrong_attribute": 28,
+        "same_entity_wrong_modifier": 24,
+        "same_topic_wrong_entity": 24,
+        "negation_restriction": 24,
+        "temporality": 24,
+        "ambiguity_conflict": 16,
+        "multi_fact": 20,
+        "exact_id": 20,
+        "eligibility": 16,
+        "typo_conversational_short": 22,
+        "unknown_unclassified": 12
+      },
+      "language_counts": {
+        "en": 225,
+        "it": 21,
+        "fr": 18,
+        "es": 18,
+        "de": 18
+      }
+    },
+    "validation": {
+      "path": "evals/answerability/dataset/validation.json",
+      "sha256": "7043549ebe11d1104723d5cfe9c96ee15bcaa8f8e7c7b5589e1ab44104f0c61e",
+      "dataset_sha256": "9a38d1c4b7e04294ea7dff5a6e8b3211fb8103aec0da1557b34adb0fb043ade0",
+      "facts": 288,
+      "queries": 300,
+      "groups": 60,
+      "category_counts": {
+        "entity_attribute_value": 40,
+        "answer_shape": 30,
+        "same_entity_wrong_attribute": 28,
+        "same_entity_wrong_modifier": 24,
+        "same_topic_wrong_entity": 24,
+        "negation_restriction": 24,
+        "temporality": 24,
+        "ambiguity_conflict": 16,
+        "multi_fact": 20,
+        "exact_id": 20,
+        "eligibility": 16,
+        "typo_conversational_short": 22,
+        "unknown_unclassified": 12
+      },
+      "language_counts": {
+        "en": 225,
+        "it": 21,
+        "fr": 18,
+        "es": 18,
+        "de": 18
+      }
+    }
+  },
+  "totals": {
+    "facts": 624,
+    "queries": 600,
+    "groups": 132,
+    "blind_required": {
+      "groups": 108,
+      "questions": 600
+    }
+  },
+  "protocol_document": "docs/answerability-benchmark-protocol.md",
+  "implementation_document": "docs/answerability-benchmark.md"
+}

@@ -6,12 +6,13 @@ export const nav = { id: 'overview', label: 'Overview', href: '/', order: 1 };
 
 const bytesText = n => n === null ? 'unknown' : n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(1)} MiB`;
 
-const TRUST = { verified: ['verified', 'current'], partial: ['partial', 'pending'], unsigned: ['unsigned', ''], tampered: ['tampered', 'danger'] };
+const TRUST = { verified: ['verified', 'current'], partial: ['partial', 'pending'], unsigned: ['unsigned', ''], tampered: ['tampered', 'danger'], deferred: ['deferred', 'pending'] };
 const TRUST_HINT = {
   verified: 'Every receipt is signed and the hash chain checks out.',
   partial: 'Some receipts are signed, others are not yet. Nothing is broken.',
   unsigned: 'No signed receipts yet. Run shared-memory keys init to start signing new writes.',
-  tampered: 'The signed chain does not match the stored data. Do not trust this file until you know why.'
+  tampered: 'The signed chain does not match the stored data. Do not trust this file until you know why.',
+  deferred: 'Full ledger verification is deferred for this large collection to bound one request. Run shared-memory verify when you need the complete check.'
 };
 /** Compact ledger-integrity row. Status words come from a fixed table, counts are numbers; nothing user-supplied is rendered. */
 function trustPanel(trust) {
@@ -19,7 +20,7 @@ function trustPanel(trust) {
   const cols = Array.isArray(trust.collections) ? trust.collections : [];
   const sum = key => cols.reduce((n, c) => n + (Number(c[key]) || 0), 0);
   const total = sum('verified_count') + sum('unsigned_count') + sum('purged_count');
-  if (!total && trust.status !== 'tampered') return '';
+  if (!total && trust.status !== 'tampered' && trust.status !== 'deferred') return '';
   const [label, kind] = TRUST[trust.status] ?? TRUST.unsigned;
   return `<section class="panel" aria-labelledby="trust-h"><h2 id="trust-h">Ledger integrity</h2>
     <p>${pill(label, kind)} <span class="muted small">${sum('verified_count')} verified, ${sum('unsigned_count')} unsigned</span></p>
@@ -38,6 +39,7 @@ export function mount(router, deps) {
       <div class="stat"><dt>Health findings</dt><dd>${m.healthSummary.findings}</dd></div></dl>`;
     const rows = m.collections.map(c => `<tr><th scope="row">${link(`/library?collection=${encodeURIComponent(c.name)}`, c.name)}</th><td>${c.facts} of ${c.capacity}</td><td>${c.pending ? link(`/inbox?collection=${encodeURIComponent(c.name)}`, String(c.pending)) : '0'}</td><td>${c.blocked}</td></tr>`);
     const h = m.healthSummary;
+    const partialCollections = Number(h.relations_incomplete || 0);
     const body = `${empty ? emptyState('Nothing here yet', 'Ask an assistant to propose a fact, <a href="/library">add one in Library</a>, or <a href="/settings/import">import a Markdown file</a>. Proposals appear in the <a href="/inbox">Inbox</a>.') : ''}
       ${stats}
       ${trustPanel(m.trust)}
@@ -47,7 +49,8 @@ export function mount(router, deps) {
       <section aria-labelledby="col-h"><h2 id="col-h">Collections</h2>
         ${tableWrap(['Collection', 'Facts', 'Waiting', 'Cannot apply'], rows)}</section>
       <section class="panel" aria-labelledby="health-h"><div class="panel-head"><h2 id="health-h">Health</h2>${link('/health', 'Open Health')}</div>
-        <p>${h.findings ? `${h.findings} item(s) to look at: ${h.duplicates} duplicate, ${h.possible_conflicts} possible conflict, ${h.expired} expired, ${h.expiring_soon} expiring soon, ${h.not_yet_valid} not yet valid, ${h.possibly_stale} possibly stale.` : 'No findings with the default settings.'}</p>
+        <p>${h.findings ? `${h.findings} item(s) to look at: ${h.duplicates} duplicate, ${h.possible_conflicts} possible conflict, ${h.expired} expired, ${h.expiring_soon} expiring soon, ${h.not_yet_valid} not yet valid, ${h.possibly_stale} possibly stale${partialCollections ? `, relation analysis incomplete in ${partialCollections} collection(s)` : ''}.` : 'No findings with the default settings.'}</p>
+        ${partialCollections ? `<p class="notice" role="note"><strong>Partial relation analysis.</strong> Duplicate/conflict results are incomplete for ${partialCollections} collection(s); an empty or short list does not prove there are no matches. <a href="/health">Open Health</a> for the reason.</p>` : ''}
         <p class="muted small">Lexical hints only. Nothing is changed for you.</p></section>
       <section aria-labelledby="go-h"><h2 id="go-h">Go to</h2><ul class="quick-links">
         <li><a href="/library">Library<small>Search, read, edit, history</small></a></li>

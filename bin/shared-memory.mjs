@@ -21,11 +21,18 @@ process.emitWarning = (warning, ...rest) => {
   return emitWarning.call(process, warning, ...rest);
 };
 
+// B3/D6: capture the deprecated passphrase once and remove it from process.env before any child process can
+// inherit it, even when it will be ignored (no --allow-env-passphrase). It is never forwarded or persisted.
+const ENV_KEY_PASSPHRASE = process.env.SHARED_MEMORY_KEY_PASSPHRASE;
+delete process.env.SHARED_MEMORY_KEY_PASSPHRASE;
+
 const { createInterface } = await import('node:readline/promises');
 const { readFile, writeFile } = await import('node:fs/promises');
-const { basename } = await import('node:path');
+const { existsSync } = await import('node:fs');
+const { createHash } = await import('node:crypto');
+const { basename, resolve } = await import('node:path');
 const { parseArgs } = await import('node:util');
-const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, parseCollections, discoverCollections, discoverReceiptCollections } = await import('../local/db.mjs');
+const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, discoverCollections, discoverReceiptCollections } = await import('../local/db.mjs');
 const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal, assistantPrincipal } = await import('../local/runtime.mjs');
@@ -41,13 +48,15 @@ const { parseBudget } = await import('../src/memory/context.mjs');
 const { getFact, listFacts, currentRows, isCurrent, factView, getCollectionCapacity, setCollectionCapacity } = await import('../src/memory/ledger.mjs');
 const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
 const { attachPurgeAttestation } = await import('../src/memory/attestation.mjs');
+const { recordSigningFailure } = await import('../local/signing-trace.mjs');
 const { purgeUsageForFact } = await import('../local/usage.mjs');
 const { evaluateFactDependencies } = await import('../src/memory/evidence.mjs');
 const { evaluateCollectionWorkspaceWitnesses } = await import('../local/witnesses.mjs');
 const { getFactAsOf, listFactsAsOf } = await import('../src/memory/bitemporal.mjs');
 const { resolveLayeredFact, resolveLayeredFacts } = await import('../src/memory/layers.mjs');
 const { exportCollectionToGitLedger, diffGitLedgerWithDb, proposeGitLedgerSync, serializeGitLedger } = await import('../local/git-ledger.mjs');
-const { pullSignedDelta, pushSignedDelta } = await import('../local/sync.mjs');
+const { pullSignedDelta, pullVerifiedToAnchor, pushSignedDelta, normalizeAnchor, SYNC_CHECKPOINT_FORMAT } = await import('../local/sync.mjs');
+const signNowMod = await import('../local/sign-now.mjs');
 
 const USAGE = `shared-memory: memory your assistants can read and propose to, and only you can approve.
 
@@ -86,11 +95,26 @@ Commands
   changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
   context --topic <t> [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens
   purge <fact-id>      Erase a fact for good (needs a terminal)
+  sign-now <request-id> | --fact <fact-id> --version <n> | --proposal <proposal-id> [--collection <name>]
+                       Attest ONE existing committed non-attested receipt with a local file key (interactive terminal
+                       only, hidden passphrase prompt, no env passphrase/unsigned/batch/MCP/web). Shows full content,
+                       provenance, links/witnesses and digest; asks for the full digest. Creates no new version/receipt.
   keys init [--label <text>] [--no-passphrase]  Create an ES256 signing key for approved receipts (passphrase needs a terminal)
   keys list [--json]   Show registered keys, which one is active and whether the private half is stored here
-  keys revoke <key-id> Revoke a key; receipts signed after that moment no longer verify
+  keys revoke <key-id> Revoke a key; links after the chain position recorded at revocation no longer verify
+  keys export-public [<key-id>] [--out <file>]  Write or print a public peer-onboarding record (never private material)
+  keys trust --public-key <file> --fingerprint <sha256> [--owner-id <id>] [--label <text>] [--json]
+                       Register a peer public key only after matching the independently supplied full SHA-256 fingerprint
+  keys anchor <key-id> --fingerprint <sha256> [--owner-id <id>] [--json]
+                       Pin a registered key for this local DB after typing the full operation digest in a TTY (not hardware presence)
+  keys anchor-status <key-id> [--owner-id <id>] [--json]
+                       Inspect the local pin and the key's separate revocation mode without adding trust
   verify [--collection <names>] [--strict] [--json]  Check signed receipts against the stored facts. Exit 1 if tampered;
                        with --strict also if any receipt is unsigned or only partly signed
+  migrate-legacy --in <archive.json> --trusted-key <file> --fingerprint <sha256> --owner-id <id> --collection <name> [--preview] [--json]
+                       Offline N5 preview (no writes): verify legacy hash-only/compact-v2 provenance and show exact contents,
+                       provenance and review_digest; then re-run with --target <new.sqlite> --review-digest <sha256> --keys-dir <dir>
+                       [--manifest <file>] to perform explicit owner-approved migration into a new current-v2 chain
   sync --remote <url> [--direction pull|push|both] [--since-seq <n>] [--limit <n>] [--owner-id <id>] [--token-env <var> | --token-file <file>] [--json]
                        Exchange signed receipts with a /memory/sync endpoint. Pull verifies every signature and
                        chain link before writing; conflicts become pending proposals for review (default direction: both,
@@ -122,22 +146,35 @@ Options
   --owner-id <id>      sync: owner_id used for the signed delta (default the local owner)
   --token-env <var>    sync: environment variable holding the bearer token (default SHARED_MEMORY_SYNC_TOKEN)
   --token-file <path>  sync: read the bearer token from a file (trimmed); the token is never printed
+  --checkpoint <file>  sync: trusted checkpoint JSON {format:'shared-memory-sync-checkpoint-v1', owner_id, collection, seq, chain_hash}
+  --anchor-seq <n> / --anchor-hash <sha256>  sync: trusted tip seq/hash bound to --collection and effective owner
+  --public-key <file>  keys trust: public peer record exported by keys export-public
+  --fingerprint <sha256> keys trust / anchor: independently verified full SHA-256 fingerprint of the public JWK
   --web                Use the local browser review UI with "review"
   --keys-dir <dir>     Keystore folder (default ${defaultKeysDir()}; env SHARED_MEMORY_KEYS_DIR)
   --label <text>       Label for "keys init"
+  --links <json>       set: replace this fact's links with the JSON array ([] clears them, resolving an explicit conflict)
   --no-passphrase      "keys init": store the private key unencrypted (works without a terminal)
   --attestation <mode> serve: off | advisory | strict (env SHARED_MEMORY_ATTESTATION). strict refuses tampered or unsigned facts
   --strict             verify: treat unsigned or partial chains as failure; with serve, same as --attestation strict
+  --unsigned           terminal review, set and purge only: intentionally save without a signature and record that in the receipt (never web/Studio/MCP)
+  --allow-env-passphrase  Allow the deprecated SHARED_MEMORY_KEY_PASSPHRASE for this command (warns on stderr)
   --no-open            Print the local review or Studio URL without opening a browser
+  --session-idle-minutes <n>  ui / review --web: lock the in-memory file signer after n minutes without an actual signature (1..60, default 10; absolute limit 60)
 `;
 
 let parsed;
 try {
   parsed = parseArgs({ allowPositionals: true, options: {
     db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
-    source: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
+    source: { type: 'string' }, links: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
     remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'owner-id': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
-    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+    'public-key': { type: 'string' }, fingerprint: { type: 'string' }, checkpoint: { type: 'string' }, 'anchor-seq': { type: 'string' }, 'anchor-hash': { type: 'string' },
+    'trusted-key': { type: 'string' }, approve: { type: 'boolean' }, manifest: { type: 'string' }, target: { type: 'string' },
+    preview: { type: 'boolean' }, 'review-digest': { type: 'string' },
+    'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
+    unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
+    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }
   } });
 } catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
 const { values, positionals } = parsed;
@@ -150,19 +187,117 @@ const ollamaModel = values.ollama ?? process.env.SHARED_MEMORY_OLLAMA_MODEL ?? n
 const ollamaHost = values['ollama-host'] ?? process.env.SHARED_MEMORY_OLLAMA_HOST;
 const allowRemoteOllama = Boolean(values['allow-remote-ollama']);
 const keysDir = values['keys-dir'] ?? process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir();
-const attestationMode = values.attestation ?? (values.strict && command === 'serve' ? 'strict' : (process.env.SHARED_MEMORY_ATTESTATION ?? 'off'));
-if (!['off', 'advisory', 'strict'].includes(attestationMode)) { console.error('--attestation is off, advisory or strict.'); process.exit(2); }
-/** Signer for approvals: the active key, unlocked with SHARED_MEMORY_KEY_PASSPHRASE or an interactive prompt. Null when no key exists. */
-async function approvalSigner(rl) {
-  let passphrase = process.env.SHARED_MEMORY_KEY_PASSPHRASE || undefined;
-  if (!passphrase && keysMod.activeKeyNeedsPassphrase(keysDir)) {
-    if (!rl) { console.error('The active key is encrypted: set SHARED_MEMORY_KEY_PASSPHRASE or run in a terminal. Saving without a signature.'); return null; }
-    passphrase = await rl.question('Key passphrase (empty = save unsigned) > ');
-    if (!passphrase) return null;
+let sessionIdleMinutes = 10;
+if (values['session-idle-minutes'] !== undefined) {
+  if (!/^\d{1,2}$/.test(values['session-idle-minutes']) || Number(values['session-idle-minutes']) < 1 || Number(values['session-idle-minutes']) > 60) {
+    console.error('--session-idle-minutes must be an integer from 1 to 60.');
+    process.exit(2);
   }
-  try { return await keysMod.loadLocalSigner({ keysDir, passphrase }); }
-  catch (error) { console.error(`${error.code ?? error.message}: saving without a signature.`); return null; }
+  sessionIdleMinutes = Number(values['session-idle-minutes']);
 }
+let attestationMode, attestationSource;
+if (values.strict && command === 'serve') { attestationMode = 'strict'; attestationSource = '--strict'; }
+else if (values.attestation !== undefined) { attestationMode = values.attestation; attestationSource = '--attestation'; }
+else if (process.env.SHARED_MEMORY_ATTESTATION !== undefined) { attestationMode = process.env.SHARED_MEMORY_ATTESTATION; attestationSource = 'SHARED_MEMORY_ATTESTATION'; }
+else { attestationMode = undefined; attestationSource = 'default'; }
+if (attestationMode !== undefined && !['off', 'advisory', 'strict'].includes(attestationMode)) { console.error('--attestation is off, advisory or strict.'); process.exit(2); }
+if (values.unsigned && (values.web || !['review', 'set', 'purge'].includes(command))) {
+  console.error('--unsigned is only accepted by terminal review, set and purge');
+  process.exit(2);
+}
+/** M09: read a secret from a terminal without echoing it (no plaintext in scrollback or logs). */
+function promptHidden(question, rl = null) {
+  if (rl?.pause) rl.pause();
+  return new Promise(resolve => {
+    const stdin = process.stdin;
+    const wasRaw = stdin.isRaw;
+    let value = '', escape = false;
+    const finish = cancelled => {
+      stdin.removeListener('data', onData);
+      try { stdin.setRawMode(!!wasRaw); } catch { /* terminal closed */ }
+      if (rl?.resume) rl.resume(); else stdin.pause();
+      process.stdout.write('\n');
+      resolve(cancelled ? null : value);
+    };
+    const onData = chunk => {
+      for (const ch of String(chunk)) {
+        if (escape) { escape = false; continue; }
+        if (ch === '\u001b') { escape = true; continue; }
+        if (ch === '\r' || ch === '\n') return finish(false);
+        if (ch === '\u0003') return finish(true);
+        if (ch === '\u007f' || ch === '\b') { value = value.slice(0, -1); continue; }
+        if (ch >= ' ') value += ch;
+      }
+    };
+    // Enter raw/no-echo mode before printing the prompt so input cannot race the terminal mode.
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.on('data', onData);
+    process.stdout.write(question);
+  });
+}
+
+/**
+ * D5(a) + D6 approval signer. When a local signing key is configured, a usable signer is mandatory: locked,
+ * revoked, missing or failed keys fail before any mutation. Only the explicit CLI --unsigned bypasses signing,
+ * and that is recorded in the receipt actor. SHARED_MEMORY_KEY_PASSPHRASE is deprecated: ignored (with a
+ * stderr warning) unless --allow-env-passphrase is given. No key configured => null (legacy unsigned approvals).
+ */
+function allowedEnvPassphrase() {
+  if (typeof ENV_KEY_PASSPHRASE !== 'string' || ENV_KEY_PASSPHRASE.length === 0) return undefined;
+  if (values['allow-env-passphrase']) {
+    console.error('Warning: SHARED_MEMORY_KEY_PASSPHRASE is deprecated and insecure; accepted for this command because --allow-env-passphrase was given.');
+    return ENV_KEY_PASSPHRASE;
+  }
+  console.error('SHARED_MEMORY_KEY_PASSPHRASE is ignored without --allow-env-passphrase; use the interactive prompt instead.');
+  return undefined;
+}
+
+async function approvalSigner(rl, db) {
+  if (values.unsigned) {
+    console.error('Approval is intentionally unsigned (--unsigned): the receipt records that no signature was added.');
+    return null;
+  }
+  if (!keysMod.localSigningConfigured(keysDir)) return null;
+  const passphrase = allowedEnvPassphrase();
+  const load = value => keysMod.resolveSigner(db, { keysDir, owner: LOCAL_OWNER, passphrase: value, allowUnsigned: false });
+  try { return await load(passphrase); }
+  catch (error) {
+    if (error?.code === 'PASSPHRASE_REQUIRED' && process.stdin.isTTY) {
+      const entered = await promptHidden('Key passphrase > ', rl);
+      if (!entered) {
+        const cancelled = new Error('PASSPHRASE_REQUIRED');
+        cancelled.code = 'PASSPHRASE_REQUIRED';
+        throw cancelled;
+      }
+      return load(entered);
+    }
+    throw error;
+  }
+}
+
+/**
+ * D9: unlock a session signer for ui / review --web in the terminal. The signer stays in memory for this process
+ * only. If there is no TTY or the prompt is cancelled/unlocks fail, the UI starts in read-only-safe mode with an
+ * honest notice; writes still fail closed and are never saved unsigned.
+ */
+async function sessionSigner(rl, db) {
+  if (!keysMod.localSigningConfigured(keysDir)) return { signer: null, configured: false, status: 'none' };
+  const passphrase = allowedEnvPassphrase();
+  const result = await keysMod.resolveSessionSigner(db, {
+    keysDir, owner: LOCAL_OWNER, passphrase,
+    inactivityMs: sessionIdleMinutes * 60 * 1000,
+    promptPassphrase: async () => {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+      return promptHidden('Key passphrase > ', rl);
+    }
+  });
+  if (result.status === 'locked') console.error(`Signing is locked (${result.code}): this session can read, but changes are refused; nothing is saved unsigned.`);
+  return result;
+}
+const sessionNoticeFor = result => result.status === 'locked'
+  ? `Signing is locked (${sanitize(result.code ?? 'SIGNER_FAILED')}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`
+  : null;
 const owner = (cols = collections) => ownerPrincipal({ collections: cols });
 const singleCollection = () => {
   if (collections.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
@@ -184,15 +319,20 @@ async function review() {
   const db = await openLocalDb(databasePath);
   if (values.web) {
     try {
+      const session = await sessionSigner(null, db);
       const { startLocalWebReview } = await import('../local/web-review.mjs');
-      await startLocalWebReview(db, { collections: explicitCollections ?? await discoverCollections(db), openBrowser: !values['no-open'], keysDir });
+      try {
+        await startLocalWebReview(db, { collections: explicitCollections ?? await discoverCollections(db), openBrowser: !values['no-open'], keysDir,
+          signer: session.signer ?? undefined, session: session.session ?? undefined, sessionNotice: sessionNoticeFor(session) });
+      } finally { session.session?.dispose?.(); }
     } finally { db.close(); }
     return;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const active = owner(explicitCollections ?? await discoverCollections(db));
-    const signer = await approvalSigner(rl);
+    const signer = await approvalSigner(rl, db);
+    const approval = { signer, unsigned: Boolean(values.unsigned), keysDir };
     const pending = await listPending(db, active);
     if (!pending.length) { console.log('Nothing to review.'); return; }
     console.log(`${pending.length} proposal(s) waiting.\n`);
@@ -201,7 +341,7 @@ async function review() {
       pending.forEach((proposal, i) => { console.log(`--- ${i + 1}/${pending.length} ---`); console.log(describe(proposal), '\n'); });
       const ready = pending.filter(p => !p.problem);
       if (!ready.length) { console.log('None of them can be applied.'); return; }
-      if (await ask(rl, `Approve and save the ${ready.length} shown above? Type yes > `) === 'yes') console.log(report(await approveShown(db, ready, active, { signer })));
+      if (await ask(rl, `Approve and save the ${ready.length} shown above? Type yes > `) === 'yes') console.log(report(await approveShown(db, ready, active, approval)));
       else console.log('Nothing approved.');
       return;
     }
@@ -214,14 +354,14 @@ async function review() {
       const canEdit = proposal.command.operation === 'put';
       const answer = await ask(rl, canEdit ? '[a]pprove and save, [e]dit, [r]eject, [s]kip, [q]uit > ' : '[a]pprove and save, [r]eject, [s]kip, [q]uit > ');
       if (answer === 'q') break;
-      if (answer === 'a') console.log(await approve(db, proposal, active, { signer }));
+      if (answer === 'a') console.log(await approve(db, proposal, active, approval));
       else if (answer === 'e' && canEdit) {
         const fromEditor = await editWithEditor(proposal.command.content);
         const edited = fromEditor !== null ? fromEditor : (await rl.question('New text (empty cancels) > ')).trim();
         if (!edited) console.log('Edit cancelled.');
         else {
           console.log('\n  | ' + sanitize(edited).replace(/\n/g, '\n  | '));
-          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active, { signer }));
+          if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active, approval));
           else console.log('Edit cancelled.');
         }
       } else if (answer === 'r') console.log(await reject(db, proposal, active));
@@ -238,22 +378,39 @@ async function ui() {
   }
   const db = await openLocalDb(databasePath);
   try {
+    const session = await sessionSigner(null, db);
     const { startStudioServer } = await import('../local/studio-server.mjs');
     const found = explicitCollections ?? await discoverCollections(db);
-    const server = await startStudioServer(db, { dbPath: databasePath, collections: found, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !values['no-open'], keysDir });
-    await server.done;
+    try {
+      const server = await startStudioServer(db, { dbPath: databasePath, collections: found, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !values['no-open'], keysDir,
+        signer: session.signer ?? undefined, session: session.session ?? undefined, sessionNotice: sessionNoticeFor(session) });
+      await server.done;
+    } finally { session.session?.dispose?.(); }
   } finally { db.close(); }
 }
 
 async function setDirect(id, parts) {
-  const content = parts.join(' ').trim();
-  if (!id || !content) { console.error('Usage: shared-memory set <fact-id> <text...>'); process.exit(2); }
+  let content = parts.join(' ').trim();
+  let links;
+  if (values.links !== undefined) {
+    try { links = JSON.parse(values.links); }
+    catch { console.error('--links must be a JSON array of {target_id, type}.'); process.exit(2); }
+  }
+  if (!id || (!content && links === undefined)) { console.error('Usage: shared-memory set <fact-id> <text...> [--links <json>]'); process.exit(2); }
   requireTerminal('Set');
   const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
-    const signer = await approvalSigner(null);
-    const saved = await setFactDirect(db, { collection: col, fact_id: id, content, source: values.source ?? 'owner terminal' }, owner([col]), { signer });
+    const active = owner([col]);
+    let source = values.source;
+    if (!content) {
+      // Owner convenience for resolving links without retyping the fact: start from the current version.
+      const current = await getFact(db, active, { collection: col, id });
+      content = current.content;
+      source ??= current.source;
+    }
+    const signer = await approvalSigner(null, db);
+    const saved = await setFactDirect(db, { collection: col, fact_id: id, content, source: source ?? 'owner terminal', ...(links !== undefined && { links }) }, active, { signer, unsigned: Boolean(values.unsigned), keysDir });
     console.log(`saved ${sanitize(saved.id)} (v${saved.version}, collection ${sanitize(saved.collection)})`);
   } finally { db.close(); }
 }
@@ -383,7 +540,7 @@ async function doctor() {
       ...(values.usage ? { includeUsage: true } : {}),
       ...(values['unused-days'] !== undefined ? { unusedDays: intOption('unused-days', 90) } : {})
     };
-    const reports = await runDoctor(db, owner(cols), cols, options);
+    const reports = await runDoctor(db, owner(cols), cols, { ...options, attestationMode });
     console.log(values.json ? JSON.stringify(reports, null, 2) : doctorText(reports));
   } finally { db.close(); }
 }
@@ -574,18 +731,22 @@ async function purge(id) {
     const answer = await ask(rl, `Erase "${sanitize(id)}" and all its versions for good? Type the fact ID to confirm > `);
     if (answer !== id.toLowerCase()) { console.log('Cancelled.'); return; }
     const principal = owner([col]);
-    const res = await purgeFact(db, principal, { collection: col, fact_id: id });
+    const alreadyAttested = !!(await db.prepare('SELECT 1 AS ok FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?')
+      .bind(principal.owner_id, col, id).first().catch(() => null));
+    // D5(a): resolve the required signer before the irreversible purge; locked/revoked/failed keys write nothing.
+    const signer = alreadyAttested ? null : await approvalSigner(rl, db);
+    const activePrincipal = values.unsigned && !signer ? { ...principal, subject: `${principal.subject}:unsigned` } : principal;
+    const res = await purgeFact(db, activePrincipal, { collection: col, fact_id: id });
     await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(principal.owner_id, col, id).run();
     try { await purgeUsageForFact(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id }); } catch { /* best effort */ }
-    const purgeAttested = !!(await db.prepare('SELECT 1 AS ok FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?')
-      .bind(principal.owner_id, col, id).first().catch(() => null));
-    if (!purgeAttested) {
-      const signer = await approvalSigner(rl);
-      if (signer) {
-        try {
-          await attachPurgeAttestation(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id, key_id: signer.key_id, signer: signer.sign });
-        } catch (error) {
-          if (error?.code !== 'ALREADY_ATTESTED') console.error(`${error?.code ?? 'SIGNING_FAILED'}: purge saved without a signature.`);
+    if (!alreadyAttested && signer) {
+      try {
+        await attachPurgeAttestation(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id, key_id: signer.key_id, signer: signer.sign });
+      } catch (error) {
+        if (error?.code !== 'ALREADY_ATTESTED') {
+          await recordSigningFailure(db, { owner_id: principal.owner_id, collection_id: col, kind: 'purge', reference: id, reason_code: error?.code ?? 'SIGNING_FAILED' });
+          console.error(`${error?.code ?? 'SIGNING_FAILED'}: purge saved, but its signature failed; the purge event is unsigned and the fact is erased. Re-running the purge signs the existing event.`);
+          process.exitCode = 1;
         }
       }
     }
@@ -593,33 +754,209 @@ async function purge(id) {
   } finally { rl.close(); db.close(); }
 }
 
+function parseSignNowVersion(raw) {
+  if (!/^\d{1,10}$/.test(String(raw ?? ''))) { console.error('--version must be a positive integer.'); process.exit(2); }
+  const version = Number(raw);
+  if (!Number.isSafeInteger(version) || version < 1 || version > 1000000001) { console.error('--version must be a positive integer.'); process.exit(2); }
+  return version;
+}
+
+function signNowSelector(rest) {
+  const usage = 'Usage: shared-memory sign-now (<request-id> | --request-id <id> | --proposal <proposal-id> | --fact <fact-id> --version <n>) [--collection <name>]';
+  const hasRequest = values['request-id'] !== undefined;
+  const hasProposal = values.proposal !== undefined || values['proposal-id'] !== undefined;
+  if (values.proposal !== undefined && values['proposal-id'] !== undefined && values.proposal !== values['proposal-id']) { console.error(usage); process.exit(2); }
+  const proposal = values.proposal ?? values['proposal-id'];
+  const hasFact = values.fact !== undefined;
+  const hasVersion = values.version !== undefined;
+  if (hasRequest) {
+    if (hasProposal || hasFact || hasVersion || rest.length) { console.error(usage); process.exit(2); }
+    if (!values['request-id']) { console.error(usage); process.exit(2); }
+    return { request_id: values['request-id'] };
+  }
+  if (hasProposal) {
+    if (hasFact || hasVersion || rest.length || !proposal) { console.error(usage); process.exit(2); }
+    return { proposal_id: proposal };
+  }
+  if (hasFact) {
+    if (hasVersion === false || rest.length || !values.fact) { console.error(usage); process.exit(2); }
+    return { fact_id: values.fact, version: parseSignNowVersion(values.version) };
+  }
+  if (hasVersion) {
+    if (rest.length !== 1 || !rest[0]) { console.error(usage); process.exit(2); }
+    return { fact_id: rest[0], version: parseSignNowVersion(values.version) };
+  }
+  if (rest.length === 1 && rest[0]) return { target: rest[0] };
+  console.error(usage);
+  process.exit(2);
+}
+
+async function signNowCommand(rest) {
+  if (values['allow-env-passphrase']) {
+    console.error('sign-now never accepts an environment passphrase; use only the hidden interactive TTY prompt.');
+    process.exit(2);
+  }
+  const selector = signNowSelector(rest);
+  requireTerminal('Sign now');
+  const col = singleCollection();
+  const db = await openLocalDb(databasePath);
+  let rl = null;
+  try {
+    const principal = owner([col]);
+    const request = { collection: col, ...selector };
+    const preflight = await signNowMod.buildSignNowPlan(db, principal, request);
+    if (preflight.already_attested) { console.log(JSON.stringify(preflight.existing_result)); return; }
+    // Unlock first with the same hidden no-echo TTY prompt as review, without an active readline interface
+    // (so the passphrase can never be echoed); the visible digest confirmation then uses readline.
+    const signer = await signNowMod.resolveSignNowSigner(db, { keysDir, owner: principal.owner_id,
+      promptPassphrase: () => promptHidden('Key passphrase > ', null) });
+    rl = createInterface({ input: process.stdin, output: process.stdout });
+    // Nothing was shown yet: build the plan after the unlock await, then show it and bind confirmation to its digest.
+    const plan = await signNowMod.buildSignNowPlan(db, principal, request);
+    if (plan.already_attested) { console.log(JSON.stringify(plan.existing_result)); return; }
+    console.log(signNowMod.formatSignNowPreview(plan, { now: Date.now() }));
+    const answer = await rl.question('Type the full digest to attest this existing receipt now > ');
+    signNowMod.assertSignNowConfirmation(answer, plan.digest);
+    const result = await signNowMod.commitSignNow(db, { principal, selector: request, expectedSnapshot: plan.snapshot,
+      expectedDigest: plan.digest, signer });
+    console.log(JSON.stringify(result));
+  } finally { rl?.close(); db.close(); }
+}
+
 async function keys(args) {
   const [sub, arg] = args;
-  if (!['init', 'list', 'revoke'].includes(sub)) { console.error('Usage: shared-memory keys <init|list|revoke <key-id>>'); process.exit(2); }
+  if (sub === 'anchor' || sub === 'anchor-status') {
+    const write = sub === 'anchor';
+    const allowed = ['db', 'keys-dir', 'owner-id', 'json', ...(write ? ['fingerprint'] : [])];
+    if (args.length !== 2 || !/^k-[0-9a-f]{24}$/.test(arg) || arg.length !== 26 ||
+        Object.keys(values).some(option => !allowed.includes(option)) ||
+        (write && (!values.fingerprint || values.fingerprint.length !== 64 || !/^[0-9a-f]{64}$/.test(values.fingerprint)))) {
+      console.error(`Usage: shared-memory keys ${sub} <key-id>${write ? ' --fingerprint <64 lowercase hex from an independent source>' : ''} [--owner-id <id>] [--db <path>] [--keys-dir <dir>] [--json]`);
+      process.exitCode = 2;
+      return;
+    }
+    if (write && (!process.stdin.isTTY || !process.stderr.isTTY)) {
+      console.error('ANCHOR_TTY_REQUIRED');
+      process.exitCode = 2;
+      return;
+    }
+    const { openAnchorRuntime } = await import('../local/anchor-operator.mjs');
+    const binding = await openAnchorRuntime({ dbPath: databasePath, keysDir, readOnly: !write });
+    try {
+      const request = { ownerId: values['owner-id'] ?? LOCAL_OWNER, keyId: arg };
+      const result = write
+        ? await binding.anchorKeyFromTerminal({ ...request, expectedFingerprint: values.fingerprint })
+        : await binding.anchorStatus(request);
+      if (values.json) console.log(JSON.stringify(result));
+      else if (write) console.log(`${result.status}: ${result.key_id} (${result.confirmation})`);
+      else console.log(`${result.status}: ${result.key_id}${result.revocation_mode ? ` (revocation: ${result.revocation_mode})` : ''}`);
+      if (result.status === 'error' || result.status === 'key_missing') process.exitCode = 1;
+    } finally { binding.db.close(); }
+    return;
+  }
+  if (!['init', 'list', 'revoke', 'export-public', 'trust'].includes(sub)) {
+    console.error('Usage: shared-memory keys <init|list|revoke|export-public|trust|anchor|anchor-status>'); process.exit(2);
+  }
   if (sub === 'revoke' && !arg) { console.error('Usage: shared-memory keys revoke <key-id>'); process.exit(2); }
+  if (sub === 'trust' && (!values['public-key'] || !values.fingerprint)) {
+    console.error('Usage: shared-memory keys trust --public-key <file> --fingerprint <sha256> [--owner-id <id>] [--label <text>] [--json]'); process.exit(2);
+  }
+  const ownerId = values['owner-id'] ?? LOCAL_OWNER;
+  const keyPrincipal = { owner_id: ownerId, subject: 'local-owner:keys', scopes: ['memory:read', 'memory:approve', 'memory:purge'], collections: [DEFAULT_COLLECTION] };
   let passphrase;
   if (sub === 'init' && !values['no-passphrase']) {
     requireTerminal('Creating a passphrase-protected key (or use --no-passphrase)');
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      passphrase = await rl.question('New key passphrase > ');
-      if (!passphrase || passphrase !== await rl.question('Repeat passphrase > ')) { console.error('Passphrases are empty or differ.'); process.exit(2); }
-    } finally { rl.close(); }
+    passphrase = await promptHidden('New key passphrase > ');
+    const repeated = passphrase ? await promptHidden('Repeat passphrase > ') : null;
+    if (!passphrase || passphrase !== repeated) { console.error('Passphrases are empty or differ.'); process.exit(2); }
   }
   const db = await openLocalDb(databasePath);
   try {
     if (sub === 'init') {
-      const key = await keysMod.createLocalKey(db, { keysDir, label: values.label ?? 'local key', passphrase });
+      const key = await keysMod.createLocalKey(db, { keysDir, label: values.label ?? 'local key', passphrase, principal: keyPrincipal });
       console.log(`created ${key.key_id}${key.active ? ' (active)' : ''}, ${key.encrypted ? 'passphrase-protected' : 'NOT passphrase-protected'}\nkeystore ${keysDir}`);
+      console.error('Note: already running "serve" MCP clients must be restarted to pick up the new attestation verification mode.');
     } else if (sub === 'list') {
-      const list = await keysMod.listLocalKeys(db, { keysDir });
+      const list = await keysMod.listLocalKeys(db, { keysDir, owner: ownerId });
       if (values.json) console.log(JSON.stringify(list, null, 2));
       else if (!list.length) console.log('No keys yet. Run "shared-memory keys init".');
-      else for (const k of list) console.log(`${k.key_id}${k.active ? ' *' : ''}  ${sanitize(k.label)}  ${k.revoked_at_ms ? 'revoked' : 'valid'}  private key ${k.has_local_private_key ? (k.encrypted ? 'here (encrypted)' : 'here') : 'not here'}`);
+      else for (const k of list) console.log(`${k.key_id}${k.active ? ' *' : ''}  ${sanitize(k.label)}  ${k.revocation_mode === 'sequence' ? 'revoked (sequence)' : k.revoked_at_ms ? 'revoked (legacy time)' : 'valid'}  private key ${k.has_local_private_key ? (k.encrypted ? 'here (encrypted)' : 'here') : 'not here'}`);
+    } else if (sub === 'export-public') {
+      const keyId = arg ?? keysMod.getActiveKeyId(keysDir) ?? undefined;
+      const record = await keysMod.exportLocalPublicKey(db, { owner: ownerId, keyId });
+      const text = JSON.stringify(record, null, 2) + '\n';
+      if (values.out) {
+        await writeFile(values.out, text, { mode: 0o600, flag: 'wx' });
+        console.log(`wrote ${values.out}`);
+      } else console.log(text.trim());
+    } else if (sub === 'trust') {
+      let record;
+      try {
+        const raw = await readFile(values['public-key'], 'utf8');
+        if (raw.length > 16384) throw new Error('too large');
+        record = JSON.parse(raw);
+      } catch { console.error('Cannot read a valid public key file.'); process.exit(2); }
+      const res = await keysMod.trustPeerPublicKey(db, { owner: ownerId, record, fingerprint: String(values.fingerprint).toLowerCase(), label: values.label });
+      if (values.json) console.log(JSON.stringify(res, null, 2));
+      else console.log(`${res.already_registered ? 'already trusted' : 'trusted'} ${res.key_id} fingerprint ${res.fingerprint} owner ${sanitize(res.owner_id)}${res.revoked_at_ms ? ' (revoked)' : ''}`);
     } else {
-      const res = await keysMod.revokeLocalKey(db, { keysDir, keyId: arg });
-      console.log(res.already_revoked ? `${arg} was already revoked` : `revoked ${arg}`);
+      const res = await keysMod.revokeLocalKey(db, { keysDir, keyId: arg, principal: keyPrincipal });
+      console.log(values.json ? JSON.stringify(res, null, 2) : (res.already_revoked ? `${arg} was already revoked (${res.revocation_mode})` : `revoked ${arg} (${res.revocation_mode}, ${res.thresholds?.length ?? 0} collection threshold(s))`));
     }
+  } finally { db.close(); }
+}
+
+async function migrateLegacyCommand() {
+  const usage = 'Usage: shared-memory migrate-legacy --in <archive.json> --trusted-key <file> --fingerprint <sha256> --owner-id <id> --collection <name> (--preview [--json] | --target <new.sqlite> --review-digest <sha256> [--keys-dir <dir>] [--manifest <file>] [--json])';
+  if (!values.in || !values['trusted-key'] || !values.fingerprint) { console.error(usage); process.exit(2); }
+  if (values.approve) { console.error('--approve is not accepted: run --preview, review exact contents/provenance, then pass --review-digest <sha256>.'); process.exit(2); }
+  const col = singleCollection();
+  const ownerId = values['owner-id'] ?? LOCAL_OWNER;
+  let archiveText, archive, trustedKey;
+  try {
+    archiveText = await readFile(values.in, 'utf8');
+    if (archiveText.length > 32 * 1024 * 1024) throw new Error('too large');
+    archive = JSON.parse(archiveText);
+  } catch { console.error('Cannot read a valid legacy archive JSON file.'); process.exit(2); }
+  try { trustedKey = JSON.parse(await readFile(values['trusted-key'], 'utf8')); }
+  catch { console.error('Cannot read a valid trusted public key JSON file.'); process.exit(2); }
+  const { previewLegacyMigration, migrateLegacyArchive } = await import('../src/memory/recovery/legacy-migration.mjs');
+  const readPrincipal = { owner_id: ownerId, subject: 'offline-migration-owner', collections: [col], scopes: ['memory:read'] };
+  const fingerprint = String(values.fingerprint).toLowerCase();
+  if (values.preview) {
+    const preview = await previewLegacyMigration(readPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
+    if (values.json) console.log(JSON.stringify(preview, null, 2));
+    else {
+      console.log(`PREVIEW owner ${sanitize(preview.owner_id)} collection ${sanitize(preview.collection)}`);
+      console.log(`source canonical_sha256 ${preview.source.canonical_sha256} archive_sha256 ${preview.source.archive_sha256}`);
+      console.log(`trusted key ${preview.trusted_key.key_id} fingerprint ${preview.trusted_key.fingerprint}`);
+      console.log(`provenance legacy_hash_only=${preview.source_provenance.legacy_hash_only} legacy_v2_compact=${preview.source_provenance.legacy_v2_compact} current_v2=${preview.source_provenance.current_v2} unsigned_receipts=${preview.source_provenance.unsigned_receipts}`);
+      for (const e of preview.entries) console.log(`--- ${e.fact_id} v${e.version} ${e.operation} request ${e.request_id}\nprovenance ${e.old_provenance} (verified=${e.old_verified}) requires_new_owner_approval=${e.requires_new_owner_approval}\nproposal_digest ${e.proposal_digest}\ncontent:\n${e.content === null ? '(delete: no content)' : sanitize(e.content)}`);
+      for (const p of preview.purged_preserved) console.log(`purged preserved (content unavailable): ${p.fact_id} v${p.last_version}`);
+      console.log(`review_digest ${preview.review_digest}`);
+    }
+    return;
+  }
+  if (!values.target || !values['review-digest']) { console.error(usage); process.exit(2); }
+  const targetPath = resolve(values.target);
+  const manifestPath = resolve(values.manifest ?? `${values.target}.migration.json`);
+  if (existsSync(targetPath)) { console.error('migrate-legacy target already exists.'); process.exit(2); }
+  if (existsSync(manifestPath)) { console.error('migrate-legacy manifest already exists.'); process.exit(2); }
+  // Verify the supplied review digest against a fresh preview BEFORE creating target files or keys.
+  const preview = await previewLegacyMigration(readPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
+  const reviewDigest = String(values['review-digest']).toLowerCase();
+  if (reviewDigest !== preview.review_digest) { console.error('REVIEW_DIGEST_MISMATCH'); process.exit(1); }
+  const db = await openLocalDb(targetPath);
+  try {
+    const migrationPrincipal = { owner_id: ownerId, subject: 'offline-migration-owner', scopes: ['memory:read', 'memory:write', 'memory:approve', 'memory:export', 'memory:purge'], collections: [col] };
+    const key = await keysMod.createLocalKey(db, { keysDir, label: 'offline migration key', principal: migrationPrincipal });
+    const signer = await keysMod.loadLocalSigner({ keysDir, keyId: key.key_id });
+    const manifest = await migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer, reviewDigest: preview.review_digest });
+    manifest.source.archive_file_sha256 = createHash('sha256').update(archiveText).digest('hex');
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    const summary = { source_provenance: manifest.source_provenance, owner_approval: manifest.owner_approval, review: manifest.review, new_chain: manifest.target.new_chain };
+    if (values.json) console.log(JSON.stringify({ status: 'migrated', target: targetPath, manifest: manifestPath, target_key_id: key.key_id, ...summary }, null, 2));
+    else console.log(`migrated ${sanitize(col)} into ${targetPath}; ${manifest.coverage.length} version(s) re-approved by owner for review_digest ${manifest.review.review_digest}; chain ${manifest.target.new_chain.status}; manifest ${manifestPath}`);
   } finally { db.close(); }
 }
 
@@ -665,19 +1002,46 @@ async function syncCommand() {
     if (!token) { console.error(`No sync token: set ${tokenEnv} or use --token-file.`); process.exit(2); }
   }
   const col = singleCollection();
+  const effectiveOwner = values['owner-id'] ?? owner([col]).owner_id;
+  let anchor = null;
+  const hasAnchorFlags = values['anchor-seq'] !== undefined || values['anchor-hash'] !== undefined;
+  if (values.checkpoint && hasAnchorFlags) { console.error('Use either --checkpoint or --anchor-seq/--anchor-hash, not both.'); process.exit(2); }
+  if (values.checkpoint) {
+    let parsedCheckpoint;
+    try {
+      const raw = await readFile(values.checkpoint, 'utf8');
+      if (raw.length > 16384) throw new Error('too large');
+      parsedCheckpoint = JSON.parse(raw);
+    } catch { console.error('Cannot read a valid checkpoint JSON file.'); process.exit(2); }
+    if (!parsedCheckpoint || parsedCheckpoint.format !== SYNC_CHECKPOINT_FORMAT) { console.error(`Checkpoint format must be ${SYNC_CHECKPOINT_FORMAT}.`); process.exit(2); }
+    try { anchor = normalizeAnchor(parsedCheckpoint, { owner: effectiveOwner, collection: col }); }
+    catch { console.error('Checkpoint is not bound to this owner/collection or has an invalid seq/hash.'); process.exit(2); }
+  } else if (hasAnchorFlags) {
+    if (!values['anchor-seq'] || !values['anchor-hash']) { console.error('Both --anchor-seq and --anchor-hash are required.'); process.exit(2); }
+    if (!/^\d{1,9}$/.test(values['anchor-seq'])) { console.error('--anchor-seq needs a non-negative integer.'); process.exit(2); }
+    try { anchor = normalizeAnchor({ owner_id: effectiveOwner, collection: col, seq: Number(values['anchor-seq']), chain_hash: String(values['anchor-hash']).toLowerCase() }); }
+    catch { console.error('Invalid anchor seq/hash.'); process.exit(2); }
+  }
+  if (anchor && direction === 'push') { console.error('--checkpoint/--anchor requires --direction pull or both.'); process.exit(2); }
   const db = await openLocalDb(databasePath);
   try {
     const common = { remoteUrl: values.remote, token, collection: col, sinceSeq, limit, principal: owner([col]),
       ...(values['owner-id'] !== undefined && { ownerId: values['owner-id'] }) };
     const results = {};
-    if (direction === 'pull' || direction === 'both') results.pull = await pullSignedDelta(db, common);
-    if (direction === 'push' || direction === 'both') results.push = await pushSignedDelta(db, common);
+    if (direction === 'pull' || direction === 'both') results.pull = anchor ? await pullVerifiedToAnchor(db, { ...common, anchor }) : await pullSignedDelta(db, common);
+    const pullComplete = !anchor || results.pull?.completeness?.status === 'verified_to_anchor';
+    if ((direction === 'push' || direction === 'both') && pullComplete) results.push = await pushSignedDelta(db, common);
     if (values.json) {
       console.log(JSON.stringify(direction === 'both' ? results : results[direction], null, 2));
     } else {
-      if (results.pull) console.log(`pull ${sanitize(col)}: applied ${results.pull.applied}, skipped ${results.pull.skipped}, conflicts ${results.pull.conflicts}, last_seq ${results.pull.last_seq}${results.pull.has_more ? ', more available' : ''}`);
+      if (results.pull) {
+        const c = results.pull.completeness;
+        console.log(`pull ${sanitize(col)}: applied ${results.pull.applied}, skipped ${results.pull.skipped}, conflicts ${results.pull.conflicts}, last_seq ${results.pull.last_seq}${results.pull.has_more ? ', more available' : ''}, completeness ${c?.status ?? 'not_verified'}${c?.reason ? ` (${c.reason})` : ''}`);
+      }
       if (results.push) console.log(`push ${sanitize(col)}: sent ${results.push.sent}, remote applied ${results.push.remote?.applied ?? 0}, skipped ${results.push.remote?.skipped ?? 0}, conflicts ${results.push.remote?.conflicts ?? 0}, last_seq ${results.push.last_seq}${results.push.has_more ? ', more available' : ''}`);
+      if (anchor && !pullComplete) console.log('Completeness was not verified against the trusted checkpoint; push skipped when requested.');
     }
+    if (anchor && !pullComplete) process.exitCode = 1;
   } finally { db.close(); }
 }
 
@@ -707,6 +1071,12 @@ async function importFile(file) {
   } finally { db.close(); }
 }
 
+async function capacityCounts(db, ownerId, col) {
+  const rows = await currentRows(db, ownerId, col);
+  // live_facts is capacity occupancy (all non-deleted heads the SQL guard counts); valid_facts is active now.
+  return { live_facts: rows.length, valid_facts: rows.filter(row => isCurrent(row)).length };
+}
+
 async function capacity() {
   const db = await openLocalDb(databasePath);
   try {
@@ -714,9 +1084,12 @@ async function capacity() {
       const raw = String(values.set);
       if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1 || Number(raw) > 10000) { console.error('--set must be an integer from 1 to 10000.'); process.exit(2); }
       const col = singleCollection();
-      const result = await setCollectionCapacity(db, owner([col]), { collection: col, capacity: Number(raw) });
-      if (values.json) console.log(JSON.stringify({ collection: result.collection, capacity: result.capacity, live_facts: result.live_facts }, null, 2));
-      else console.log(`collection ${sanitize(result.collection)}: capacity ${result.capacity}, live facts ${result.live_facts}`);
+      const active = owner([col]);
+      const result = await setCollectionCapacity(db, active, { collection: col, capacity: Number(raw) });
+      const counts = await capacityCounts(db, active.owner_id, col);
+      const entry = { collection: result.collection, capacity: result.capacity, live_facts: counts.live_facts, valid_facts: counts.valid_facts };
+      if (values.json) console.log(JSON.stringify(entry, null, 2));
+      else console.log(`collection ${sanitize(entry.collection)}: capacity ${entry.capacity}, live facts ${entry.live_facts} (valid ${entry.valid_facts})`);
       return;
     }
     const cols = explicitCollections ?? await discoverCollections(db);
@@ -724,11 +1097,11 @@ async function capacity() {
     const entries = [];
     for (const col of cols) {
       const cap = await getCollectionCapacity(db, active.owner_id, col);
-      const live = (await currentRows(db, active.owner_id, col)).filter(row => isCurrent(row)).length;
-      entries.push({ collection: col, capacity: cap, live_facts: live });
+      const counts = await capacityCounts(db, active.owner_id, col);
+      entries.push({ collection: col, capacity: cap, ...counts });
     }
     if (values.json) console.log(JSON.stringify(entries.length === 1 ? entries[0] : entries, null, 2));
-    else for (const entry of entries) console.log(`collection ${sanitize(entry.collection)}: capacity ${entry.capacity}, live facts ${entry.live_facts}`);
+    else for (const entry of entries) console.log(`collection ${sanitize(entry.collection)}: capacity ${entry.capacity}, live facts ${entry.live_facts} (valid ${entry.valid_facts})`);
   } finally { db.close(); }
 }
 
@@ -748,7 +1121,7 @@ async function showStatus() {
 try {
   if (values.help || !command) { console.log(USAGE); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
-    case 'serve': await serveStdio({ databasePath, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode }); break;
+    case 'serve': await serveStdio({ databasePath, keysDir, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource }); break;
     case 'config': {
       if (!rest[0]) { console.error(`Usage: shared-memory config <${CLIENTS.join('|')}>`); process.exit(2); }
       const { title, text } = clientConfig(rest[0], {
@@ -780,12 +1153,15 @@ try {
     case 'changes': await changes(); break;
     case 'context': await context(); break;
     case 'purge': await purge(rest[0]); break;
+    case 'sign-now': await signNowCommand(rest); break;
     case 'keys': await keys(rest); break;
     case 'verify': await verify(); break;
+    case 'migrate-legacy': await migrateLegacyCommand(); break;
     case 'sync': await syncCommand(); break;
     default: console.error(`Unknown command: ${command}\n\n${USAGE}`); process.exit(1);
   }
 } catch (error) {
-  console.error(error?.code ?? error?.message ?? 'error');
+  if (error?.saved) console.error(`${error?.code ?? 'SIGNING_FAILED'}: the change was saved, but its signature failed; the record is unsigned and is not a pending proposal.`);
+  else console.error(error?.code ?? error?.message ?? 'error');
   process.exit(1);
 }

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shared-memory-mcp.invalid/schemas/answerability-benchmark-v1.json",
+  "title": "shared-memory-answerability-benchmark-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "manifest", "facts", "queries"],
+  "properties": {
+    "format": { "const": "shared-memory-answerability-benchmark-v1" },
+    "version": { "const": "1.0.0" },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "dataset_sha256", "split_rule", "seed", "blind_commitment_sha256", "authors", "reviewers",
+        "frozen_at", "engine_policy_frozen_sha256", "language_quotas"
+      ],
+      "properties": {
+        "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "split_rule": { "const": "sorted-group-id + committed seed" },
+        "seed": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "blind_commitment_sha256": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          ]
+        },
+        "authors": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "reviewers": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "frozen_at": { "type": "string", "format": "date-time" },
+        "engine_policy_frozen_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "language_quotas": {
+          "type": "object",
+          "required": ["en", "it", "fr", "es", "de"],
+          "properties": {
+            "en": { "type": "number" }, "it": { "type": "number" }, "fr": { "type": "number" },
+            "es": { "type": "number" }, "de": { "type": "number" }
+          }
+        },
+        "category_quotas": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "entity_attribute_value", "answer_shape", "same_entity_wrong_attribute",
+              "same_entity_wrong_modifier", "same_topic_wrong_entity", "negation_restriction",
+              "temporality", "ambiguity_conflict", "multi_fact", "exact_id", "eligibility",
+              "typo_conversational_short", "unknown_unclassified"
+            ]
+          },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "split": { "enum": ["development", "validation", "blind"] }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "group_id", "split", "content", "language", "state", "valid_from", "expires_at", "source"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" },
+          "group_id": { "type": "string", "minLength": 1 },
+          "split": { "enum": ["development", "validation", "blind"] },
+          "content": { "type": "string", "minLength": 1, "maxLength": 320 },
+          "language": { "enum": ["en", "it", "fr", "es", "de"] },
+          "history": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 320 } },
+          "state": { "enum": ["current", "deleted", "expired", "future", "foreign_owner"] },
+          "valid_from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "expires_at": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }] },
+          "source": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "queries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id", "group_id", "split", "language", "category", "query", "expected_status",
+          "relevant_fact_ids", "required_fact_ids", "excluded_fact_ids", "annotation",
+          "rationale", "author_id", "reviewer_ids", "template_family"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" },
+          "group_id": { "type": "string", "minLength": 1 },
+          "split": { "enum": ["development", "validation", "blind"] },
+          "language": { "enum": ["en", "it", "fr", "es", "de"] },
+          "category": {
+            "enum": [
+              "entity_attribute_value", "answer_shape", "same_entity_wrong_attribute",
+              "same_entity_wrong_modifier", "same_topic_wrong_entity", "negation_restriction",
+              "temporality", "ambiguity_conflict", "multi_fact", "exact_id", "eligibility",
+              "typo_conversational_short", "unknown_unclassified"
+            ]
+          },
+          "query": { "type": "string", "minLength": 2, "maxLength": 500 },
+          "expected_status": { "enum": ["supported", "uncertain", "abstained"] },
+          "relevant_fact_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+          "required_fact_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+          "excluded_fact_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+          "annotation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subject", "attribute", "value", "polarity", "temporal_scope", "modifiers", "ambiguity", "answer_shape"],
+            "properties": {
+              "subject": { "type": "string", "minLength": 1 },
+              "attribute": { "type": "string", "minLength": 1 },
+              "value": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+              "polarity": { "enum": ["positive", "negative", "restricted", "not_applicable"] },
+              "temporal_scope": { "enum": ["current", "past", "interval", "not_applicable"] },
+              "modifiers": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "ambiguity": { "type": "boolean" },
+              "answer_shape": { "type": "string", "minLength": 1 }
+            }
+          },
+          "rationale": { "type": "string", "minLength": 1 },
+          "author_id": { "type": "string", "minLength": 1 },
+          "reviewer_ids": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+          "template_family": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

@@ -17,13 +17,13 @@ const SHORTCUTS = [['g o', 'Overview'], ['g l', 'Library'], ['g i', 'Inbox'], ['
 /** Outcome messages are chosen from this list by a code in the URL; nothing from the request is echoed. */
 const NOTICES = {
   saved: () => 'Fact saved.',
-  saved_unsigned: () => 'Saved, but receipt signing failed (record is unsigned).',
+  saved_unsigned: () => 'Saved, but receipt signing failed; the record is unsigned and is not a pending proposal.',
   deleted: () => 'Fact marked as deleted. Its ID can never be reused.',
-  deleted_unsigned: () => 'Fact marked as deleted, but receipt signing failed (record is unsigned).',
+  deleted_unsigned: () => 'Fact marked as deleted, but receipt signing failed; the record is unsigned and is not a pending proposal.',
   purged: () => 'Fact erased for good.',
-  purged_unsigned: () => 'Fact erased for good, but purge signing failed (record is unsigned).',
+  purged_unsigned: () => 'Fact erased for good, but purge signing failed; the purge event is unsigned.',
   approved: () => 'Proposal approved and saved.',
-  approved_unsigned: () => 'Proposal approved and saved, but receipt signing failed (record is unsigned).',
+  approved_unsigned: () => 'Proposal approved and saved, but receipt signing failed; the record is unsigned and is not a pending proposal.',
   approved_not_written: () => 'Proposal approved but not written: the fact changed meanwhile. The assistant must propose again.',
   edited: () => 'Edited text saved.',
   rejected: () => 'Proposal rejected.',
@@ -59,7 +59,7 @@ export const THEME_COOKIE = 'sm_studio_theme';
 /** Cookie value -> allowlisted theme, System by default. */
 export const themeFromValue = value => (value === 'light' || value === 'dark' ? value : 'system');
 
-export function renderPage({ title, section, csrf, index, heading, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false }) {
+export function renderPage({ title, section, csrf, index, heading, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false }) {
   const currentTheme = themeFromValue(theme);
   const items = NAV.map(item => `<li><a href="${esc(item.href)}"${item.id === section ? ' aria-current="page"' : ''}>${esc(item.label)}</a></li>`).join('');
   const shortcuts = SHORTCUTS.map(([keys, text]) => `<dt>${keys.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(text)}</dd>`).join('');
@@ -88,6 +88,7 @@ export function renderPage({ title, section, csrf, index, heading, description, 
       <span class="select-wrap"><select id="theme-select" data-theme-select>${themeOptions}</select><svg class="select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5"/></svg></span>
     </div>
     <button type="button" class="button button-quiet button-small" data-open-help aria-haspopup="dialog">Shortcuts <kbd>?</kbd></button>
+    ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button button-outline button-small">Block signing</button></form>` : ''}
     ${nativeWrapper ? '' : `<form method="post" action="/close">${hidden({ csrf })}<button class="button button-outline button-small">Done (close server)</button></form>`}
   </div>
 </header>
@@ -100,6 +101,7 @@ export function renderPage({ title, section, csrf, index, heading, description, 
     </div>
     ${actions}
   </header>
+  ${sessionNotice ? `<p class="notice notice-warn" role="note"><strong>Read-only session.</strong> ${esc(sessionNotice)}</p>` : ''}
   ${notice({ text: message })}${notice({ text: error, error: true })}
   ${body}
 </main>

@@ -5,6 +5,8 @@
  * Origin and CSRF checks, a strict self-only CSP, bounded bodies and an idle timeout.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { spawn } from 'node:child_process';
+import { isAbsolute } from 'node:path';
 import { discoverCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { createSessionGuard, hostMatches, readLimitedText, startEphemeralServer, openInBrowser, parseCookies } from './web-security.mjs';
@@ -17,6 +19,7 @@ import * as readModel from './studio/read-model.mjs';
 import * as actions from './studio/actions.mjs';
 import * as layout from './studio/layout.mjs';
 import * as http from './studio/http.mjs';
+import { createSignerSession, sessionForSigner } from './signer-session.mjs';
 
 export const COOKIE_NAME = 'sm_studio_session';
 export const DEFAULT_IDLE_MS = 15 * 60 * 1000;
@@ -24,22 +27,42 @@ export const MAX_FORM_BYTES = 256 * 1024;
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 const isImportPath = pathname => pathname === '/settings/import' || pathname === '/settings/import/preview';
 const noStore = { 'cache-control': 'no-store' };
+const READ_ONLY_POST_PATHS = new Set(['/lock', '/close', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check']);
+const PRESENCE_APPROVAL_PATH = '/inbox/approve';
+const PRESENCE_OTHER_WRITES = new Set(['/inbox/reject', '/settings/import', '/settings/ollama/reindex']);
+const sessionNoticeFor = code => `Signing is locked (${code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`;
 
-function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false } = {}) {
+function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false } = {}) {
   const { status, message } = error instanceof Error ? describeError(error) : error;
   if (!csrf) return htmlResponse(bareDocument(status === 403 ? 'Not allowed' : 'Error', message), { status });
   const title = status === 404 ? 'Not found' : status === 405 ? 'Method not allowed' : status === 409 ? 'Conflict' : status === 403 ? 'Not allowed' : 'Something went wrong';
-  return htmlResponse(renderPage({ title, section, csrf, theme, nativeWrapper, index: `(${status})`, heading: title, error: message,
+  return htmlResponse(renderPage({ title, section, csrf, theme, nativeWrapper, sessionNotice, lockable, index: `(${status})`, heading: title, error: message,
     body: '<p><a class="button button-outline" href="/">Back to Overview</a></p>' }), { status });
 }
 
 /** Theme preference is a non-sensitive UI cookie; the session and boot cookies remain separate. */
 const themeFromRequest = request => themeFromValue(parseCookies(request.headers.get('cookie'))[THEME_COOKIE]);
 
+// Snapshot only the trusted caller's explicit options. Do not select programs or
+// arguments from forms, environment variables, or local signer descriptors.
+function presenceConfig(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      typeof input.command !== 'string' || !isAbsolute(input.command) ||
+      (input.args !== undefined && !Array.isArray(input.args)) ||
+      Object.keys(input).some(key => !['command', 'args', 'expectedKey', 'presenceTimeoutMs',
+        'signTimeoutMs', 'spawnImpl'].includes(key))) return null;
+  const { command, args = [], expectedKey, presenceTimeoutMs, signTimeoutMs, spawnImpl = spawn } = input;
+  if (typeof spawnImpl !== 'function') return null;
+  return { command, args: [...args], expectedKey: expectedKey && {
+    ...expectedKey, public_jwk: expectedKey.public_jwk && { ...expectedKey.public_jwk }
+  }, presenceTimeoutMs, signTimeoutMs, spawnImpl };
+}
+
 export function createStudioApp(db, {
   dbPath, collections, explicitCollections = null, ollamaModel, ollamaHost, allowRemoteOllama = false,
   origin, maxFormBytes = MAX_FORM_BYTES, maxImportBytes = MAX_IMPORT_BYTES, fetchImpl = fetch, onClose,
-  nativeWrapper = false, mountPages = defaultPages, keysDir
+  nativeWrapper = false, mountPages = defaultPages, keysDir, signer = null, sessionNotice = null,
+  session = null, now, inactivityMs, sessionIdleMs, absoluteMs, presence
 } = {}) {
   if (!origin) throw new Error('createStudioApp needs the loopback origin');
   const guard = createSessionGuard({ cookieName: COOKIE_NAME, origin });
@@ -49,18 +72,83 @@ export function createStudioApp(db, {
   const ollama = () => ({ ollamaModel, ollamaHost, allowRemoteOllama, fetchImpl });
   const principal = async () => ownerPrincipal({ collections: explicitCollections ?? await discoverCollections(db) });
   const requestTheme = new AsyncLocalStorage();
-  const signerOptions = () => (keysDir ? { keysDir } : {});
-  const deps = { db, csrf, options, principal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError }, fetchImpl, keysDir, signerOptions,
-    render: (page, { status = 200 } = {}) => htmlResponse(renderPage({ csrf, theme: requestTheme.getStore() ?? 'system', nativeWrapper, ...page }), { status }) };
+  const presenceOnly = presence !== undefined;
+  const configuredPresence = presenceOnly && !session && !signer ? presenceConfig(presence) : null;
+  let activePresence = null, presenceLocked = false, disposed = false;
+  // File-backed signers given directly to the web app also get the session lifetime. External/hardware
+  // signers have no unlocked session and are never wrapped. A pre-built controller takes precedence.
+  let managedSession = session ?? (signer ? sessionForSigner(signer) : null);
+  const effectiveSigner = signer;
+  if (!managedSession && signer && typeof signer.sign === 'function' && signer.external !== true) {
+    managedSession = createSignerSession({ signer, now, inactivityMs: inactivityMs ?? sessionIdleMs, absoluteMs });
+  }
+  const sessionState = () => managedSession ? managedSession.status() : null;
+  const sessionNoticeNow = () => {
+    if (presenceOnly && (presenceLocked || disposed)) return 'Presence signing is blocked. Restart Studio to approve again. This session cannot change memory.';
+    const state = sessionState();
+    if (state) return state.status === 'locked' ? sessionNoticeFor(state.code) : null;
+    return typeof sessionNotice === 'function' ? sessionNotice() : sessionNotice;
+  };
+  const lockableNow = () => presenceOnly ? !presenceLocked && !disposed : sessionState()?.status === 'unlocked';
+  const signerOptions = () => ({ ...(keysDir ? { keysDir } : {}), ...(effectiveSigner ? { signer: effectiveSigner } : {}), ...(managedSession ? { session: managedSession } : {}) });
+  const deps = { db, csrf, options, principal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError }, fetchImpl, keysDir, signerOptions, presenceOnly,
+    render: (page, { status = 200 } = {}) => htmlResponse(renderPage({ csrf, theme: requestTheme.getStore() ?? 'system', nativeWrapper, lockable: lockableNow(), ...page,
+      sessionNotice: sessionNoticeNow() }), { status }) };
   for (const page of mountPages) page.mount(router, deps);
 
   router.post('/close', async () => {
+    void dispose();
     onClose?.();
     return htmlResponse(bareDocument('Studio closed', 'The local Studio server is stopping. You can close this tab.'));
   });
+  router.post('/lock', async () => {
+    if (presenceOnly) {
+      presenceLocked = true;
+      activePresence?.controller.abort();
+    }
+    managedSession?.lock?.('explicit');
+    return http.redirect('/');
+  });
 
   const handler = request => requestTheme.run(themeFromRequest(request), () => handle(request));
-  const errorPage = (error, options = {}) => renderErrorPage(error, { nativeWrapper, ...options });
+  const errorPage = (error, options = {}) => renderErrorPage(error, { nativeWrapper, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), ...options });
+
+  function dispose() {
+    if (!disposed) {
+      disposed = true;
+      activePresence?.controller.abort();
+      managedSession?.dispose?.();
+    }
+    return activePresence?.done ?? Promise.resolve();
+  }
+
+  async function presenceApproval(match, ctx) {
+    if (activePresence) throw new StudioError('PRESENCE_BUSY');
+    if (!configuredPresence) throw new StudioError('PRESENCE_CONFIGURATION_INVALID');
+    if (ctx.request.signal.aborted) throw new StudioError('PRESENCE_SIGNER_CANCELLED');
+    // Take the lease synchronously, before principal lookup, proposal hydration
+    // or helper setup. Never queue another request or hand it this authorization.
+    const controller = new AbortController();
+    const { promise: done, resolve: finish } = Promise.withResolvers();
+    activePresence = { controller, done };
+    const signal = AbortSignal.any([controller.signal, ctx.request.signal]);
+    let child;
+    try {
+      const { spawnImpl, ...helper } = configuredPresence;
+      return await match.handler({ ...ctx, approvalOptions: { presence: { ...helper, signal,
+        spawnImpl: (...args) => { child = spawnImpl(...args); return child; }
+      } } });
+    } finally {
+      // The bridge awaits bounded child cleanup. If a helper nonetheless
+      // survives, do not allow this server to start a second ceremony.
+      if (child?.pid != null && child.exitCode == null && child.signalCode == null) {
+        presenceLocked = true;
+        controller.abort();
+      }
+      activePresence = null;
+      finish();
+    }
+  }
 
   async function handle(request) {
     const theme = themeFromRequest(request);
@@ -95,7 +183,20 @@ export function createStudioApp(db, {
         const text = await readLimitedText(request, isImportPath(url.pathname) ? maxImportBytes : maxFormBytes);
         if (text === null) return errorPage(new StudioError('PAYLOAD_TOO_LARGE'), { csrf, section, theme });
         form = new URLSearchParams(text);
-        if (!guard.csrfOk(form)) return errorPage(new StudioError('CSRF_INVALID'), { csrf, section, theme });
+        if (form.getAll('csrf').length !== 1 || !guard.csrfOk(form)) return errorPage(new StudioError('CSRF_INVALID'), { csrf, section, theme });
+        if (managedSession && !READ_ONLY_POST_PATHS.has(url.pathname)) {
+          const state = managedSession.status();
+          if (state.status === 'locked') throw new StudioError(state.code === 'SESSION_EXPIRED' ? 'SESSION_EXPIRED' : 'SESSION_LOCKED');
+        }
+        if (presenceOnly) {
+          if (url.pathname === '/library/purge/preview') throw new StudioError('PRESENCE_FLOW_UNSUPPORTED');
+          if (!READ_ONLY_POST_PATHS.has(url.pathname)) {
+            if (presenceLocked || disposed) throw new StudioError('PRESENCE_LOCKED');
+            if (url.pathname === PRESENCE_APPROVAL_PATH) return await presenceApproval(match, { request, url, params: match.params, form, section });
+            if (!PRESENCE_OTHER_WRITES.has(url.pathname)) throw new StudioError('PRESENCE_FLOW_UNSUPPORTED');
+            if (activePresence) throw new StudioError('PRESENCE_BUSY');
+          }
+        }
       }
       return await match.handler({ request, url, params: match.params, form, section });
     } catch (error) {
@@ -107,21 +208,26 @@ export function createStudioApp(db, {
   handler.csrf = csrf;
   handler.guard = guard;
   handler.router = router;
+  handler.session = managedSession;
+  handler.dispose = dispose;
   return handler;
 }
 
 /** Start the ephemeral server. Prints the single-use link (never writes it to disk) and optionally opens a browser. */
 export async function startStudioServer(db, options = {}) {
   const { openBrowser = true, idleMs = DEFAULT_IDLE_MS, log = console.log, handleSigint = true, ...appOptions } = options;
-  const server = await startEphemeralServer({
+  let server;
+  const disposeApp = () => { try { return server?.app?.dispose(); } catch { /* best effort */ } };
+  server = await startEphemeralServer({
     createApp: ({ origin, close }) => createStudioApp(db, { ...appOptions, origin, onClose: close }),
     maxBodyBytes: ({ url }) => isImportPath(String(url).split('?')[0]) ? (appOptions.maxImportBytes ?? MAX_IMPORT_BYTES) : (appOptions.maxFormBytes ?? MAX_FORM_BYTES),
     tooLarge: { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, text: 'The text is too large.' },
     failure: { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, text: 'The operation did not finish.' },
-    idleMs, sigint: handleSigint
+    idleMs, sigint: handleSigint, onClose: disposeApp
   });
+  const done = server.done.then(disposeApp);
   const openUrl = `${server.origin}/open/${server.app.bootToken}`;
   log(`Memory Studio listening on ${server.origin}\nOpen once in your browser:\n  ${openUrl}\nPress Ctrl+C or click "Done (close server)" to stop. It also stops after ${Math.round(idleMs / 60000)} minutes without use.`);
   if (openBrowser) openInBrowser(openUrl, { onError: () => log('Open the printed link manually.') });
-  return { origin: server.origin, port: server.port, openUrl, close: server.close, done: server.done, app: server.app };
+  return { origin: server.origin, port: server.port, openUrl, close: () => { server.close(); return done; }, done, app: server.app };
 }

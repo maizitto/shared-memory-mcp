@@ -161,6 +161,56 @@ test('C1/H1 over HTTP: only a signed purge event erases text on D1; an unsigned 
   assert.deepEqual(state.text, ['The fictional team drinks green tea.']);
 });
 
+test('real D1: sequence revocation rejects later backdated sync entries while old history stays verified', async () => {
+  await admin({ action: 'sync', enabled: true });
+  const db = await signedLocal();
+  const pushed = await pushSignedDelta(db, peer(db));
+  assert.equal(pushed.remote.applied, 2);
+  const revoked = await admin({ action: 'revoke_key', key_id: key.key_id, now: Date.now() + 120000 });
+  assert.equal(revoked.revocation_mode, 'sequence');
+  assert.equal(revoked.already_revoked, false);
+  assert.equal(revoked.thresholds.find(t => t.collection_id === 'shared').cutoff_seq, 2);
+  assert.equal((await admin({ action: 'state' })).status, 'verified');
+
+  // A later link signed with a backdated timestamp by the revoked key is rejected before any D1 write.
+  await writeSigned(db, put(db, 'color', 'The fictional team color is now blue.', 1));
+  const delta = await exportSignedDelta(db, owner, { collection: 'shared', since_seq: 2 });
+  assert.equal(delta.entries.length, 1);
+  const rejected = await post(PEER, delta);
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error, 'KEY_REVOKED');
+  const state = await admin({ action: 'state' });
+  assert.deepEqual([state.versions, state.receipts, state.status], [2, 2, 'verified']);
+
+  // Replaying the old verified prefix is still accepted idempotently after revocation.
+  const replay = await post(PEER, await exportSignedDelta(db, owner, { collection: 'shared', since_seq: 0, limit: 2 }));
+  assert.equal(replay.status, 200);
+  assert.equal((await admin({ action: 'state' })).status, 'verified');
+});
+
+test('real D1: unsigned bundle key metadata cannot relax a local legacy revocation', async () => {
+  await admin({ action: 'sync', enabled: true });
+  const db = await signedLocal();
+  const revokeAt = clock; // r1 signed at clock-1 (< revokeAt), r2 signed at clock (>= revokeAt)
+  await admin({ action: 'legacy_revoke_key', key_id: key.key_id, now: revokeAt });
+  const delta = await exportSignedDelta(db, owner, { collection: 'shared' });
+  const baseline = await post(PEER, structuredClone(delta));
+  assert.equal(baseline.status, 400);
+  assert.equal((await baseline.json()).error, 'KEY_REVOKED');
+  assert.equal((await admin({ action: 'state' })).receipts, 0);
+
+  const tampered = structuredClone(delta);
+  const tipHash = tampered.entries.at(-1).chain_hash;
+  for (const k of tampered.keys ?? []) if (k.key_id === key.key_id) {
+    Object.assign(k, { seq_revocation: 1, revocation_at_ms: revokeAt + 1000, threshold: { collection_id: 'shared', cutoff_seq: 2, cutoff_hash: tipHash } });
+  }
+  const relaxed = await post(PEER, tampered);
+  assert.equal(relaxed.status, 400);
+  assert.equal((await relaxed.json()).error, 'KEY_REVOKED');
+  const state = await admin({ action: 'state' });
+  assert.deepEqual([state.receipts, state.key_revocations], [0, 0]);
+});
+
 test('N1/N3 over HTTP: an empty D1 replica takes a purge page by page (limit=1) with redacted receipts that carry a purge_proof', async () => {
   await admin({ action: 'sync', enabled: true });
   const db = await signedLocal();

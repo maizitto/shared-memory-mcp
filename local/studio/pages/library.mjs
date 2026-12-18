@@ -6,7 +6,7 @@ import { intParam } from '../read-model.mjs';
 
 export const nav = { id: 'library', label: 'Library', href: '/library', order: 2 };
 
-const FIELDS = ['collection', 'fact_id', 'expected_version', 'content', 'source', 'observed_at', 'valid_from', 'expires_at'];
+const FIELDS = ['collection', 'fact_id', 'expected_version', 'content', 'source', 'observed_at', 'valid_from', 'expires_at', 'links'];
 const fromForm = form => Object.fromEntries(FIELDS.map(name => [name, one(form, name) ?? '']));
 const dateOnly = value => (value ? String(value) : '');
 
@@ -28,10 +28,11 @@ function factForm({ csrf, collections, values, errors = {}, creating, idPrefix =
       ${textInput({ id: `${idPrefix}-from`, name: 'valid_from', value: values.valid_from, label: 'Valid from', placeholder: '2026-12-01', error: errors.valid_from })}
       ${textInput({ id: `${idPrefix}-until`, name: 'expires_at', value: values.expires_at, label: 'Valid until', placeholder: 'empty = no expiry', error: errors.expires_at })}
     </div></fieldset>
+    ${textArea({ id: `${idPrefix}-links`, name: 'links', value: values.links ?? '', label: 'Links (JSON, optional)', rows: 2, maxlength: 4000, hint: 'Array of {target_id, type} with type depends_on, supersedes, contradicts or scoped_to. Use [] to remove links, for example to resolve a contested conflict.', error: errors.links })}
     <div class="actions"><button class="button button-dark">${creating ? 'Save new fact' : 'Save new version'}</button></div></form>`;
 }
 
-const emptyValues = collection => ({ collection, fact_id: '', expected_version: '0', content: '', source: '', observed_at: '', valid_from: '', expires_at: '' });
+const emptyValues = collection => ({ collection, fact_id: '', expected_version: '0', content: '', source: '', observed_at: '', valid_from: '', expires_at: '', links: '' });
 
 function factCard(f) {
   return `<li class="fact-card"><div class="panel-head"><h3>${link(factHref(f.collection, f.id), f.id)}</h3>${pill(`v${f.version}`, 'current')}</div>
@@ -67,16 +68,17 @@ export function mount(router, deps) {
       : (q ? emptyState('No matching facts', 'Search finds words and exact IDs. Paraphrases and other languages are not matched without Ollama.')
         : emptyState('No facts yet', 'Add one below, or approve a proposal in the <a href="/inbox">Inbox</a>.'));
     const notes = `${result.degraded ? '<p class="notice notice-warn" role="status">Semantic search is unavailable. These results use lexical matching only.</p>' : ''}${result.has_more ? '<p class="muted small">More facts exist than shown. Narrow by collection or search.</p>' : ''}`;
-    const create = `<details class="panel"${error && !q ? ' open' : ''}><summary>New fact</summary>${factForm({ csrf: deps.csrf, collections: all, values: emptyValues(collection || all[0]), creating: true, idPrefix: 'new' })}</details>`;
+    const create = deps.presenceOnly ? '<p class="muted small">Approve a pending proposal in the <a href="/inbox">Inbox</a> to save a fact with presence confirmation.</p>'
+      : `<h2>Add a fact</h2><details class="panel"${error && !q ? ' open' : ''}><summary>New fact</summary>${factForm({ csrf: deps.csrf, collections: all, values: emptyValues(collection || all[0]), creating: true, idPrefix: 'new' })}</details>`;
     return deps.render({ title: 'Library', section: 'library', index: '(02) Library', heading: 'Library',
       description: '<span class="marker">Read, correct and trace</span> every approved fact. Edits make a new version; nothing is overwritten silently.',
-      body: `${filters}${notes}${list}<h2>Add a fact</h2>${create}`, notice: noticeFrom(url.searchParams), error }, { status });
+      body: `${filters}${notes}${list}${create}`, notice: noticeFrom(url.searchParams), error }, { status });
   });
 
   router.get('/library/fact/:collection/:id', async ({ url, params }) => {
     const principal = await deps.principal();
     const d = await readModel.factDetail(db, principal, { collection: params.collection, id: params.id, valid_at: queryOne(url, 'valid_at') ?? undefined, recorded_at: queryOne(url, 'recorded_at') ?? undefined });
-    return deps.render(detailPage(d, { csrf: deps.csrf, notice: noticeFrom(url.searchParams) }));
+    return deps.render(detailPage(d, { csrf: deps.csrf, notice: noticeFrom(url.searchParams), presenceOnly: deps.presenceOnly }));
   });
 
   router.post('/library/save', async ({ form }) => {
@@ -180,30 +182,30 @@ function timeTravelPanel(d) {
     <p class="muted small">Read-only. Nothing is changed by looking.</p></details>`;
 }
 
-function detailPage(d, { csrf, notice }) {
+function detailPage(d, { csrf, notice, presenceOnly }) {
   const crumb = `<p class="breadcrumb">${link('/library', 'Library')} / ${text(d.collection)} / ${text(d.id)}</p>`;
   if (d.state === 'deleted') {
     return { title: d.id, section: 'library', index: '(02) Library · Fact', heading: d.id, notice,
       description: `<span class="marker">Deleted.</span> The ID stays reserved. No text is shown for a deleted fact.`,
       body: `${crumb}<section class="panel"><div class="panel-head"><h2>Tombstone</h2>${pill('deleted', 'deleted')}</div>
         ${metaList([['Collection', text(d.collection)], ['Last version', `v${d.current_version}`]])}
-        <form method="post" action="/library/purge/preview">${hidden({ csrf, collection: d.collection, fact_id: d.id, expected_version: String(d.current_version) })}
-        <div class="actions"><button class="button button-danger">Erase history for good…</button></div></form></section>
+        ${presenceOnly ? '' : `<form method="post" action="/library/purge/preview">${hidden({ csrf, collection: d.collection, fact_id: d.id, expected_version: String(d.current_version) })}
+        <div class="actions"><button class="button button-danger">Erase history for good…</button></div></form>`}</section>
         ${d.asOf ? timeTravelPanel(d) : ''}<h2>History</h2>${historyList(d)}` };
   }
   const f = d.fact;
-  const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at) };
+  const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at), links: f.links !== undefined ? JSON.stringify(f.links, null, 1) : '' };
   return { title: f.id, section: 'library', index: '(02) Library · Fact', heading: f.id, notice,
     description: `${d.state === 'inactive' ? '<span class="marker">Not valid right now</span> (expired or not yet valid). ' : ''}Version ${f.version} of ${esc(d.history.length)}.`,
     body: `${crumb}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">Current text</h2>${pill(`v${f.version}`, 'current')}</div>
       ${metaList([['Collection', text(f.collection)], ['Source', text(f.source)], ['Actor', text(f.actor)], ['Recorded', text(f.recorded_at_utc)], ['Observed', text(f.observed_at)], ['Valid from', text(f.valid_from)], ['Valid until', text(f.expires_at ?? 'No expiry')]])}
       ${preText(f.content)}</section>
       ${relationsPanel(d)}${evidencePanel(d)}${timeTravelPanel(d)}
-      <section class="panel" aria-labelledby="edit-h"><h2 id="edit-h">Edit</h2>${factForm({ csrf, collections: [f.collection], values, creating: false, idPrefix: 'edit' })}</section>
+      ${presenceOnly ? '' : `<section class="panel" aria-labelledby="edit-h"><h2 id="edit-h">Edit</h2>${factForm({ csrf, collections: [f.collection], values, creating: false, idPrefix: 'edit' })}</section>
       <section class="panel" aria-labelledby="danger-h"><h2 id="danger-h">Delete or erase</h2>
         <details><summary>Delete this fact</summary><p>The fact is marked as deleted and stops appearing in lists and search. Its ID can never be rewritten. Older versions stay in the ledger until you erase them.</p>
         <form method="post" action="/library/delete">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version), confirm: 'delete' })}<div class="actions"><button class="button button-outline">Mark as deleted</button></div></form></details>
         <details><summary>Erase for good</summary><p>Destroys every version. You will be asked to confirm on the next screen.</p>
-        <form method="post" action="/library/purge/preview">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version) })}<div class="actions"><button class="button button-danger">Continue to erase…</button></div></form></details></section>
+        <form method="post" action="/library/purge/preview">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version) })}<div class="actions"><button class="button button-danger">Continue to erase…</button></div></form></details></section>`}
       <h2>History</h2>${historyList(d)}` };
 }

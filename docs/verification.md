@@ -23,6 +23,51 @@ The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/work
 checks the current public source. The dated development observations below are
 retained as historical evidence; they do not supersede this current client status.
 
+## 0.9.1 — Trust Signals (unreleased working tree)
+
+**0.9.1 is not released.** These observations cover the uncommitted working tree on commit `9a7294b`, 18 December 2026, on macOS 27.0.1 (arm64), Node v22.22.2, native SQLite and local workerd, fictional data only; no deployment, no cloud, no live model inference (vectors are precomputed). They are working-tree evidence, not release evidence; the batch is subject to review.
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 619 tests, 619 pass, 0 fail |
+| `npm run test:workerd` | 39 tests, 39 pass, 0 fail |
+| `npm run demo` | exit 0; two SDK clients, `network_requests: 0`, `live_inference: false` |
+| `npm run demo:scenarios` | exit 0; three scenarios, `network_requests: 0`, `live_inference: false` |
+| `npm run eval -- --check` | exit 0; `eval_results` and `readme_tables` match (7 rows, 54 queries) |
+| `npm run build` | exit 0; Wrangler `--dry-run` bundle (541.83 KiB, gzip 122.95 KiB), no deployment |
+| `npm run check` | exit 0; 381 files; fixture hashes, schema, markdown links, public bundle boundary and known sensitive patterns pass; `independent_security_audit: false` |
+| `npm run eval:living -- --check` | matches the documented results |
+| `npm run eval:evidence -- --check` | matches the frozen labels (9/9 TP, precision 1.00, recall 1.00, 0 false positives) |
+| `git diff --check` | clean (no whitespace errors) |
+
+The 0.9.1 tests include the [local signing policy suite in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/local-signing-policy.test.mjs) and the [local session unlock suite in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/local-session-unlock.test.mjs): mandatory local signing refusals before mutation across review/Studio/web/purge; `--unsigned` accepted only by terminal review/set/purge and `review --web --unsigned` rejected with exit 2 before opening the DB/web (plus web API no-unsigned-bypass); D6 env passphrase warnings/allow flag, capture and removal from `process.env`, and no secret output; fake browser minimal environment and fake editor environment without passphrase/sync token; B2/D9 hidden terminal unlock at startup of `ui` and `review --web` over real PTY and loopback HTTP with only an in-memory signer, no secret in browser/HTTP/argv/log, cancellation and no-TTY native Studio helper read-only-safe with honest notice and refused writes, and in-session revocation blocking further writes; R5 next-key selection and revocation refusal; A2/A3 serve stderr warnings and restart note; A4 full key fingerprints with `anchored: false`; A7 mode and unsigned breakdown; B4/D10 honest post-commit messages on set/review/web/Studio/purge, no auto-sign/batch/stale-object signing, no retry via pending, preserved purge retry, minimal durable local trace, separate observed/intentional/legacy-unknown-crash counts in doctor and Studio Health after reopening the DB; and D11 provisional `supersedes` both-contested documented. PTY tests use Python 3 and skip on platforms without it.
+
+The 0.9.2 lot C session signer tests are in [session-timeout.test.mjs in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/session-timeout.test.mjs): injectable clock inactivity and absolute deadlines, signature activity only, real timer, disposable controller, positive HTTP approval and negative post-timeout/post-lock writes on both Memory Studio and `review --web` (including reject and no automatic reopen for an unencrypted key), GET/polling not refreshing the signer session, CSRF-protected Lock route, external signer without a session, close/SIGINT disposal path, and CLI `--session-idle-minutes` bounds 1–60. Evidence type: native SQLite and loopback HTTP handlers plus one real loopback server lifecycle; fictional data only; no independent security audit and no browser automation.
+
+The 0.9.2 lot D Sign now tests are in [sign-now.test.mjs in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/sign-now.test.mjs): local PTY positive/negative flows with full sanitized content/provenance/links/witnesses/digest and hidden no-echo passphrase prompt; wrong digest and cancel with no writes; no-TTY, `--unsigned`, `--allow-env-passphrase`/environment passphrase, missing key and external/hardware descriptor refusals; idempotent replay and two-process concurrency leaving exactly one attestation; post-await tamper and revocation races; grant (`memory:approve`) enforcement; purge and unreconstructible-delete refusal; reconstructible delete display; incoherent rows and invalid timestamps; chain-order/replica refusals and ordered historical-version sync applied to a fresh replica; and verified `late_attestation` true/false boundary on reads. Evidence type: native SQLite, local PTY and local signed-sync apply; fictional data only; no hardware/Touch ID, no browser/web Sign now surface and no independent external security audit.
+
+Opus final review §8 promotion criteria recorded here: B1–B4 fixed with dedicated tests; `npm run test:workerd`, `demo`, `demo:scenarios`, `eval -- --check`, `build` and `check` recorded above; D11 decided and documented (provisional both-contested); D12 deferred without changing R1 behavior.
+
+Evidence type: native SQLite (`node:sqlite`), local workerd, simulated identity/review, fictional data, precomputed model vectors, real local PTY and loopback HTTP for interactive sessions, and fake browser/editor child processes. Not observed for 0.9.1: A6 `advisory` latency budget at maximum capacity (not measured in this batch), external key anchoring/checkpoints (`anchored` remains false), D10 Sign now (deferred to 0.9.2 with re-approval semantics), D12 peer-declared revocation persistence when `trustRegisteredKeysOnly=false`, a dedicated `superseded` state, cloud deployment or cloud reads, Ubuntu CI, Node 24, Windows, Touch ID/Secure Enclave hardware, a CLI/UI flow for the hardware signer, an independent external security audit, a process crash between commit and signing trace write (injected in-process signer failures are tested; crashes remain in legacy/unknown), and no-TTY CLI `ui`/`review --web` (they keep their interactive-terminal requirement; the native helper is tested read-only-safe).
+
+## 0.9.0 — Signed ledger and evolution
+
+Observed on 18 December 2026 on macOS 27.0.1 (arm64), Node v22.22.2, at commit `9a7294b` (branch `dev/0.9-evolution`). The commands ran on a clean export of that commit outside the working tree, with the repository's `node_modules` linked in, not on uncommitted local changes. Native SQLite and local workerd, fictional data only; no deployment, no cloud, no live inference (vectors are precomputed).
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 517 tests, 517 pass, 0 fail (see note) |
+| `npm run test:workerd` | 35 tests, 35 pass, 0 fail |
+| `npm run demo` | exit 0; two SDK clients, `network_requests: 0`, `live_inference: false` |
+| `npm run demo:scenarios` | exit 0; three scenarios, `network_requests: 0`, `live_inference: false` |
+| `npm run eval -- --check` | exit 0; `eval_results` and `readme_tables` match (7 rows, 54 queries) |
+| `npm run build` | exit 0; Wrangler `--dry-run` bundle (509.28 KiB, gzip 116.14 KiB), no deployment |
+| `npm run check` | exit 0; 288 files; fixture hashes, schema, markdown links, public bundle boundary and known sensitive patterns pass; `independent_security_audit: false` |
+
+Note on `npm test`: test `H9` runs `git show v0.8.0:migrations/0001_bootstrap.sql`, so it needs a Git history that contains the `v0.8.0` tag. On a plain `git archive` export, with no `.git`, that one test fails (517 tests, 516 pass, 1 fail, an artifact of the export). The 517/517 result above comes from a local clone of the same commit with the tag present.
+
+Evidence type: native SQLite (`node:sqlite`) and local workerd; simulated GitHub identity and review; fictional data; precomputed model vectors. Not observed: Ubuntu CI for 0.9.0 (the last Ubuntu CI observation is 0.7.0), Node 24, any cloud deployment, Windows, Touch ID or Secure Enclave hardware (the macOS helper is not exercised), an independent external security audit. `eval:abstention -- --check` was not part of this run; it is documented to report the Holdout v3 recall guard as failed (see [0.9 evolution](evolution-0.9.md)).
+
 ## 0.8.0 — Memory Studio
 
 Observed on 15 December 2026 on macOS (arm64), Node 22.22.2, native SQLite and local workerd, fictional data only; no deployment, no live inference (Ollama is mocked).

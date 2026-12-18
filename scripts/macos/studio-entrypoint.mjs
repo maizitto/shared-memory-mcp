@@ -29,6 +29,8 @@
   };
 }
 
+// B3: never keep/inherit the deprecated passphrase env variable in this helper process either.
+delete process.env.SHARED_MEMORY_KEY_PASSPHRASE;
 const { basename, dirname, join, resolve, sep } = await import('node:path');
 const { lstatSync, realpathSync } = await import('node:fs');
 const { tmpdir } = await import('node:os');
@@ -87,12 +89,13 @@ try {
   process.exit(1);
 }
 
-const { defaultDatabasePath, defaultKeysDir, openLocalDb, discoverCollections } = await import('../../local/db.mjs');
+const { defaultDatabasePath, defaultKeysDir, openLocalDb, discoverCollections, LOCAL_OWNER } = await import('../../local/db.mjs');
 const { startStudioServer } = await import('../../local/studio-server.mjs');
 const { validateOllamaHost } = await import('../../local/ollama.mjs');
 const { ownerPrincipal } = await import('../../local/runtime.mjs');
 const { listPending } = await import('../../local/review.mjs');
 const { collectionsModel } = await import('../../local/studio/read-model.mjs');
+const { resolveSessionSigner } = await import('../../local/keys.mjs');
 
 // Same environment variables as the CLI `ui` command; the app has no --collection/--ollama flags of its own.
 const ollamaModel = process.env.SHARED_MEMORY_OLLAMA_MODEL || null;
@@ -110,6 +113,10 @@ let starting = false;
 let shuttingDown = false;
 let startedPpid = process.ppid;
 let ppidTimer;
+let session = { signer: null, configured: false, status: 'none' };
+const sessionNotice = () => session.status === 'locked'
+  ? `Signing is locked (${session.code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Open ui from a terminal and enter the key passphrase, or use an external signer. Nothing is saved unsigned.`
+  : null;
 let inputBuffer = '';
 
 function redact(text) {
@@ -128,6 +135,7 @@ async function shutdown(code = 0) {
   // Last-resort exit so a stuck socket cannot keep an orphan alive after the parent went away.
   const force = setTimeout(() => process.exit(code), 2500);
   force.unref?.();
+  try { session?.session?.dispose?.(); } catch { /* best effort release only */ }
   try { await server?.close?.(); } catch { /* already closing */ }
   server = null;
   try { db?.close?.(); } catch { /* already closed */ }
@@ -176,7 +184,10 @@ async function startServer({ initial = false } = {}) {
       log: () => {},
       handleSigint: false,
       nativeWrapper: true,
-      keysDir
+      keysDir,
+      signer: session.signer ?? undefined,
+      session: session.session ?? undefined,
+      sessionNotice: sessionNotice()
     });
     if (shuttingDown) {
       try { await started.close(); } catch { /* shutting down */ }
@@ -228,6 +239,8 @@ function handleStdinData(chunk) {
 
 try {
   db = await openLocalDb(dbPath);
+  // D9: no TTY in the native app: unlock unencrypted/external keys silently, otherwise stay read-only safely.
+  session = await resolveSessionSigner(db, { keysDir, owner: LOCAL_OWNER });
   await startServer({ initial: true });
   // The child's stdin is held open by the parent. EOF means the parent exited or closed the pipe.
   process.stdin.on('data', handleStdinData);

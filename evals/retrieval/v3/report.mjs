@@ -80,7 +80,7 @@ export function experimentMarkdown(report, historical) {
     lines.push(`| ${names[i]} | ${[before.holdout, after.holdout, before.all, after.all, summary[key].all, report.v3scale.modes[key].all].map(cell).join(' | ')} |`);
   });
   lines.push('', 'The scale harness combines canonical reads across local SQLite shards of at most 180 facts and uses one global BM25 ranking and one global vector index per model. The same search code produced identical ranked IDs, methods and fallback flags for all 54 original questions in all seven modes when split into 15-fact shards. The service itself supports 200 live IDs per collection. Synthetic distractors repeat ten operational themes at 50 fictional sites. Authorship, topic repetition and simulated infrastructure limit generalization. Cloud capacity, latency, cost and answer generation remain unmeasured.', '',
-    '[Full statistics and paired scores](evals/retrieval/v3/statistics.json) · [Per-question rankings](evals/retrieval/v3/observations.json) · [Distractor review](evals/retrieval/v3/distractor-review.md) · [Reproduction](evals/retrieval/v3/README.md)');
+    'Repository sources: [Full statistics and paired scores](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/statistics.json) · [Per-question rankings](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/observations.json) · [Distractor review](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/distractor-review.md) · [Reproduction](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/README.md)');
   return lines.join('\n');
 }
 

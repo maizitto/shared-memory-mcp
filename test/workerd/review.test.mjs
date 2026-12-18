@@ -133,3 +133,26 @@ test('real workerd: another GitHub account, a replayed callback and an outage cr
   assert.equal(counts.memory_review_sessions, 1); assert.equal(counts.memory_approvals, 0); assert.equal(counts.memory_review_logins, 3);
   assert.equal((await browser.go('/review/approve', { method: 'POST', form: { ...approveForms((await browser.go('/review')).body)[0], csrf: '0'.repeat(64) } })).status, 403);
 });
+
+test('real workerd: review warns about an explicit conflict before approval; contested appears only after approval', async () => {
+  const alphaCommand = { ...command('alpha-req', 'Fictional Aurora deploys on Workers.', 0), fact_id: 'alpha' };
+  const pAlpha = await data(tool('propose_fact', alphaCommand));
+  const { browser } = await login();
+  const alphaPage = await browser.go('/review');
+  assert.ok(alphaPage.body.includes('shared / alpha: new fact'));
+  const [alphaForm] = approveForms(alphaPage.body);
+  assert.equal((await browser.go('/review/approve', { method: 'POST', form: alphaForm })).status, 303);
+  assert.equal((await data(tool('get_fact', { collection: 'shared', id: 'alpha' }, 'synthetic-reader'))).status, 'current');
+
+  const betaCommand = { ...command('beta-req', 'Fictional Aurora deploys on a VPS.', 0), fact_id: 'beta', links: [{ target_id: 'alpha', type: 'contradicts' }] };
+  await data(tool('propose_fact', betaCommand));
+  assert.equal((await data(tool('get_fact', { collection: 'shared', id: 'alpha' }, 'synthetic-reader'))).status, 'current');
+  const betaPage = await browser.go('/review');
+  assert.match(betaPage.body, /Explicit conflict if approved/);
+  assert.match(betaPage.body, /contradicts outgoing alpha \(v1\)/);
+  const [betaForm] = approveForms(betaPage.body);
+  assert.equal((await browser.go('/review/approve', { method: 'POST', form: betaForm })).status, 303);
+  assert.equal((await data(tool('get_fact', { collection: 'shared', id: 'alpha' }, 'synthetic-reader'))).status, 'contested');
+  assert.equal((await data(tool('get_fact', { collection: 'shared', id: 'beta' }, 'synthetic-reader'))).status, 'contested');
+  assert.ok(pAlpha.proposal_id);
+});

@@ -42,10 +42,11 @@ export const NODE_DISTRIBUTIONS = {
 
 export const RUNTIME_FILES = [
   'bin/shared-memory.mjs',
+  'local/anchor-operator.mjs', 'local/trust-anchors.mjs',
   'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs', 'local/git-ledger.mjs', 'local/import.mjs',
   'local/instructions.mjs', 'local/keys.mjs', 'local/living.mjs',
   'local/markdown.mjs', 'local/ollama.mjs', 'local/review.mjs', 'local/runtime.mjs', 'local/status.mjs',
-  'local/stdio.mjs', 'local/sync.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
+  'local/stdio.mjs', 'local/sync.mjs', 'local/signing-trace.mjs', 'local/signer-session.mjs', 'local/sign-now.mjs', 'local/presence-signer.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
   'local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs',
   'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs',
   'local/studio/pages/activity.mjs', 'local/studio/pages/context.mjs', 'local/studio/pages/health.mjs',
@@ -59,8 +60,9 @@ export const RUNTIME_FILES = [
   'src/memory/bitemporal.mjs', 'src/memory/evidence.mjs', 'src/memory/layers.mjs', 'src/memory/sync.mjs',
   'src/memory/changes.mjs', 'src/memory/chunks.mjs', 'src/memory/context.mjs', 'src/memory/indexed-search.mjs',
   'src/memory/indexer.mjs', 'src/memory/ledger.mjs', 'src/memory/lexical-index.mjs', 'src/memory/lexical-schema.mjs',
-  'src/memory/lexical.mjs', 'src/memory/living.mjs', 'src/memory/mcp.mjs', 'src/memory/recovery/archive.mjs',
-  'src/memory/recovery/restore.mjs', 'src/memory/retention.mjs', 'src/memory/schema.mjs', 'src/memory/search.mjs',
+  'src/memory/lexical.mjs', 'src/memory/living.mjs', 'src/memory/mcp.mjs', 'src/memory/trust.mjs', 'src/memory/recovery/archive.mjs',
+  'src/memory/recovery/legacy-migration.mjs', 'src/memory/recovery/restore.mjs', 'src/memory/recovery/verifiable.mjs',
+  'src/memory/retention.mjs', 'src/memory/schema.mjs', 'src/memory/search.mjs',
   'src/memory/vectors.mjs', 'src/platform/html.mjs', 'src/platform/http.mjs'
 ];
 

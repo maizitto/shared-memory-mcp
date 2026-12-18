@@ -185,5 +185,5 @@ stdio need their own HTTP bridge. Deep research modes expecting a specific
 Application-level instructions help the model behave, but the service's separate
 approval capability is the enforcement boundary. Grant only the collections and
 read/write operations that each client requires. Review the
-[prompt-injection boundary](../SECURITY.md#prompt-injection-through-stored-content)
+[prompt-injection boundary in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md#prompt-injection-through-stored-content)
 for risks the memory service cannot enforce inside the host app.

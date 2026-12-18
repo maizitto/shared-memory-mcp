@@ -4,7 +4,8 @@
  * path traversal refused, symlinks escaping the workspace refused, special files/directories refused,
  * reads capped at MAX_WITNESS_FILE_BYTES. Evaluation is advisory: it never approves, rewrites or deletes facts.
  */
-import { lstat, readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, open, realpath, stat } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
 import { join, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -126,28 +127,33 @@ export async function evaluateWorkspaceWitness(witness, { workspaceDir } = {}) {
 		return unverifiable('IO_ERROR');
 	}
 
-	let entry;
-	try { entry = await lstat(resolvedPath); }
-	catch (error) {
-		if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return drifted('FILE_MISSING');
-		return unverifiable('IO_ERROR');
-	}
-	if (entry.isSymbolicLink()) {
-		// Only broken symlinks reach here (valid inside symlinks were resolved above).
-		let followed;
-		try { followed = await stat(resolvedPath); }
-		catch { return drifted('FILE_MISSING'); }
-		entry = followed;
-	}
-	if (!entry.isFile()) return drifted('NOT_A_REGULAR_FILE');
-	if (entry.size > MAX_WITNESS_FILE_BYTES) return unverifiable('FILE_TOO_LARGE');
-	if (kind === 'file_exists') return ok();
-
+	// M08: validate and read through the same file descriptor, so a concurrent replacement or growth
+	// between the check and the read cannot bypass the regular-file or size limits.
+	const flags = (fsConstants.O_RDONLY ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
+	let handle = null;
 	let buffer;
-	try { buffer = await readFile(resolvedPath); }
-	catch (error) {
+	try {
+		handle = await open(resolvedPath, flags);
+		const info = await handle.stat();
+		if (!info.isFile()) return drifted('NOT_A_REGULAR_FILE');
+		if (info.size > MAX_WITNESS_FILE_BYTES) return unverifiable('FILE_TOO_LARGE');
+		if (kind === 'file_exists') return ok();
+		const chunks = [];
+		let total = 0;
+		const scratch = Buffer.allocUnsafe(64 * 1024);
+		for (;;) {
+			const { bytesRead } = await handle.read(scratch, 0, scratch.length, null);
+			if (!bytesRead) break;
+			total += bytesRead;
+			if (total > MAX_WITNESS_FILE_BYTES) return unverifiable('FILE_TOO_LARGE');
+			chunks.push(Buffer.from(scratch.subarray(0, bytesRead)));
+		}
+		buffer = Buffer.concat(chunks, total);
+	} catch (error) {
 		if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return drifted('FILE_MISSING');
 		return unverifiable('IO_ERROR');
+	} finally {
+		if (handle) { try { await handle.close(); } catch { /* already closed */ } }
 	}
 	if (buffer.length > MAX_WITNESS_FILE_BYTES) return unverifiable('FILE_TOO_LARGE');
 

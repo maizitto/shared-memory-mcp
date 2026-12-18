@@ -5,7 +5,7 @@
  * Divergent writes on the same fact are never silently overwritten: they become pending proposals for the owner.
  */
 import { MemoryError, authorize, identifier, hash, strict } from './ledger.mjs';
-import { GENESIS_HASH, ATTESTATION_ALG, receiptEnvelope, purgeEnvelope, computeChainHash, computePurgeChainHash, verifyEnvelope, keyUsableAt } from './attestation.mjs';
+import { GENESIS_HASH, ATTESTATION_ALG, receiptEnvelope, purgeEnvelope, computeChainHash, computePurgeChainHash, verifyEnvelope, keyUsableForAttestation, keyRevocationState } from './attestation.mjs';
 
 export const SYNC_BUNDLE_FORMAT = 'shared-memory-signed-delta-v1';
 export const SYNC_ENTRY_KINDS = ['receipt', 'purge'];
@@ -46,21 +46,29 @@ export async function exportSignedDelta(db, principal, args = {}) {
     r.fact_id AS fact_id, r.operation AS operation, r.version AS version, r.actor AS actor, r.committed_at_ms AS committed_at_ms,
     v.operation AS v_operation, v.payload_json AS payload_json, v.actor AS v_actor, v.recorded_at_ms AS recorded_at_ms,
     k.alg AS key_alg, k.public_key_jwk AS public_key_jwk, k.label AS key_label,
-    k.created_at_ms AS key_created_at_ms, k.revoked_at_ms AS key_revoked_at_ms
+    k.created_at_ms AS key_created_at_ms, k.revoked_at_ms AS key_revoked_at_ms,
+    kr.seq_revocation AS key_seq_revocation, kr.revoked_at_ms AS key_revocation_at_ms,
+    kt.cutoff_seq AS key_cutoff_seq, kt.cutoff_hash AS key_cutoff_hash
     FROM memory_receipt_attestations a
     JOIN memory_receipts r ON r.owner_id=a.owner_id AND r.collection_id=a.collection_id AND r.request_id=a.request_id
     LEFT JOIN memory_versions v ON v.owner_id=a.owner_id AND v.collection_id=a.collection_id
       AND v.fact_id=r.fact_id AND v.version=r.version
     LEFT JOIN memory_attestation_keys k ON k.owner_id=a.owner_id AND k.key_id=a.key_id
+    LEFT JOIN memory_attestation_key_revocations kr ON kr.owner_id=a.owner_id AND kr.key_id=a.key_id
+    LEFT JOIN memory_attestation_revocation_thresholds kt ON kt.owner_id=a.owner_id AND kt.key_id=a.key_id AND kt.collection_id=a.collection_id
     WHERE a.owner_id=? AND a.collection_id=? AND a.seq>?
     ORDER BY a.seq ASC LIMIT ?`).bind(owner, collection, sinceSeq, limit + 1).all()).results ?? [];
   const purgeRows = (await db.prepare(`SELECT a.seq AS seq, a.prev_hash AS prev_hash, a.chain_hash AS chain_hash,
     a.key_id AS key_id, a.alg AS att_alg, a.signature_b64 AS signature_b64, a.signed_at_ms AS signed_at_ms,
     a.fact_id AS fact_id, a.last_version AS last_version, a.purged_by AS purged_by, a.purged_at_ms AS purged_at_ms,
     k.alg AS key_alg, k.public_key_jwk AS public_key_jwk, k.label AS key_label,
-    k.created_at_ms AS key_created_at_ms, k.revoked_at_ms AS key_revoked_at_ms
+    k.created_at_ms AS key_created_at_ms, k.revoked_at_ms AS key_revoked_at_ms,
+    kr.seq_revocation AS key_seq_revocation, kr.revoked_at_ms AS key_revocation_at_ms,
+    kt.cutoff_seq AS key_cutoff_seq, kt.cutoff_hash AS key_cutoff_hash
     FROM memory_purge_attestations a
     LEFT JOIN memory_attestation_keys k ON k.owner_id=a.owner_id AND k.key_id=a.key_id
+    LEFT JOIN memory_attestation_key_revocations kr ON kr.owner_id=a.owner_id AND kr.key_id=a.key_id
+    LEFT JOIN memory_attestation_revocation_thresholds kt ON kt.owner_id=a.owner_id AND kt.key_id=a.key_id AND kt.collection_id=a.collection_id
     WHERE a.owner_id=? AND a.collection_id=? AND a.seq>?
     ORDER BY a.seq ASC LIMIT ?`).bind(owner, collection, sinceSeq, limit + 1).all()
     .catch(error => { if (String(error).includes('no such table')) return { results: [] }; throw error; })).results ?? [];
@@ -116,6 +124,10 @@ export async function exportSignedDelta(db, principal, args = {}) {
       keys.set(row.key_id, {
         key_id: row.key_id, alg: row.key_alg ?? row.att_alg, public_jwk: publicJwk,
         label: row.key_label ?? null, created_at_ms: row.key_created_at_ms ?? null, revoked_at_ms: row.key_revoked_at_ms ?? null,
+        seq_revocation: row.key_seq_revocation === 1 ? 1 : 0,
+        revocation_at_ms: row.key_revocation_at_ms ?? row.key_revoked_at_ms ?? null,
+        ...(row.key_cutoff_seq !== null && row.key_cutoff_seq !== undefined
+          ? { threshold: { collection_id: collection, cutoff_seq: row.key_cutoff_seq, cutoff_hash: row.key_cutoff_hash } } : {})
       });
     }
   }
@@ -213,6 +225,16 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
   if (bundle.owner_id !== owner) fail('SYNC_TAMPERED');
   if (!Number.isSafeInteger(bundle.since_seq) || bundle.since_seq < 0) fail('SYNC_TAMPERED');
   if (!Array.isArray(bundle.entries)) fail('SYNC_TAMPERED');
+  if (bundle.last_seq !== undefined) {
+    if (!Number.isSafeInteger(bundle.last_seq) || bundle.last_seq < bundle.since_seq) fail('SYNC_TAMPERED');
+    if (bundle.entries.length === 0) {
+      if (bundle.last_seq !== bundle.since_seq || bundle.has_more === true) fail('SYNC_TAMPERED');
+    } else {
+      const last = bundle.entries[bundle.entries.length - 1];
+      const lastSeq = isObject(last?.attestation) ? last.attestation.seq ?? last?.seq : last?.seq;
+      if (bundle.last_seq !== lastSeq) fail('SYNC_TAMPERED');
+    }
+  }
   if (bundle.keys !== undefined && !Array.isArray(bundle.keys)) fail('SYNC_TAMPERED');
 
   const bundleKeys = new Map();
@@ -307,19 +329,27 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     const keyRow = await db.prepare('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?')
       .bind(owner, attestation.key_id).first();
     const bundled = bundleKeys.get(attestation.key_id);
-    let publicJwk, revoked = null;
+    const localRevocation = await keyRevocationState(db, owner, attestation.key_id, collection);
+    let publicJwk;
     if (keyRow) {
       if (keyRow.alg !== ATTESTATION_ALG) fail('SYNC_TAMPERED');
       try { publicJwk = JSON.parse(keyRow.public_key_jwk); } catch { fail('SYNC_TAMPERED'); }
-      revoked = keyRow.revoked_at_ms;
     } else {
       if (trustRegisteredKeysOnly) fail('SYNC_UNTRUSTED_KEY');
       if (!bundled || !isObject(bundled.public_jwk)) fail('SYNC_UNTRUSTED_KEY');
       publicJwk = bundled.public_jwk;
-      revoked = bundled.revoked_at_ms ?? null;
       importedKeys.set(attestation.key_id, bundled);
     }
-    if (!keyUsableAt({ revoked_at_ms: revoked }, attestation.signed_at_ms)) fail('KEY_REVOKED');
+    // D2(a): unsigned bundle key metadata may only restrict, never relax or replace local constraints.
+    // The conjunction applies local owner state and any bundle-declared revocation independently.
+    const att = { seq, chain_hash: attestation.chain_hash, signed_at_ms: attestation.signed_at_ms };
+    const localMeta = { revoked_at_ms: keyRow ? keyRow.revoked_at_ms : null };
+    const localOk = keyUsableForAttestation(localMeta, localRevocation.revocation, localRevocation.threshold, att);
+    const bundledRevocation = bundled?.seq_revocation === 1
+      ? { seq_revocation: 1, revoked_at_ms: bundled.revocation_at_ms ?? bundled.revoked_at_ms ?? null } : null;
+    const bundledMeta = { revoked_at_ms: bundled?.revoked_at_ms ?? null };
+    const bundledOk = keyUsableForAttestation(bundledMeta, bundledRevocation, bundled?.threshold ?? null, att);
+    if (!localOk || !bundledOk) fail('KEY_REVOKED');
     // No creation-time lower bound here: created_at_ms is each node's own registration time, not the time the key was made.
     // The bound is enforced where the signing happens (attachReceiptAttestation / attachPurgeAttestation).
     const envelope = kind === 'receipt'
@@ -361,14 +391,22 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     try { authorize(principal, collection, 'memory:purge'); } catch { return false; }
     if (await computePurgeChainHash(pg, pa.prev_hash) !== pa.chain_hash) return false;
     const row = await db.prepare('SELECT * FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(owner, pa.key_id).first();
-    let jwk = null, revoked = null;
-    if (row) { if (row.alg !== ATTESTATION_ALG) return false; try { jwk = JSON.parse(row.public_key_jwk); } catch { return false; } revoked = row.revoked_at_ms; }
+    const bundled = bundleKeys.get(pa.key_id);
+    const localRevocation = await keyRevocationState(db, owner, pa.key_id, collection);
+    let jwk = null;
+    if (row) { if (row.alg !== ATTESTATION_ALG) return false; try { jwk = JSON.parse(row.public_key_jwk); } catch { return false; } }
     else {
-      const bundled = bundleKeys.get(pa.key_id);
       if (trustRegisteredKeysOnly || !bundled || !isObject(bundled.public_jwk)) return false;
-      jwk = bundled.public_jwk; revoked = bundled.revoked_at_ms ?? null;
+      jwk = bundled.public_jwk;
     }
-    if (!keyUsableAt({ revoked_at_ms: revoked }, pa.signed_at_ms)) return false;
+    // D2(a): conjunction of local constraints and bundle restrictions for purge proofs too.
+    const localMeta = { revoked_at_ms: row ? row.revoked_at_ms : null };
+    const localOk = keyUsableForAttestation(localMeta, localRevocation.revocation, localRevocation.threshold, pa);
+    const bundledRevocation = bundled?.seq_revocation === 1
+      ? { seq_revocation: 1, revoked_at_ms: bundled.revocation_at_ms ?? bundled.revoked_at_ms ?? null } : null;
+    const bundledMeta = { revoked_at_ms: bundled?.revoked_at_ms ?? null };
+    const bundledOk = keyUsableForAttestation(bundledMeta, bundledRevocation, bundled?.threshold ?? null, pa);
+    if (!localOk || !bundledOk) return false;
     return verifyEnvelope(jwk, purgeEnvelope(pa), pa.signature_b64);
   };
   for (const item of verified) {
@@ -397,6 +435,16 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
         if (RECEIPT_COMPARE.some(k => !(item.redacted && k === 'actor') && existing[k] !== item.receipt[k])) fail('SYNC_CONFLICT');
         if (!item.redacted && existing.digest !== item.receipt.digest) fail('SYNC_CONFLICT');
         if (item.redacted && existing.digest !== 'purged' && !HEX64.test(existing.digest)) fail('SYNC_CONFLICT');
+        // M02: a resumed page must find the same receipt/attestation pair, never mix a local gap with a foreign link.
+        const existingAtt = await db.prepare(`SELECT seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms
+          FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? AND request_id=?`).bind(owner, collection, item.receipt.request_id).first();
+        if (existingAtt) {
+          for (const key of ['seq', 'prev_hash', 'chain_hash', 'key_id', 'alg', 'signature_b64', 'signed_at_ms']) {
+            if (existingAtt[key] !== attestation[key]) fail('SYNC_CONFLICT');
+          }
+        }
+        const occupant = await localAttestationAt(db, owner, collection, item.seq);
+        if (occupant && occupant.chain_hash !== attestation.chain_hash) fail('SYNC_CONFLICT');
       }
     } else {
       const localPurge = await db.prepare('SELECT * FROM memory_purges WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, item.purge.fact_id).first();
@@ -416,9 +464,10 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     if (!importedKeys.has(attestation.key_id)) return;
     const key = importedKeys.get(attestation.key_id);
     if (!await db.prepare('SELECT 1 FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(owner, key.key_id).first()) {
+      // D2(a): peer-supplied revocation metadata is never persisted as authoritative local revocation state.
       await db.prepare(`INSERT INTO memory_attestation_keys(owner_id,key_id,alg,public_key_jwk,label,created_at_ms,revoked_at_ms)
         VALUES(?,?,?,?,?,?,?)`).bind(owner, key.key_id, ATTESTATION_ALG, JSON.stringify(key.public_jwk),
-        typeof key.label === 'string' && key.label ? key.label : 'sync-imported', now, key.revoked_at_ms ?? null).run();
+        typeof key.label === 'string' && key.label ? key.label : 'sync-imported', now, null).run();
     }
     importedKeys.delete(attestation.key_id);
   };
@@ -438,13 +487,21 @@ export async function applySignedDelta(db, principal, bundle, options = {}) {
     const existing = await db.prepare('SELECT digest FROM memory_receipts WHERE owner_id=? AND collection_id=? AND request_id=?')
       .bind(owner, collection, receipt.request_id).first();
     if (existing) {
-      const existingAtt = await db.prepare(`SELECT 1 FROM memory_receipt_attestations
+      const existingAtt = await db.prepare(`SELECT seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms FROM memory_receipt_attestations
         WHERE owner_id=? AND collection_id=? AND request_id=?`).bind(owner, collection, receipt.request_id).first();
-      if (!existingAtt && !await localAttestationAt(db, owner, collection, item.seq)) {
-        await importKey(attestation);
-        await db.prepare(`INSERT INTO memory_receipt_attestations(owner_id,collection_id,request_id,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
-          VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, receipt.request_id, attestation.seq, attestation.prev_hash,
-          attestation.chain_hash, attestation.key_id, attestation.alg, attestation.signature_b64, attestation.signed_at_ms).run();
+      if (existingAtt) {
+        for (const key of ['seq', 'prev_hash', 'chain_hash', 'key_id', 'alg', 'signature_b64', 'signed_at_ms']) {
+          if (existingAtt[key] !== attestation[key]) fail('SYNC_CONFLICT');
+        }
+      } else {
+        const occupant = await localAttestationAt(db, owner, collection, item.seq);
+        if (occupant && occupant.chain_hash !== attestation.chain_hash) fail('SYNC_CONFLICT');
+        if (!occupant) {
+          await importKey(attestation);
+          await db.prepare(`INSERT INTO memory_receipt_attestations(owner_id,collection_id,request_id,seq,prev_hash,chain_hash,key_id,alg,signature_b64,signed_at_ms)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(owner, collection, receipt.request_id, attestation.seq, attestation.prev_hash,
+            attestation.chain_hash, attestation.key_id, attestation.alg, attestation.signature_b64, attestation.signed_at_ms).run();
+        }
       }
       skipped++; lastApplied = item.seq;
       continue;

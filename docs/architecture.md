@@ -102,9 +102,19 @@ committed_at_ms, prev_hash`: the previous chain hash is the **last JSON field**,
 Signed purge events use the same construction over
 `{kind:'purge', owner_id, collection_id, fact_id, last_version, purged_by, purged_at_ms, prev_hash}` and share
 the same `seq` sequence per owner/collection (genesis: 64 zeros). Each signature uses a v2 envelope: the ES256
-signature covers the 64-hex SHA-256 of canonical
-`{v:2, kind:'receipt'|'purge', chain_hash, seq, key_id, alg:'ES256', signed_at_ms}`, binding the sequence
-position, key, algorithm and signing time to the chain hash. The additive tables `memory_attestation_keys`,
+signature covers the 64-hex SHA-256 of canonical JSON. For a purge the envelope is
+`{v:2, kind:'purge', chain_hash, seq, key_id, alg:'ES256', signed_at_ms}`; for a receipt it also binds the
+non-sensitive metadata that survives a purge:
+`{v:2, kind:'receipt', chain_hash, prev_hash, seq, key_id, alg:'ES256', signed_at_ms, owner_id, collection_id, request_id, proposal_id, approval_id, fact_id, operation, version, committed_at_ms}`
+(`digest` and `actor` are bound through `chain_hash`; a purged receipt uses the opaque `actor:'purged'`). This binds
+the sequence position, key, algorithm, signing time and redacted-history provenance to the chain hash. Signatures
+over the legacy single-hash input or the earlier compact v2 receipt envelope are rejected as `SIGNATURE_INVALID` with
+no automatic fallback; unsigned 0.8.0 histories remain unsigned/partial until an explicit owner action. The offline
+N5 migration (`migrate-legacy`) verifies legacy hash-only and compact-v2 provenance against an external trusted public
+key and independent fingerprint; a write-free preview exposes exact contents/provenance and a canonical review digest,
+and migration requires that digest (CLI `--review-digest`, API `reviewDigest`) plus owner approval before creating the
+target/key. It writes a fresh current-v2 chain in a new database while preserving the original archive; it never
+upgrades legacy evidence silently, accepts a bare boolean approval, or promotes weak provenance. The additive tables `memory_attestation_keys`,
 `memory_receipt_attestations` and `memory_purge_attestations` (WebCrypto-only module
 `src/memory/attestation.mjs`) store public keys and chain entries; private keys stay outside the database in
 the local keystore (`local/keys.mjs`, mode 0600/0700, optional PBKDF2-SHA256 + AES-256-GCM passphrase).
@@ -154,7 +164,12 @@ remote URLs to HTTPS or loopback HTTP, bounds body, response and timeout sizes, 
 token; the CLI `sync` reads the token from a file or environment variable and accepts `--owner-id` to sync a
 database holding another owner's ledger. Limits: only approved attested receipts and signed purge events sync
 (no proposals, usage telemetry, vectors or workspace files), payloads are visible to the remote server (no
-end-to-end encryption) and key distribution is manual. See [evolution guide](evolution-0.9.md).
+end-to-end encryption) and key distribution is manual. A failed page can leave a verified prefix; retries verify
+existing receipt/attestation pairs and skip or reinstall missing attestations idempotently. Divergent chains are
+reconciled explicitly from a verifiable source archive (`exportVerifiableCollection`/`restoreVerifiableCollection`)
+plus pending owner-reviewed proposals, never by rewriting chain links. Verifiable recovery archives carry public
+keys, receipts, attestations and capacity but never private keys, passphrases or tokens. See
+[evolution guide](evolution-0.9.md) and [recovery](recovery.md).
 
 ## Identity and review
 

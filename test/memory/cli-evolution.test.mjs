@@ -261,6 +261,7 @@ test('capacity command shows default 200, stores --set 350 and status reflects i
   assert.equal(state.collection, 'shared');
   assert.equal(state.capacity, 350);
   assert.equal(state.live_facts, 0);
+  assert.equal(state.valid_facts, 0);
 
   const shown = cli('status');
   assert.equal(shown.status, 0, shown.stderr);

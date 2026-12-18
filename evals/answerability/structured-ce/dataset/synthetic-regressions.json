@@ -1,0 +1,434 @@
+{
+  "format": "shared-memory-answerability-structured-ce-dataset-v1",
+  "version": "1.0.0",
+  "manifest": {
+    "dataset_sha256": "4edf0584dc952ccfc7864404e96307cfef6e73bf8ac1d34979762ab773b7c909",
+    "split": "synthetic-regressions",
+    "seed": "0f2df01e907fc8fc0c027c6177531d5505040cb50e1f68dabf91741acccbe549",
+    "split_rule": "deterministic hand-authored synthetic regressions",
+    "authors": [
+      "structured-ce-synthetic-author"
+    ],
+    "reviewers": [
+      "synthetic-structural-check-v1",
+      "synthetic-pair-evidence-check-v1"
+    ],
+    "frozen_at": "2026-12-18T12:00:00.000Z",
+    "blind_commitment_sha256": null,
+    "description": "Small synthetic regression fixture for Structured CE components; not used as an independent benchmark.",
+    "counts": {
+      "groups": 1,
+      "facts": 7,
+      "queries": 10
+    }
+  },
+  "facts": [
+    {
+      "id": "fact.syn.reg.price",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "At Vesperlyn Glassworks, a standard visit costs 9 euros.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus"
+    },
+    {
+      "id": "fact.syn.reg.parking",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "Parking at Vesperlyn Glassworks costs 4 euros.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus"
+    },
+    {
+      "id": "fact.syn.reg.parking2",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "Parking at Vesperlyn Glassworks costs 7 euros.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus"
+    },
+    {
+      "id": "fact.syn.reg.height",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "The tower at Vesperlyn Glassworks is 18 meters tall.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus"
+    },
+    {
+      "id": "fact.syn.reg.hours",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "Vesperlyn Glassworks opens Monday to Friday from 09:00 to 16:30.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus"
+    },
+    {
+      "id": "fact.syn.reg.condition",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "Access to Vesperlyn Glassworks is allowed only with a guide.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus"
+    },
+    {
+      "id": "fact.syn.reg.correction",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "content": "Previously the booking fee at Vesperlyn Glassworks was 12 euros; the booking fee at Vesperlyn Glassworks is now 8 euros.",
+      "language": "en",
+      "state": "current",
+      "valid_from": "2026-01-01",
+      "expires_at": null,
+      "source": "fictional structured-ce regression corpus",
+      "history": [
+        "At Vesperlyn Glassworks, a standard visit costs 15 euros."
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "id": "q.syn.reg.001",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "en",
+      "category": "constraint_qualifier",
+      "query": "What is the standard visit price at Vesperlyn Glassworks?",
+      "expected_status": "supported",
+      "relevant_fact_ids": [
+        "fact.syn.reg.price"
+      ],
+      "required_fact_ids": [
+        "fact.syn.reg.price"
+      ],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price",
+        "value": "9 euros",
+        "polarity": "positive",
+        "temporal_scope": "current",
+        "modifiers": [
+          "standard"
+        ],
+        "ambiguity": false,
+        "answer_shape": "money"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:constraint_qualifier"
+    },
+    {
+      "id": "q.syn.reg.002",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "it",
+      "category": "constraint_qualifier",
+      "query": "Quanto costa la consegna di Vesperlyn Glassworks?",
+      "expected_status": "abstained",
+      "relevant_fact_ids": [],
+      "required_fact_ids": [],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price",
+        "value": null,
+        "polarity": "not_applicable",
+        "temporal_scope": "not_applicable",
+        "modifiers": [
+          "delivery"
+        ],
+        "ambiguity": false,
+        "answer_shape": "none"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:constraint_qualifier"
+    },
+    {
+      "id": "q.syn.reg.003",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "fr",
+      "category": "constraint_unit",
+      "query": "Quelle est la hauteur de la tour de Vesperlyn Glassworks en pieds ?",
+      "expected_status": "abstained",
+      "relevant_fact_ids": [],
+      "required_fact_ids": [],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "dimension",
+        "value": null,
+        "polarity": "not_applicable",
+        "temporal_scope": "not_applicable",
+        "modifiers": [
+          "foot"
+        ],
+        "ambiguity": false,
+        "answer_shape": "none"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:constraint_unit"
+    },
+    {
+      "id": "q.syn.reg.004",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "en",
+      "category": "ambiguity_conflict",
+      "query": "What does parking cost at Vesperlyn Glassworks?",
+      "expected_status": "uncertain",
+      "relevant_fact_ids": [
+        "fact.syn.reg.parking",
+        "fact.syn.reg.parking2"
+      ],
+      "required_fact_ids": [],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price",
+        "value": null,
+        "polarity": "not_applicable",
+        "temporal_scope": "current",
+        "modifiers": [
+          "parking"
+        ],
+        "ambiguity": true,
+        "answer_shape": "money"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:ambiguity_conflict"
+    },
+    {
+      "id": "q.syn.reg.005",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "en",
+      "category": "temporality",
+      "query": "What was the standard visit price at Vesperlyn Glassworks before the change?",
+      "expected_status": "abstained",
+      "relevant_fact_ids": [],
+      "required_fact_ids": [],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price",
+        "value": "15 euros",
+        "polarity": "not_applicable",
+        "temporal_scope": "past",
+        "modifiers": [],
+        "ambiguity": false,
+        "answer_shape": "none"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:temporality"
+    },
+    {
+      "id": "q.syn.reg.006",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "es",
+      "category": "constraint_scope",
+      "query": "¿Pueden los visitantes acceder a Vesperlyn Glassworks sin guía?",
+      "expected_status": "abstained",
+      "relevant_fact_ids": [],
+      "required_fact_ids": [],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "condition",
+        "value": null,
+        "polarity": "not_applicable",
+        "temporal_scope": "not_applicable",
+        "modifiers": [
+          "guide"
+        ],
+        "ambiguity": false,
+        "answer_shape": "none"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:constraint_scope"
+    },
+    {
+      "id": "q.syn.reg.007",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "de",
+      "category": "multi_fact",
+      "query": "Was ist bei Vesperlyn Glassworks der Preis für den Standardbesuch und was sind die Öffnungszeiten?",
+      "expected_status": "supported",
+      "relevant_fact_ids": [
+        "fact.syn.reg.price",
+        "fact.syn.reg.hours"
+      ],
+      "required_fact_ids": [
+        "fact.syn.reg.price",
+        "fact.syn.reg.hours"
+      ],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price+hours",
+        "value": "9 euros ; 09:00 to 16:30",
+        "polarity": "positive",
+        "temporal_scope": "current",
+        "modifiers": [],
+        "ambiguity": false,
+        "answer_shape": "money+time"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:multi_fact"
+    },
+    {
+      "id": "q.syn.reg.008",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "en",
+      "category": "temporal_correction",
+      "query": "What is the current booking fee at Vesperlyn Glassworks?",
+      "expected_status": "supported",
+      "relevant_fact_ids": [
+        "fact.syn.reg.correction"
+      ],
+      "required_fact_ids": [
+        "fact.syn.reg.correction"
+      ],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price",
+        "value": "8 euros",
+        "polarity": "positive",
+        "temporal_scope": "current",
+        "modifiers": [
+          "booking"
+        ],
+        "ambiguity": false,
+        "answer_shape": "money"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:temporal_correction"
+    },
+    {
+      "id": "q.syn.reg.009",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "en",
+      "category": "exact_id",
+      "query": "fact.syn.reg.price",
+      "expected_status": "supported",
+      "relevant_fact_ids": [
+        "fact.syn.reg.price"
+      ],
+      "required_fact_ids": [
+        "fact.syn.reg.price"
+      ],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "price",
+        "value": "9 euros",
+        "polarity": "positive",
+        "temporal_scope": "current",
+        "modifiers": [],
+        "ambiguity": false,
+        "answer_shape": "money"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:exact_id"
+    },
+    {
+      "id": "q.syn.reg.010",
+      "group_id": "grp.syn.reg.0001",
+      "split": "synthetic-regressions",
+      "language": "en",
+      "category": "negation_pair",
+      "query": "Are open flames allowed at Vesperlyn Glassworks?",
+      "expected_status": "abstained",
+      "relevant_fact_ids": [],
+      "required_fact_ids": [],
+      "excluded_fact_ids": [],
+      "annotation": {
+        "subject": "Vesperlyn Glassworks",
+        "attribute": "negation",
+        "value": null,
+        "polarity": "not_applicable",
+        "temporal_scope": "not_applicable",
+        "modifiers": [
+          "open flames"
+        ],
+        "ambiguity": false,
+        "answer_shape": "none"
+      },
+      "rationale": "Synthetic component regression fixture.",
+      "author_id": "structured-ce-synthetic-author",
+      "reviewer_ids": [
+        "synthetic-structural-check-v1",
+        "synthetic-pair-evidence-check-v1"
+      ],
+      "template_family": "syn-reg:negation_pair"
+    }
+  ]
+}

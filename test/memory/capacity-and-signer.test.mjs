@@ -10,7 +10,7 @@ import { listPending, approve } from '../../local/review.mjs';
 import { loadLocalSigner, listLocalKeys, signReceiptsForProposals } from '../../local/keys.mjs';
 import { createCommandSigner, registerExternalSignerKey, EXTERNAL_KEY_FORMAT } from '../../local/external-signer.mjs';
 import { createLocalReviewApp } from '../../local/web-review.mjs';
-import { generateOwnerKeyPair, verifyCollectionChain } from '../../src/memory/attestation.mjs';
+import { generateOwnerKeyPair, verifyChainHashSignature, verifyCollectionChain } from '../../src/memory/attestation.mjs';
 import { proposeFact, approveAndWrite, commitProposal, getCollectionCapacity, setCollectionCapacity, DEFAULT_CAPACITY, MAX_CAPACITY, MemoryError } from '../../src/memory/ledger.mjs';
 import { studio, assertNoRawXss } from './studio-testkit.mjs';
 import * as library from '../../local/studio/pages/library.mjs';
@@ -64,6 +64,25 @@ test('capacity: default 200, raised on demand, never below live facts, guard fol
   assert.equal(await code(commitProposal(db, writer, { collection: 'shared', proposal_id: p206.proposal_id }, 'put')), 'CAPACITY_REACHED');
   // Another collection keeps the default.
   assert.equal(await getCollectionCapacity(db, LOCAL_OWNER, 'aurora'), 200);
+});
+
+test('M10: capacity getter surfaces storage errors, setter counts occupancy atomically and stays aligned with the guard', async () => {
+  const missing = { prepare: () => ({ bind() { return this; }, first: async () => { throw new Error('no such table: memory_collection_settings'); } }) };
+  assert.equal(await getCollectionCapacity(missing, LOCAL_OWNER, 'shared'), 200);
+  const busy = { prepare: () => ({ bind() { return this; }, first: async () => { throw new Error('SQLITE_BUSY: database is locked'); } }) };
+  await assert.rejects(getCollectionCapacity(busy, LOCAL_OWNER, 'shared'), /SQLITE_BUSY/);
+
+  // Two expired-by-time heads: valid_facts would be 0, but the SQL guard counts occupancy = 2.
+  await propose('expired-1', { valid_from: '2020-01-01T00:00:00Z', expires_at: '2021-01-01T00:00:00Z' });
+  const [p1] = await listPending(db);
+  await approve(db, p1, owner);
+  await propose('expired-2', { valid_from: '2020-01-01T00:00:00Z', expires_at: '2021-01-01T00:00:00Z' });
+  const [p2] = await listPending(db);
+  await approve(db, p2, owner);
+  assert.equal(await code(setCollectionCapacity(db, owner, { collection: 'shared', capacity: 1 })), 'CAPACITY_BELOW_LIVE');
+  assert.equal(await getCollectionCapacity(db, LOCAL_OWNER, 'shared'), 200);
+  const raised = await setCollectionCapacity(db, owner, { collection: 'shared', capacity: 2 }, 4321);
+  assert.deepEqual(raised, { collection: 'shared', capacity: 2, live_facts: 2, updated_at_ms: 4321 });
 });
 
 test('capacity: a database created with the old fixed guard gets the configurable guard on open', async () => {
@@ -153,6 +172,30 @@ test('external signer: failures and malformed output are EXTERNAL_SIGNER_FAILED;
     assert.throws(() => createCommandSigner({ key_id: keyId, ...bad }), error => error instanceof MemoryError && error.code === 'INVALID_ARGUMENTS');
   }
   assert.throws(() => createCommandSigner({ key_id: 'nope', command: process.execPath }), error => error.code === 'INVALID_KEY_ID');
+});
+
+test('M09: external signer receives a minimal environment and bounded arguments', async () => {
+  const pair = await generateOwnerKeyPair();
+  const jwkFile = join(dir, 'env-helper-key.json');
+  await writeFile(jwkFile, JSON.stringify(pair.private_jwk));
+  const script = await helper('env-sign.mjs', `if (process.env.FICTIONAL_SIGNING_SECRET || process.env.SHARED_MEMORY_KEY_PASSPHRASE || process.env.SHARED_MEMORY_SYNC_TOKEN) process.exit(5);\n${SIGNER_JS}`);
+  const previous = process.env.FICTIONAL_SIGNING_SECRET, prevPass = process.env.SHARED_MEMORY_KEY_PASSPHRASE, prevToken = process.env.SHARED_MEMORY_SYNC_TOKEN;
+  process.env.FICTIONAL_SIGNING_SECRET = 'fictional-secret-that-must-not-leak';
+  process.env.SHARED_MEMORY_KEY_PASSPHRASE = 'fictional-env-passphrase-must-not-leak';
+  process.env.SHARED_MEMORY_SYNC_TOKEN = 'fictional-env-token-must-not-leak';
+  try {
+    const signer = createCommandSigner({ key_id: pair.key_id, command: process.execPath, args: [script, jwkFile] });
+    const signature = await signer.sign('c'.repeat(64));
+    assert.equal(await verifyChainHashSignature(pair.public_jwk, 'c'.repeat(64), signature), true);
+  } finally {
+    if (previous === undefined) delete process.env.FICTIONAL_SIGNING_SECRET; else process.env.FICTIONAL_SIGNING_SECRET = previous;
+    if (prevPass === undefined) delete process.env.SHARED_MEMORY_KEY_PASSPHRASE; else process.env.SHARED_MEMORY_KEY_PASSPHRASE = prevPass;
+    if (prevToken === undefined) delete process.env.SHARED_MEMORY_SYNC_TOKEN; else process.env.SHARED_MEMORY_SYNC_TOKEN = prevToken;
+  }
+  const invalid = fn => assert.throws(fn, e => e instanceof MemoryError && e.code === 'INVALID_ARGUMENTS');
+  invalid(() => createCommandSigner({ key_id: pair.key_id, command: process.execPath, args: Array.from({ length: 65 }, () => 'x') }));
+  invalid(() => createCommandSigner({ key_id: pair.key_id, command: process.execPath, args: ['x'.repeat(4097)] }));
+  invalid(() => createCommandSigner({ key_id: pair.key_id, command: process.execPath, timeoutMs: 120001 }));
 });
 
 test('external signer: a signature from the wrong key is refused, never stored', async () => {

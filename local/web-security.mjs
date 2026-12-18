@@ -91,10 +91,21 @@ export async function readLimitedText(request, maxBytes) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function openInBrowser(url, { onError } = {}) {
+// B3: the browser launch receives a minimal, compatible environment and never secrets (passphrase, sync token).
+const BROWSER_ENV_ALLOW = ['PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'LC_CTYPE',
+  'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
+  'XDG_CURRENT_DESKTOP', 'DESKTOP_SESSION', 'SystemRoot', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA'];
+
+export function minimalBrowserEnvironment(source = process.env) {
+  const env = {};
+  for (const key of BROWSER_ENV_ALLOW) if (typeof source?.[key] === 'string') env[key] = source[key];
+  return env;
+}
+
+export function openInBrowser(url, { onError, env = minimalBrowserEnvironment() } = {}) {
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
-  const browser = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+  const browser = spawn(cmd, args, { detached: true, stdio: 'ignore', env });
   browser.once('error', () => onError?.());
   browser.unref();
 }
@@ -108,7 +119,7 @@ export function openInBrowser(url, { onError } = {}) {
 export async function startEphemeralServer({ createApp, maxBodyBytes = 256 * 1024, tooLarge = { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, text: 'Request too large.' },
   failure = { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, text: 'Operation could not finish. Reload to check the current state.' },
   denied = { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, text: 'Request not allowed.' },
-  idleMs = 15 * 60 * 1000, sigint = true } = {}) {
+  idleMs = 15 * 60 * 1000, sigint = true, onClose = null } = {}) {
   let app, server, timer, closing = false, doneResolve, forceTimer;
   const done = new Promise(resolve => { doneResolve = resolve; });
   /**
@@ -120,6 +131,7 @@ export async function startEphemeralServer({ createApp, maxBodyBytes = 256 * 102
     closing = true;
     clearTimeout(timer);
     process.removeListener('SIGINT', close);
+    try { onClose?.(); } catch { /* cleanup must not block shutdown */ }
     server.close(() => { if (forceTimer) clearTimeout(forceTimer); doneResolve(); });
     server.closeIdleConnections?.();
     // Safety net only: a client that keeps a connection open must not leave the process waiting forever.

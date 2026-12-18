@@ -3,6 +3,7 @@ import { resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { assertTrackedPackageDocs, verifyPackageArchive } from './check-package.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const excluded = new Set(['node_modules', '.git', '.artifacts', '.wrangler', '.cache']);
@@ -41,6 +42,7 @@ for (const path of files) {
     }
   }
 }
+assertTrackedPackageDocs(root);
 const manifest = JSON.parse(await readFile(resolve(root, 'fixtures/manifest.json'), 'utf8'));
 for (const [name, digest] of Object.entries(manifest.files)) {
   const actual = createHash('sha256').update(await readFile(resolve(root, name))).digest('hex');
@@ -58,4 +60,5 @@ for (const name of bundles.filter(name => name.endsWith('.js'))) {
 }
 console.log(JSON.stringify({ checked_files: files.length, fixture_hashes: 'pass',
   schema: 'pass', markdown_links: 'pass', public_bundle_boundary: 'pass',
-  known_sensitive_patterns: 'pass', independent_security_audit: false }));
+  known_sensitive_patterns: 'pass', independent_security_audit: false,
+  npm_archive: verifyPackageArchive(root) }));

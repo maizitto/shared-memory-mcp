@@ -35,9 +35,13 @@ deletion without the change being detectable.
   - canonical purge input `{kind:'purge', owner_id, collection_id, fact_id, last_version, purged_by,
     purged_at_ms, prev_hash}` hashed to the purge `chain_hash`; receipt and purge attestations share one
     `seq` sequence per owner/collection;
-  - v2 signature envelopes: the ES256 signature covers the 64-hex SHA-256 of canonical
-    `{v:2, kind:'receipt'|'purge', chain_hash, seq, key_id, alg:'ES256', signed_at_ms}`, binding the signature
-    to the sequence position, key, algorithm and signing time;
+  - v2 signature envelopes: the ES256 signature covers the 64-hex SHA-256 of canonical JSON. A purge envelope is
+    `{v:2, kind:'purge', chain_hash, seq, key_id, alg:'ES256', signed_at_ms}`; a receipt envelope additionally binds
+    `prev_hash`, `owner_id`, `collection_id`, `request_id`, `proposal_id`, `approval_id`, `fact_id`, `operation`,
+    `version` and `committed_at_ms` (in that order) so redacted history keeps authenticated provenance. `digest` and
+    `actor` are bound through `chain_hash`. Earlier hash-only or compact v2 receipt signatures do not verify
+    (`SIGNATURE_INVALID`, no automatic fallback); unsigned 0.8.0 histories are unaffected and re-attesting old
+    signatures would need an explicit provenance-preserving migration, which is not implemented;
   - ES256 key generation, JWK import/export and envelope signing/verification;
   - owner key registration, listing and revocation;
   - `attachReceiptAttestation`, `attachPurgeAttestation`, `verifyCollectionChain` and
@@ -132,19 +136,32 @@ after the receipts it follows.
   transparency log and no independent external security audit.
 - `strict` treats unsigned legacy receipts as failures. Existing 0.8.0 databases start with unsigned history;
   they remain readable in `off`/`advisory` and become fully `verified` only as new signed receipts accumulate or
-  after an explicit migration decision. There is no bulk signing command for historical receipts yet, and legacy
-  unsigned purges are reported as `UNSIGNED_PURGE` until re-attested where possible.
+  after an explicit migration decision. The offline N5 command `migrate-legacy` verifies legacy hash-only and
+  compact-v2 receipt archives with an external trusted public key + independently supplied fingerprint. A write-free
+  `--preview` shows exact contents, provenance and `proposal_digest` plus a canonical `review_digest`; applying
+  requires `--review-digest` matching a fresh preview (or API `migrateLegacyArchive(..., { reviewDigest })`) and a
+  boolean approval flag is refused. After the digest check it replays canonical contents into a new database with
+  fresh owner approvals and current-v2 signatures (manifest records old provenance; original archive untouched).
+  Archive replacement after review, including recomputed unsigned content, fails with `REVIEW_DIGEST_MISMATCH`
+  before target/key creation. It never auto-falls back or promotes weak provenance; purged content stays only in the
+  preserved source archive, and legacy unsigned purges are still reported as `UNSIGNED_PURGE` until handled explicitly.
 - External signer registration remains programmatic (`registerExternalSignerKey`; no `keys` CLI subcommand),
   and the Touch ID / Secure Enclave helper source has no command-line entry point or UI registration flow and is
-  not exercised by Node CI.
+  not exercised by Node CI. The command receives a minimal allowlisted environment (no passphrase or token
+  variables), bounded arguments and a bounded KDF cost read from the key file; effective key-file permissions are
+  checked, and interactive passphrase prompts do not echo input.
+- Signature compatibility: hash-only v1 signatures and the earlier compact v2 receipt envelope are intentionally
+  incompatible with the current receipt envelope and fail verification. There is no automatic fallback or bulk
+  migration command; preserving old provenance would require a separate verified procedure. Databases created by
+  0.8.0 have no signatures to migrate, only unsigned history reported as `UNSIGNED_RECEIPT`.
 - The passphrase may come from `SHARED_MEMORY_KEY_PASSPHRASE`, which is visible to processes that can inspect the
   environment. Without the environment variable the CLI prompts in a terminal.
 - Stored metadata (ids, versions, timestamps, sources, payload text) is not encrypted. Signatures prove
   integrity and authorship by the registered key, not confidentiality.
 
-Tests: [attestation.test.mjs](../test/memory/attestation.test.mjs),
-[local-attestation.test.mjs](../test/memory/local-attestation.test.mjs),
-[studio-evolution.test.mjs](../test/memory/studio-evolution.test.mjs).
+Tests in the repository: [attestation.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/attestation.test.mjs),
+[local-attestation.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/local-attestation.test.mjs),
+[studio-evolution.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/studio-evolution.test.mjs).
 
 ## 2. Evidence-bound memory and drift detection
 
@@ -176,7 +193,8 @@ export/import and sync conflict payloads keep them as well.
 
 `local/witnesses.mjs` evaluates workspace witnesses against a local directory. Paths are workspace-relative and
 cannot be absolute, contain backslashes, `..` or empty segments. Symlinks that resolve outside the workspace
-are refused, non-regular files are refused and reads are capped at 1 MiB. Each witness reports
+are refused, non-regular files are refused, and the opened descriptor itself is validated and read in bounded
+chunks capped at 1 MiB (no check-then-reopen window). Each witness reports
 `status: 'ok' | 'drifted' | 'unverifiable'` with a reason and optional observed value.
 
 - CLI: `shared-memory verify-evidence [--workspace DIR] [--collection ...] [--json]` exits 1 on any drift;
@@ -185,7 +203,7 @@ are refused, non-regular files are refused and reads are capped at 1 MiB. Each w
 - Layout: `npm run eval:evidence -- --check` on fictional Aurora fixtures reports **9/9 true positives,
   precision 1.00, recall 1.00, 0 false positives**. Eight workspace witnesses across eight facts: 4 ok,
   4 drifted, 0 unverifiable. Dependency drift: 3; active supersedes: 1; explicit contradictions: 1; clean facts
-  drifted: 0. See [evidence fixtures](../evals/evidence/corpus.json) and [runner](../evals/evidence/run.mjs).
+  drifted: 0. See the [evidence fixtures](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/evidence/corpus.json) and [runner](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/evidence/run.mjs) in the repository.
 
 ### Honest limits
 
@@ -198,9 +216,9 @@ are refused, non-regular files are refused and reads are capped at 1 MiB. Each w
 - A drifted witness does not by itself mean a fact is wrong — code may legitimately have changed. Review the
   reason and update or supersede the fact through the normal approval flow.
 
-Tests: [evidence.test.mjs](../test/memory/evidence.test.mjs),
-[local-witnesses.test.mjs](../test/memory/local-witnesses.test.mjs),
-[cli-evolution.test.mjs](../test/memory/cli-evolution.test.mjs).
+Tests in the repository: [evidence.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/evidence.test.mjs),
+[local-witnesses.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/local-witnesses.test.mjs),
+[cli-evolution.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/cli-evolution.test.mjs).
 
 ## 3. Calibrated abstention
 
@@ -252,8 +270,8 @@ Answerable questions left with no result by the calibrated policy: 1 on holdout 
 - Calibration requires a representative development set of negatives for the target corpus; the published
   labels were not edited to fit the policy.
 
-Runner: [abstention.mjs](../evals/retrieval/abstention.mjs); baseline context in
-[retrieval evaluation](retrieval-evaluation.md) and [Holdout v3](../evals/retrieval/v3/README.md).
+Runner: [abstention.mjs in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/abstention.mjs); baseline context in
+[retrieval evaluation](retrieval-evaluation.md) and [Holdout v3 in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/README.md).
 
 ## 4. Bitemporal reads, context compiler and local usage telemetry
 
@@ -287,9 +305,12 @@ fact can be inspected in history or by an owner with `include_deleted`, but ordi
 absent. Times are compared with millisecond storage precision; clock order within the same millisecond is
 resolved by version ordering, not by an external ledger.
 
-Tests: [bitemporal.test.mjs](../test/memory/bitemporal.test.mjs).
+Tests in the repository: [bitemporal.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/bitemporal.test.mjs).
 
 ### Dependency-aware context compiler
+
+`findRelations` indexes facts by shared term and normalized text instead of comparing every pair, so candidate
+generation stays near-linear for collections with mostly unrelated facts while producing the same relations.
 
 `src/memory/context.mjs` now resolves `depends_on` links transitively when candidate facts carry them. It uses
 the pure `resolveDependencyClosure` in `src/memory/evidence.mjs` (depth limit 8), orders dependencies before
@@ -315,8 +336,8 @@ imported by the public Worker and never synchronized.
 - This is operational telemetry, not a security signal and not an eval of relevance. It records that a fact
   was returned, not that an assistant used or believed it. Clearing the table or the database resets it.
 
-Tests: [local-usage.test.mjs](../test/memory/local-usage.test.mjs),
-[living.test.mjs](../test/memory/living.test.mjs).
+Tests in the repository: [local-usage.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/local-usage.test.mjs),
+[living.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/living.test.mjs).
 
 ## 5. Zero-trust local/cloud signed sync
 
@@ -369,8 +390,11 @@ contains a signed purge event). Body and response handling never logs the bearer
 - `validateRemoteUrl` requires `https://` or plain `http://` only on loopback, and rejects credentials, query
   strings and fragments;
 - requests have a 20-second timeout, refuse redirects and bound responses to 8 MiB real bytes (streamed);
-- `pullSignedDelta` verifies and applies locally before returning; `pushSignedDelta` exports attested receipts
-  and signed purge events and sends them for re-verification by the remote;
+- `pullSignedDelta` verifies and applies locally before returning; an empty page must confirm the requested
+  cursor and cannot claim `has_more`, and the reported `last_seq` must match the last entry;
+- `pushSignedDelta` exports attested receipts and signed purge events, trims the page prefix when the JSON body
+  would exceed the Worker's 512 KiB limit (marking `has_more`), validates and whitelists the remote apply result
+  even on HTTP 200, and reports the receiver-confirmed `last_seq` (with `sent_last_seq` for the attempted end);
 - `ownerId` (CLI `--owner-id`) overrides the owner identity in the local principal so a local database holding
   the cloud owner's ledger can push/pull under that same signed owner; the default is the local owner;
 - the bearer token is accepted only as a non-empty single-line string and is never included in errors.
@@ -390,6 +414,31 @@ shared-memory sync --remote <url> [--direction pull|push|both] [--since-seq N] [
   variable named by `--token-env` (default `SHARED_MEMORY_SYNC_TOKEN`). If no token is available the command
   exits with code **2** and a clear message that names the variable, never a secret. The token is never printed.
 - `--json` prints the pull/push result (both under `{ pull, push }` when direction is `both`).
+- A push validates that the receiver's confirmed `last_seq` cannot exceed the prefix actually sent
+  (and `sent_last_seq` is derived from the entries in the POST body), validates/whitelists the
+  remote result even on HTTP 200, and trims oversized pages to the 512 KiB body limit.
+- **M02 verified resume:** each entry is applied in one canonical batch, and a retry of a page
+  after a failure re-verifies already-applied receipts and attestations. Matching entries are
+  skipped idempotently; a missing attestation is reinstalled when its chain position is free, and
+  any mismatched receipt/attestation pair is refused with `SYNC_CONFLICT` before writing.
+
+### Explicit fork reconciliation (M01)
+
+Divergent chains are never silently merged or rewritten. The safe recovery protocol is explicit:
+
+1. Choose an authoritative replica and export its verifiable archive
+   (`exportVerifiableCollection` / offline `backup-verifiable`).
+2. Restore that archive into a fresh replica (`restoreVerifiableCollection` / `restore-verifiable`),
+   which verifies every signature and chain link first.
+3. Call `proposeReconcileFromSource(db, principal, { source, local, collection })` with the old
+   divergent replica's logical export. Local-only or changed facts become **pending proposals**
+   against the verified source head (`expected_version` comes from the source head, not 0); local
+   purged facts are skipped with an explicit reason.
+4. After the owner approves the proposals, the new successor receipt chains onto the verified
+   source tip (`required_successor_seq = source_tip_seq + 1`) and pushes cleanly to the source.
+
+This replaces the old repeated conflict halt with a verifiable source of record plus owner
+review; it never edits existing chain links and cannot resurrect purged text.
 
 The receiving database must already trust the owner's public key under the same `owner_id`: the CLI uses the
 strict default `trustRegisteredKeysOnly: true`, so register the public key on the destination first (or use
@@ -410,11 +459,23 @@ the same owner key registration flow). Tests cover this with a fresh local datab
 - The CLI syncs one collection per invocation and is not scheduled automatically. The Worker route is opt-in via
   `MEMORY_SYNC_ENABLED`, and clients need the dedicated `memory:sync` scope plus per-collection grants; tests
   ran against local workerd/D1 and a local HTTP harness, not a production cloud deployment.
+- **M04 independent completeness checkpoint:** `sync --checkpoint FILE` (or `--anchor-seq`/`--anchor-hash`) supplies
+  a trusted `shared-memory-sync-checkpoint-v1` tip `seq`/`chain_hash` bound to `owner_id`/`collection`. The client
+  pulls page by page and verifies the signed chain prefix through the anchor, ignoring `has_more`/`tip_hash` claims
+  and treating empty/non-progress pages before the anchor as `unverified` (`ANCHOR_NOT_REACHED`), hash disagreement
+  as `unverified` (`ANCHOR_MISMATCH`), and missing checkpoints as `not_verified` (`NO_TRUSTED_ANCHOR`). Even a
+  verified anchor proves only the prefix through that checkpoint: events after it, or events a peer withholds, remain
+  unknown and absence of unknown events is explicitly unprovable.
+- **H2 peer onboarding:** `keys export-public [key-id] [--out FILE]` writes a public-only
+  `shared-memory-public-key-v1` record with a full SHA-256 public-JWK fingerprint; `keys trust --public-key FILE
+  --fingerprint HEX [--owner-id ID]` refuses missing/mismatched fingerprints and private material, returns
+  idempotently for an already registered key without resetting revocations, and changes no owner/grants/scopes.
+  Revocation remains `keys revoke`; owner-bound trust is required for sync.
 - Signed purge events propagate the deletion and remove text on the receiver (and require `memory:purge` on the
   receiving side), but they cannot erase copies already exported or backed up elsewhere.
 
-Tests: [sync.test.mjs](../test/memory/sync.test.mjs), [workerd sync tests](../test/workerd/sync.test.mjs),
-[cli-sync.test.mjs](../test/memory/cli-sync.test.mjs).
+Tests in the repository: [sync.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/sync.test.mjs), [workerd sync tests](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/workerd/sync.test.mjs),
+[cli-sync.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/cli-sync.test.mjs).
 
 ## 6. Layered memory overlays and Git-backed team ledger
 
@@ -444,6 +505,8 @@ order and canonical timestamps (plus optional `links` and `witnesses`). The file
 Request review.
 
 - `shared-memory git export [--out <file>] [--collection <name>]` writes the ledger (stdout without `--out`).
+  Export/diff compare every non-deleted head, including expired or not-yet-valid facts, so a ledger change to an
+  inactive fact is proposed against its real `version` rather than `expected_version=0`.
 - `shared-memory git diff --in <file> [--collection <name>] [--json]` compares a ledger with the local approved
   facts, reporting added, updated, removed and unchanged.
 - `shared-memory git import --in <file> [--collection <name>] [--json]` turns ledger differences into **pending
@@ -455,9 +518,9 @@ repository and its collaborators. The JSONL format carries no signatures; authen
 and the approval step, not from receipt attestation. Import is collection-scoped and whole-snapshot; Git merges
 are normal text merges, with proposal review as the safety step.
 
-Tests: [layers.test.mjs](../test/memory/layers.test.mjs),
-[git-ledger.test.mjs](../test/memory/git-ledger.test.mjs),
-[cli-evolution.test.mjs](../test/memory/cli-evolution.test.mjs).
+Tests in the repository: [layers.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/layers.test.mjs),
+[git-ledger.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/git-ledger.test.mjs),
+[cli-evolution.test.mjs](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/test/memory/cli-evolution.test.mjs).
 
 ## 7. Configurable collection capacity
 
@@ -478,6 +541,9 @@ and `shared-memory status` sums and displays the actual configured capacity per 
 200. Studio Overview/Settings and save checks, the MCP `CAPACITY_REACHED` wording, and the legacy local
 trigger upgrade all follow the configured value. The derived lexical index snapshot covers the whole collection
 capacity (tested at 202 facts with capacity 350), not a fixed 201-fact limit.
+The setter enforces occupancy (all non-deleted heads, the same predicate as the SQL guard) in one update statement
+and reports `live_facts`; the CLI capacity view also reports `valid_facts` for facts active now. The getter falls
+back to 200 only when the additive settings table is absent; other storage errors are surfaced.
 
 Honest limits: raising capacity in the cloud increases per-request query and data volumes, so keep an eye on D1
 free-plan limits. Multiple collections can be configured independently, but each remains bounded at 10,000 live
@@ -524,7 +590,44 @@ native SQLite and local workerd/D1; cloud behavior, latency and cost are unmeasu
 external security audit; the Touch ID / Secure Enclave helper is not exercised by Node CI and external signer
 registration is programmatic.
 
-## 9. Command reference (new in 0.9.0)
+## 9. Hardening follow-up (Astra M01–M14)
+
+- **M01/M02** sync reconciliation and verified page resume as described in section 5; page apply
+  remains entry-batched (each entry is one canonical batch), so a crash can leave a verified
+  prefix, which retries skip/reconcile idempotently rather than duplicating.
+- **M12** verifiable recovery archive and CLI (`backup-verifiable`, `restore-verifiable`,
+  `verify-verifiable`) distinct from the logical package, reconstructing public keys, receipts,
+  attestations and capacity without exporting private material; lexical rebuild drains beyond
+  201 ticks up to the configured capacity.
+- **M13** bounded per-request work: `findRelations` uses normalized-text groups for identical pairs
+  and shared-term pair buckets for every non-identical relation (which requires at least two shared
+  terms), with hard caps on compared pairs (200,000), index entries (200,000) and results (1,000).
+  Small/medium sets stay exact and keep the original `{duplicates, conflicts}` shape; when a cap is
+  reached the result carries `partial: true`, `reason`, `compared_pairs` and `limits`, and Doctor /
+  Studio Overview / Health display an explicit partial warning (Doctor `summary.relations_incomplete`)
+  instead of claiming an all-clear. A 10,000-fact set sharing one common term now returns exactly no
+  relations without enumerating 49,995,000 pairs; 10,000 identical facts stop at the result cap and
+  10,000 facts sharing two non-relating terms stop at the pair cap. The old dense reproduction was
+  re-run under `--max-old-space-size=256`: exit 0 instead of the previous exit 134 OOM.
+  `listFactsAsOf` pushes validity/deletion/purge and `LIMIT limit+1` into one SQL statement, and
+  Studio Overview defers full chain verification above 2,000 facts (`OVERVIEW_VERIFY_FACT_LIMIT`)
+  with an explicit `deferred` status. Sol's 10k fixture re-check under 256 MiB measured Doctor
+  ~103–188 ms warm/cold, Overview ~132–167 ms, as-of ~0.6–3 ms and empty as-of ~9–11 ms on Darwin
+  arm64 Node 22.22.2. Measurements are synthetic and do not qualify production cloud latency.
+- **M14** `package.json` lists tracked `docs/` files explicitly instead of the whole directory;
+  `npm pack --dry-run` docs inventory is tested against `git ls-files docs` so untracked local/user
+  files are not shipped. `npm run check` enforces the explicit tracked-docs whitelist.
+- **Passaggio 8 follow-up:** H2 CLI peer onboarding (`keys export-public`/`keys trust` with explicit
+  fingerprint and owner-bound registration), M04 independent sync checkpoints with explicit
+  `not_verified`/`unverified`/`verified_to_anchor` states (pages bounded to the requested prefix even on
+  peer overrun; halt, non-verified/incomplete local chain never verify at seq>0), M09 real PTY regression
+  for the hidden passphrase prompt (positive and Ctrl-C cancellation without echo/leak), and N5 offline
+  explicit two-step `migrate-legacy --preview` + `--review-digest` (or API `previewLegacyMigration` +
+  `migrateLegacyArchive({ reviewDigest })`) with distinct legacy provenance, external trusted key, owner
+  re-approval and a fresh current-v2 chain; original evidence is preserved and post-review archive
+  substitution is refused. The N5 procedure and limits are documented in [recovery](recovery.md).
+
+## 10. Command reference (new in 0.9.0)
 
 | Command | Purpose |
 | --- | --- |

@@ -5,7 +5,7 @@
  */
 import { installSchema } from '../../../src/memory/schema.mjs';
 import { installReviewSchema } from '../../../src/memory/review/schema.mjs';
-import { registerOwnerKey, verifyCollectionChain } from '../../../src/memory/attestation.mjs';
+import { registerOwnerKey, revokeOwnerKey, verifyCollectionChain } from '../../../src/memory/attestation.mjs';
 import { handleMemoryRoute } from '../../../src/memory/review/facade.mjs';
 import { hash } from '../../../src/memory/ledger.mjs';
 
@@ -56,12 +56,21 @@ export default {
         await registerOwnerKey(env.DB, KEY_REGISTRAR, { key_id: input.key_id, public_jwk: input.public_jwk, label: 'fictional sync key' });
         return json({ registered: true });
       }
+      if (input.action === 'revoke_key') {
+        return json(await revokeOwnerKey(env.DB, KEY_REGISTRAR, { key_id: input.key_id }, input.now ?? Date.now()));
+      }
+      if (input.action === 'legacy_revoke_key') {
+        await env.DB.prepare('UPDATE memory_attestation_keys SET revoked_at_ms=? WHERE owner_id=? AND key_id=? AND revoked_at_ms IS NULL')
+          .bind(input.now, OWNER, input.key_id).run();
+        return json({ legacy_revoked: true });
+      }
       if (input.action === 'state') {
         const count = async t => (await env.DB.prepare(`SELECT COUNT(*) n FROM ${t}`).first()).n;
         const text = (await env.DB.prepare('SELECT payload_json FROM memory_versions ORDER BY fact_id').all()).results.map(r => JSON.parse(r.payload_json).content);
         const { status, verified_count, unsigned_count } = await verifyCollectionChain(env.DB, OWNER, 'shared');
         return json({ facts: await count('memory_facts'), versions: await count('memory_versions'), receipts: await count('memory_receipts'),
-          attestations: await count('memory_receipt_attestations'), purge_attestations: await count('memory_purge_attestations'), text, status, verified_count, unsigned_count });
+          attestations: await count('memory_receipt_attestations'), purge_attestations: await count('memory_purge_attestations'),
+          key_revocations: await count('memory_attestation_key_revocations'), text, status, verified_count, unsigned_count });
       }
       return json({ error: 'unknown action' }, 400);
     }

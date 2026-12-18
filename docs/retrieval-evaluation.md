@@ -7,7 +7,7 @@ This page describes how it is produced.
 
 ### Corpus
 
-[`evals/retrieval/corpus.json`](../evals/retrieval/corpus.json) holds 45 invented
+[`evals/retrieval/corpus.json` in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/corpus.json) holds 45 invented
 facts about fictional projects, teams and preferences, written in English. Two
 have a corrected history, so an obsolete version exists. Four more must never be
 returned: one deleted, one valid only from 2999, one expired in 2021 and one
@@ -70,26 +70,26 @@ recall@3 and MRR nearly coincide. The difference between modes is whether the
 fact is found at all.
 
 The run is deterministic: no timings, no dates, ties broken by fact ID.
-[`results.json`](../evals/retrieval/results.json) keeps the calibration grid,
+[`results.json` in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/results.json) keeps the calibration grid,
 per-split and per-category metrics and the IDs each mode returned for each
 question. `npm run eval -- --check` reruns everything and fails if that file or
 either README table differs.
 
 ### Embedding models
 
-[`vectors.bge-m3.json`](../evals/retrieval/vectors.bge-m3.json) holds BGE-M3,
+[`vectors.bge-m3.json` in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/vectors.bge-m3.json) holds BGE-M3,
 the model of the cloud deployment, run locally from the official ONNX export in
 `BAAI/bge-m3` (`onnx/model.onnx`, `onnx/model.onnx_data`, `tokenizer.json`):
 one text per call, the dense `sentence_embedding` output, which is the
-L2-normalized first-token (CLS) state. [`embed_bge_m3.py`](../evals/retrieval/embed_bge_m3.py)
+L2-normalized first-token (CLS) state. [`embed_bge_m3.py` in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/embed_bge_m3.py)
 reproduces it with onnxruntime on a CPU and records the sha256 of each model
 file in its output. The committed file was computed on 6 December 2026 on macOS
 (arm64) with onnxruntime 1.31.0.
 
-[`vectors.minilm.json`](../evals/retrieval/vectors.minilm.json) holds the vectors
+[`vectors.minilm.json` in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/vectors.minilm.json) holds the vectors
 of `paraphrase-multilingual-MiniLM-L12-v2` at a pinned revision, from its
 quantized ONNX export: one text per call, attention-mask mean pooling, L2
-normalization. [`embed_minilm.py`](../evals/retrieval/embed_minilm.py) reproduces
+normalization. [`embed_minilm.py` in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/embed_minilm.py) reproduces
 them after downloading the two pinned files; it checks their sha256.
 
 The cloud deployment serves BGE-M3 through Workers AI, whose numerics can differ
@@ -116,6 +116,156 @@ checks every vector like the Worker adapter does and writes
 - Thresholds are chosen on 27 development questions; a deployment should choose
   its own on its own data.
 - No latency, CPU, database-operation or cost measurement.
+
+## Offline abstention experiments (not promoted)
+
+`npm run eval:abstention -- --check` evaluates the actual opt-in `abstention-v1` search path, including
+offline-gate and derived-index parity. Its historical checks are unchanged: v3 Recall@3 drops from 0.9961
+to 0.8672, which fails the historical recall guard, even though abstention rises from 20/52 to 28/52.
+Neither experiment below is imported by the runtime. They do not alter grants, canonical hydration,
+exact-ID handling, dependencies or Worker code. Evidence is from native in-memory SQLite with fictional
+data, fixture vectors and simulated identity; not live inference or a cloud observation.
+
+The independent fictional corpus was expanded in [calibration/corpus.json in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/calibration/corpus.json)
+with paired positive and hard-negative questions: the same topic/entity asking a present property versus a
+different or absent property, across Italian, French, Spanish and German, with typos, short and indirect prompts.
+Topics are split before any choice: calibration uses `harbor, ridge, verde, lantern, orchard` (47 questions:
+25 answerable, 22 negative); validation uses the unseen topics `vesper, mira, quill, tamsin` (40 questions: 20
+answerable, 20 negative). BGE-M3 vectors are precomputed in `calibration/vectors.bge-m3.json` with the same
+pinned model hashes as the published fixtures; labels and text were frozen before any vector or search run, and
+Holdout v3 facts/questions were never read for tuning. Holdout v3 has only its `holdout-v3` split, so it provides
+no development partition.
+
+The support-score policy (`abstention-experiment-v1`) scores each non-exact candidate separately with relative
+features instead of a weak-margin veto:
+
+- semantic similarity and similarity above the query's median semantic score;
+- normalised lexical support ratio when the lexical channel found the candidate;
+- length-weighted informative query-term coverage and candidate-set IDF-weighted coverage (exact or one-edit
+  typo matches for terms of at least five characters).
+
+Candidates above the calibrated support threshold are kept; exact-ID candidates always pass. Selection is
+deterministic over 4,032 grid policies, maximising mean per-topic abstention with zero recall loss in every
+calibration topic. Validation was checked before the earlier final holdout measurement; on validation topics the
+support policy kept Recall@3 at 1.000 (20/20) while abstaining 12/20 = 0.600 (Wilson 95% 0.387–0.781); the
+pre-existing development-selected v1 policy kept 0.900 recall (18/20) with 13/20 abstention on the same topics.
+
+Frozen policy SHA-256: `ee18547e8af9263e7ded7d390629d107274c0297ede039a82278033fbf1ce3a0`.
+
+```json
+{"supportThreshold":0.74,"supportSimilarityWeight":1,"supportInformativeWeight":0,"supportRareWeight":0.1,"supportLexicalWeight":0.05,"supportMarginWeight":1}
+```
+
+Previously recorded results (Hybrid BGE-M3, up to 5 results; baseline similarity threshold 0.5, no policy;
+raw similarity 0.4 + frozen experiment policy). The isolated runner below replays this policy without
+reselecting it:
+
+| Set | Mode | Recall@3 | Abstained | Abstention Wilson 95% CI | Leaked |
+| --- | --- | ---: | ---: | ---: | ---: |
+| development v2 (27) | Baseline | 1.000 | 3/5 | 0.231–0.882 | 0 |
+| development v2 (27) | Experiment | 0.864 | 4/5 | 0.376–0.964 | 0 |
+| calibration v1 (47) | Baseline | 1.000 | 1/22 | 0.008–0.218 | 0 |
+| calibration v1 (47) | Experiment | 1.000 | 14/22 | 0.430–0.803 | 0 |
+| validation v1 (40) | Baseline | 1.000 | 0/20 | 0.000–0.161 | 0 |
+| validation v1 (40) | Experiment | 1.000 | 12/20 | 0.387–0.781 | 0 |
+| holdout v2 (27) | Baseline | 0.955 | 2/5 | 0.118–0.769 | 0 |
+| holdout v2 (27) | Experiment | 0.773 | 4/5 | 0.376–0.964 | 0 |
+| holdout v3 (180) | Baseline | 0.996 | 20/52 | 0.265–0.520 | 0 |
+| holdout v3 (180) | Experiment | 0.875 | 30/52 | 0.442–0.701 | 0 |
+
+The experiment is **not promoted**: although validation preserved recall with 60% abstention, the final
+Holdout measurement fails the restored historical Recall@3 guards (holdout v2 0.773 and holdout v3 0.875, both
+below baseline minus 10 points) and both additive targets (holdout v3 abstention 30/52 = 57.7% < 80%, Recall@3
+0.875 < 0.95). Zero leaks hold. Neither the pre-existing runtime policy nor its historical checks or recorded
+0.9 report have been changed. Limits: the
+fictional calibration/validation topics are authored alongside the policy and do not cover the holdout
+distribution; candidate-level lexical features cannot reliably distinguish all topical near misses from
+answerable paraphrases, and Wilson intervals assume independent questions.
+
+### Frozen answer-shape veto
+
+[Answer-shape in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/experiments/answer-shape.mjs) asks a different question: does any of the
+canonical retrieved texts contain the type of value or predicate the question asks for? For example, a count
+needs a number near the counted noun; a price needs currency or explicit free/no-charge language. Some request
+modifiers must occur in the same clause as the value. For supported yes/no predicates, an explicit negative
+statement can be evidence just as a positive statement can. The veto preserves the original ranks and passes
+exact IDs, unclassified constructions, and recognised compound questions unchanged. It neither finds additional
+facts nor proves entailment, entity identity, or absence.
+
+The calibration-only runner selected from 8,192 frame/modifier subsets, maximizing mean per-topic abstention
+with no Recall@3 loss on any calibration topic. Ties prefer more total abstentions, then fewer active frames.
+These are per-topic constraints on the same calibration set, not leave-one-topic-out training. The
+[policy and implementation hash in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/experiments/answer-shape.json) were frozen before the
+separate validation run; there was no reselection after validation or after the single aggregate holdout run.
+Both baseline and veto use Hybrid BGE-M3, threshold 0.5, at most five results.
+
+| Set | Baseline Recall@3 | Veto Recall@3 | Baseline abstained | Veto abstained (Wilson 95% CI) |
+| --- | ---: | ---: | ---: | ---: |
+| Calibration (47) | 1.0000 | 1.0000 | 1/22 | 18/22 (0.615–0.927) |
+| Separate validation (40) | 1.0000 | 1.0000 | 0/20 | 8/20 (0.219–0.613) |
+| Holdout v2 (27) | 0.9545 | 0.9545 | 2/5 | 2/5 (0.118–0.769) |
+| Holdout v3 (180) | 0.9961 | 0.9414 | 20/52 | 29/52 (0.423–0.684) |
+
+No measured leaks. The veto keeps the ungated v2 baseline but does not reproduce v1's 4/5 abstention on v2.
+On v3 it improves the recall/abstention balance over the recorded experiments without reaching either
+target: 0.9414 is below 0.95 and 29/52 is below 42/52 (stretch 45/52). It is not promoted. Calibration
+overstates transfer: validation gained only 8 abstentions without recall loss, and v3 gained 9 at a cost of
+7 full-recall equivalents on answerable queries (7/128). A valid answer can paraphrase an attribute or
+omit the expected surface format; an unrelated candidate can also carry a value of the right type. Next:
+evaluate relation–argument evidence (e.g. owner-approved typed attributes plus multilingual paraphrase
+coverage) on independently authored topic splits and new holdouts before considering a runtime policy.
+
+Reproduce without a model or network:
+
+```sh
+node --experimental-sqlite evals/retrieval/experiments/run.mjs calibration
+node --experimental-sqlite evals/retrieval/experiments/run.mjs validation
+node --experimental-sqlite evals/retrieval/experiments/run.mjs final
+# Replay the earlier frozen support-score policy, not the runtime:
+node --experimental-sqlite evals/retrieval/experiments/run.mjs final support-score
+```
+
+`final` prints aggregate results only and exits 1 if it misses the experimental targets. It is not a
+replacement for the runtime's historical `npm run eval:abstention -- --check`.
+
+## Answerability Engine prototype (0.9.1 work, isolated, not promoted)
+
+An offline, deterministic, model-free **Answerability Engine** prototype was added on the 0.9.1 work line and
+kept out of MCP, search, the Worker and every user-facing path. Contract, method, files and limits:
+[answerability-engine.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/docs/answerability-engine.md). It consumes only already-authorized canonical candidates
+and returns `supported | uncertain | abstained`; `uncertain` is neither a supported answer nor a correct
+abstention. Diagnostics contain counts/frame names/reason keys only (no query/candidate text or IDs), and
+`exact_id` candidates pass through unchanged. The future independent qualification protocol, schema and group
+split (minimum 1,200 questions, blind split sealed, not generated here) are in
+[answerability-benchmark-protocol.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/docs/answerability-benchmark-protocol.md).
+
+Calibration/validation measurements use only the topic-disjoint splits of
+[calibration/corpus.json in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/calibration/corpus.json) and their committed BGE-M3 vectors; Holdout
+v2/v3 were not opened or rerun for tuning. Existing frozen support-score and answer-shape policies were replayed
+only on those allowed splits with their unchanged frozen hashes. Evidence is native in-memory SQLite with
+fictional data, fixture vectors and simulated identity (not live inference or cloud).
+
+Strict metrics: effective supported Recall@3 counts only `status: "supported"` candidates (uncertain/abstained get
+zero recall); correct abstention counts only `status: "abstained"` on no-answer questions; uncertain is reported
+separately. Frozen engine policy hash: `6abf04e0ec5263eace5526fbc04dc16eb5da82effa766e3fa2e8b29e7ede5f8e`.
+
+| Split | Method | Effective Recall@3 | Correct abstention | Uncertain | False positives | Leaks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Calibration (47: 25/22) | Hybrid baseline | 1.000 | 1/22 (0.045) | 0 | 21 | 0 |
+| Calibration | Frozen support-score | 1.000 | 14/22 (0.636) | 0 | 8 | 0 |
+| Calibration | Frozen answer-shape | 1.000 | 18/22 (0.818) | 0 | 4 | 0 |
+| Calibration | Answerability Engine | 1.000 | 22/22 (1.000) | 0 | 0 | 0 |
+| Validation (40: 20/20) | Hybrid baseline | 1.000 | 0/20 (0.000) | 0 | 20 | 0 |
+| Validation | Frozen support-score | 1.000 | 12/20 (0.600) | 0 | 8 | 0 |
+| Validation | Frozen answer-shape | 1.000 | 8/20 (0.400) | 0 | 12 | 0 |
+| Validation | Answerability Engine | 0.700 | 19/20 (0.950) | 2 answerable / 0 negative | 1 | 0 |
+
+Calibration meets both combined targets (100% abstention, 1.000 supported Recall@3, zero leaks). Topic-disjoint
+validation reaches 95% abstention but only **0.700 effective Recall@3** (14/20 answerable supported; 2 answerable
+uncertain; 4 answerable abstained; 1 negative false positive; 6 false negatives; zero leaks), so the combined
+targets are **not met** and the prototype is **not promoted**. Validation is topic-disjoint but not an
+independent blind benchmark. Reproduce: `node --experimental-sqlite evals/retrieval/experiments/answerability-run.mjs calibration --check`
+and `... validation --check`.
 
 ## v1 runner: `npm run evaluate:retrieval`
 

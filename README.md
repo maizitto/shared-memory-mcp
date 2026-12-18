@@ -2,7 +2,7 @@
 
 **Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.9.0 · 0 runtime npm dependencies
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.9.0 (0.9.1 unreleased) · 0 runtime npm dependencies
 
 You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
 ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
@@ -92,9 +92,11 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
 | `doctor`, `changes`, `context` | [Living memory](docs/living-memory.md): read-only health check (duplicates, conflicts, stale), incremental changes, a context block within an estimated token budget |
 | `keys`, `verify` | [Signed ledger](docs/evolution-0.9.md): ES256 signing keys with a local keystore, automatic signing on approval and purge events, receipt/purge hash-chain verification (`--strict` fails on unsigned receipts or purges) |
+| `keys anchor <key-id> --fingerprint <sha256>` / `keys anchor-status <key-id>` | [Local anchors](docs/trust-anchors.md) (0.9.2, unreleased): pin a registered key using an independently checked fingerprint and full-digest confirmation in a terminal; inspect the pin separately from revocation |
 | `verify-evidence`, `as-of`, `layer`, `git` | [0.9 evolution](docs/evolution-0.9.md): evidence drift and workspace witnesses, bitemporal reads, layered overlays, deterministic Git team ledger (`export` / `diff` / `import`) |
 | `sync` | [Signed sync](docs/evolution-0.9.md): pull/push attested receipts and signed purge events with a `/memory/sync` endpoint (dedicated `memory:sync` scope); token from env or file, never printed |
 | `purge <id>` | Erase a fact for good |
+| `sign-now <request-id>` | Attest ONE existing committed non-attested receipt with a local file key from an interactive terminal (no new version/receipt, no batch/MCP/web/env passphrase); full content, provenance and digest are shown before explicit digest confirmation |
 
 ## Local or cloud
 
@@ -114,8 +116,14 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - **Local mode protects against assistants that only speak MCP.** They have no approve tool and no approval scope. It
   does not protect against an assistant that also has a shell on your machine (Claude Code, Codex can run commands as
   you): it could open the SQLite file or run `review`. `review` refuses to run without an interactive terminal, which
-  stops accidents, not a determined process. If that matters to you, use the cloud mode, where approval is a GitHub
-  login in your browser that the assistant does not hold.
+  stops accidents, not a determined process. Against an assistant that uses only MCP, approval is a real boundary:
+  there is no MCP tool to approve. Against a program that runs as your same operating-system user and has shell
+  access, local mode is not a boundary: that program can read and write the database and the key files. What Shared
+  Memory guarantees in that case is making tampering visible. Facts approved without your signature appear as
+  `unsigned`. Facts signed with a key other than yours show a different fingerprint. An approval cannot be signed in
+  your name without your key's secret. The terminal check (`isTTY`) prevents accidental mistakes and is not a
+  protection. If that matters to you, use the cloud mode, where approval is a GitHub login in your browser that the
+  assistant does not hold.
 - **Local search is lexical out of the box.** It finds words (BM25) and IDs by default; paraphrases and cross-language queries need embeddings, either via optional local [Ollama](docs/local.md#search) (`--ollama bge-m3`) or in the cloud mode.
 - **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
   a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
@@ -124,15 +132,58 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
 
+## 0.9.1 — unreleased, in progress
+
+The next 0.9.1 batch is **not released yet** and is still on the working tree. It adds deterministic trust signals
+(`trust` evidence bundle and `contested` state; `supersedes` provisionally marks both facts contested), owner-bound
+sequence revocation, `advisory` local verification by default with mandatory signing when a local key is configured
+(`--unsigned` only for terminal review/set/purge; `review --web` rejects it, and Studio/`review --web` unlock an
+encrypted key with a hidden terminal prompt or stay read-only-safe when locked/no TTY, never unsigned), a deprecated
+environment passphrase policy (`--allow-env-passphrase`; the variable is removed from child environments), full key
+fingerprints in trust signals and aggregate unsigned/mode reporting in `doctor` and Studio Health, split into
+observed failures, intentional `--unsigned` and legacy/unknown/crash counts. The unlocked file signer has a
+dedicated session lifetime in `ui` and `review --web`: 10 minutes without an actual signature (configurable 1..60
+with `--session-idle-minutes`), a fixed 60-minute absolute limit from unlock, an explicit CSRF-protected "Block
+signing" action in Studio and web review, and disposal of the signer reference on server close/SIGINT. Timeout or
+block makes the session read-only immediately (every write refused, even when the key file is unencrypted) with
+no browser unlock and no automatic reopen; re-unlocking requires restarting from a terminal. GET and polling
+never refresh the signer session; external/hardware signers keep per-signature presence instead of a session
+timeout. The web UI's separate 15-minute idle timeout still stops the ephemeral server; it is distinct from the
+in-process signer session, and JavaScript cannot guarantee zeroizing every in-memory copy. Explicit local
+`sign-now` attests **one** existing committed non-attested receipt with a local file key unlocked only by a hidden
+terminal prompt: it reconstructs and shows the exact proposal/version/receipt content, provenance, links/witnesses
+and digest, requires typing the full digest, creates no new version/receipt, refuses purges, unreconstructible
+deletes, revocations, invalid timestamps and post-await races, and refuses conservatively when a late signature
+would make the seq-ordered sync delta non-reproducible on a replica. Verified signatures made more than 10 minutes
+after commit are marked `late_attestation: true`, an indicator only and not proof of re-approval. An internal
+opt-in JS bridge for the local `shared-memory-presence-signer-v1` protocol is available to trusted local callers
+(`local/presence-signer.mjs`): `authorize(P,D)` before a single-proposal approval/commit, `sign(R,E)` on the same
+helper process after, one signature, expected-key verification before attachment, timeouts/cancellation/kill
+cleanup, and explicit refusal of batch/edit/purge or generic-signer fallback. There is no CLI provisioning, no
+MCP/web executable selection and no real hardware activation until E2/E8 are available; see
+[presence signer](docs/presence-signer.md), [trust signals](docs/trust-signals.md) and [Studio](docs/studio.md).
+Release notes and verification counts will be recorded when the batch is closed and reviewed.
+
+### 0.9.2 preview: local key anchors
+
+Local MCP `serve` exposes `trust.anchored` and `trust.trusted_anchored`
+on verified reads in `advisory` and `strict` modes. Only the operator's
+terminal command can add a pin; this is not biometric presence. A restored
+database needs a new, explicit pin even if it reuses the same keystore.
+An anchor does not override revocation or protect against an attacker running
+as the same OS user. See [local anchors](docs/trust-anchors.md).
+Related operator guides: [encrypted collection recovery](docs/encrypted-recovery.md)
+and [signed revocation](docs/signed-revocation.md).
+
 ## What's new in 0.9.0
 
 Full engineering guide, recorded results and honest limits: [0.9 evolution](docs/evolution-0.9.md).
 
-- **Signed and tamper-evident ledger**: ES256 (P-256) signatures over a per-collection SHA-256 hash chain of canonical JSON inputs (`prev_hash` as the last field) with a v2 envelope binding `seq`, `key_id`, `alg` and `signed_at_ms`; signed purge events share the same sequence (`memory_purge_attestations`). Local keystore (mode 0600/0700, optional PBKDF2 + AES-256-GCM passphrase), pluggable signer contract (`local/keys.mjs`), external command signer bridge (`local/external-signer.mjs`) and a macOS Secure Enclave / Touch ID helper source for the same contract, `keys init|list|revoke`, and `verify [--strict]`. Normal `review`, `review --web`, Studio and CLI/Studio `purge` entry points sign automatically when an active key is configured. Reads support `off`, `advisory` and `strict` attestation modes; `strict` covers tools, resources, prompts and changes (`TAMPERED_RECORD` withholds altered or unsigned records, with blocked counts on filtered lists). External key registration is programmatic, the hardware helper is not exercised by Node CI, and whole-database replacement resistance and bulk signing of legacy receipts are not implemented yet. No independent external security audit.
+- **Signed and tamper-evident ledger**: ES256 (P-256) signatures over a per-collection SHA-256 hash chain of canonical JSON inputs (`prev_hash` as the last field) with a v2 envelope binding `seq`, `key_id`, `alg`, `signed_at_ms` and, for receipts, the redacted-history provenance metadata (`prev_hash`, owner, collection, request, proposal, approval, fact, operation, version, committed time); signed purge events share the same sequence (`memory_purge_attestations`). Earlier hash-only or compact receipt signatures do not verify and have no automatic fallback. Local keystore (mode 0600/0700, optional PBKDF2 + AES-256-GCM passphrase), pluggable signer contract (`local/keys.mjs`), external command signer bridge (`local/external-signer.mjs`) and a macOS Secure Enclave / Touch ID helper source for the same contract, `keys init|list|revoke`, and `verify [--strict]`. Normal `review`, `review --web`, Studio and CLI/Studio `purge` entry points sign automatically when an active key is configured. Reads support `off`, `advisory` and `strict` attestation modes; `strict` covers tools, resources, prompts and changes (`TAMPERED_RECORD` withholds altered or unsigned records, with blocked counts on filtered lists). External key registration is programmatic, the hardware helper is not exercised by Node CI, and whole-database replacement resistance and bulk signing of legacy receipts are not implemented yet. No independent external security audit.
 - **Evidence-bound memory and drift detection**: optional `links` (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) and deterministic `witnesses` (`fact_version`, workspace file/hash/JSON/substring checks) bound into the approval digest without changing legacy digests; terminal, web-review, Studio Inbox and cloud review previews show links and witnesses escaped before the digest; safe workspace evaluator; `verify-evidence`, `doctor --workspace` and `npm run eval:evidence -- --check` (9/9, precision 1.00, recall 1.00).
 - **Calibrated abstention**: opt-in, model-free policy for semantic/hybrid retrieval and `npm run eval:abstention`. On Holdout v2 it raises abstention from 2/5 to 4/5 with Recall@3 unchanged (0.955); on Holdout v3 it raises abstention from 20/52 to 28/52 but lowers Recall@3 from 0.996 to 0.867. The check reports that recall guard as failed rather than hiding the trade-off.
 - **Bitemporal reads and context compiler**: `as_of` (`valid_at` / `recorded_at`) on MCP `get_fact`/`list_facts` and `shared-memory as-of`; logically deleted facts are absent for `memory:read` callers, while an owner-side `include_deleted` option requiring `memory:approve` can inspect pre-delete history and is not exposed on MCP tools; transitive `depends_on` closure in `context` with a deterministic compile manifest; local-only usage telemetry (`doctor --usage`).
-- **Zero-trust signed sync**: opt-in Worker `/memory/sync` (`MEMORY_SYNC_ENABLED=true`) using `shared-memory-signed-delta-v1`; a replica peer needs the dedicated `memory:sync` scope plus per-collection grants. Every v2 signature, chain link and payload or purge hash is verified before any write, signed purge events remove text on receivers and require `memory:purge`, unsigned redacted history is refused, and divergent writes become pending `sync:conflict` proposals rather than overwrites. CLI `sync --remote ... [--direction pull|push|both] [--owner-id ID]` with token from `--token-file` or an env variable (never printed; missing token exits 2).
+- **Signed sync with pre-write verification**: opt-in Worker `/memory/sync` (`MEMORY_SYNC_ENABLED=true`) using `shared-memory-signed-delta-v1`; a replica peer needs the dedicated `memory:sync` scope plus per-collection grants. Every v2 signature, chain link and payload or purge hash is verified before any write, signed purge events remove text on receivers and require `memory:purge`, unsigned redacted history is refused, and divergent writes become pending `sync:conflict` proposals rather than overwrites. CLI `sync --remote ... [--direction pull|push|both] [--owner-id ID]` with token from `--token-file` or an env variable (never printed; missing token exits 2).
 - **Layered overlays and Git-backed team ledger**: `layer resolve` across an ordered collection stack with override provenance; deterministic `.memory/ledger.jsonl` via `git export|diff|import`, where import only creates pending proposals.
 - **Configurable collection capacity**: per-collection `memory_collection_settings` (default 200, up to 10,000) enforced by the ledger trigger and write path; CLI `capacity` shows or sets it, `status` displays the configured capacity, and the derived lexical index snapshot scales with the configured capacity rather than a fixed 201-fact limit.
 
@@ -144,7 +195,7 @@ Full engineering guide, recorded results and honest limits: [0.9 evolution](docs
 - A self-contained macOS app and DMG build (`scripts/build-macos-app.mjs`): SwiftUI + WKWebView wrapper with the official Node.js binary bundled, local ad hoc signature only, no Developer ID or notarization. It adds a native macOS menu bar template icon with real facts/pending counts, Open/Inbox/Health/Settings actions, hide-on-close/Cmd+W without quitting, Dock/menu reopen after idle, opt-in local notifications for new proposals (no automatic permission prompt), and Cmd+Q that stops only the app helper (never independent MCP stdio servers). The native wrapper hides Done while browser Studio keeps it. [macOS app guide](docs/macos-app.md).
 - Shared session security (`local/web-security.mjs`) now also backs `review --web`, whose routes and behavior are unchanged.
 - Self-hosted Inter Tight and IBM Plex Mono (OFL licenses in `licenses/`); no external requests.
-- Release post and split light/dark poster in [posts/0.8.0/linkedin-en.md](posts/0.8.0/linkedin-en.md), indexed in [posts/README.md](posts/README.md).
+- Release post and split light/dark poster in [posts/0.8.0/linkedin-en.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/posts/0.8.0/linkedin-en.md), indexed in [posts/README.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/posts/README.md).
 
 ## What's new in 0.7.0
 
@@ -191,7 +242,7 @@ Local mode (`bin/shared-memory.mjs`): SQLite file, stdio MCP server, terminal re
   deployment, runs locally from its official ONNX export; a smaller
   multilingual MiniLM shows how much the model choice matters. Their vectors
   are committed, so the eval needs no model or account.
-  [One command](evals/retrieval/embed-workers-ai.mjs) adds BGE-M3 as served by
+  [One command in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/embed-workers-ai.mjs) adds BGE-M3 as served by
   Workers AI in your Cloudflare account.
 
 The guide, the reusable prompt and the three runnable examples are unchanged.
@@ -201,9 +252,9 @@ The guide, the reusable prompt and the three runnable examples are unchanged.
 | If you want to… | Open |
 | --- | --- |
 | Use it with your assistants, on your computer, in two minutes | [Try it in two minutes](#try-it-in-two-minutes) and [local mode](docs/local.md) |
-| Understand the result without installing anything | [Three examples](examples/README.md) and [recorded output](examples/sample-output.json) |
-| Run the examples on your computer | [Step-by-step reproduction](REPRODUCE.md) |
-| Use a coding assistant to explore and adapt the project | [Copyable prompt](PROMPT.md) |
+| Understand the result without installing anything | [Three examples in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/README.md) and [recorded output in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/sample-output.json) |
+| Run the examples on your computer | [Step-by-step reproduction in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md) |
+| Use a coding assistant to explore and adapt the project | [Copyable prompt in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/PROMPT.md) |
 | Prepare your own cloud instance | [Deployment](docs/deployment.md) and [costs](docs/costs.md) |
 | See how the search modes compare | [Retrieval evals](#retrieval-evals-v2) and [method](docs/retrieval-evaluation.md) |
 | Read the internals | [Architecture](docs/architecture.md), [MCP clients](docs/clients.md) and [verification](docs/verification.md) |
@@ -329,7 +380,7 @@ write.
 The semantic demo uses **precomputed** MiniLM vectors over fictional text and a
 local test index. Its Italian semantic fixtures are retained with their original
 vectors. It runs no live inference and does not measure general retrieval quality.
-The [examples guide](examples/README.md) explains the expected results.
+The [examples guide in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/README.md) explains the expected results.
 
 ## Retrieval evals (v2)
 
@@ -470,12 +521,12 @@ Each cell shows macro recall@3 and abstentions on no-answer questions. Each pair
 
 The scale harness combines canonical reads across local SQLite shards of at most 180 facts and uses one global BM25 ranking and one global vector index per model. The same search code produced identical ranked IDs, methods and fallback flags for all 54 original questions in all seven modes when split into 15-fact shards. The service itself supports 200 live IDs per collection. Synthetic distractors repeat ten operational themes at 50 fictional sites. Authorship, topic repetition and simulated infrastructure limit generalization. Cloud capacity, latency, cost and answer generation remain unmeasured.
 
-[Full statistics and paired scores](evals/retrieval/v3/statistics.json) · [Per-question rankings](evals/retrieval/v3/observations.json) · [Distractor review](evals/retrieval/v3/distractor-review.md) · [Reproduction](evals/retrieval/v3/README.md)
+Repository sources: [Full statistics and paired scores](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/statistics.json) · [Per-question rankings](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/observations.json) · [Distractor review](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/distractor-review.md) · [Reproduction](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/README.md)
 <!-- holdout-v3:end -->
 
 ## A prompt to reproduce and adapt the project
 
-[PROMPT.md](PROMPT.md) contains a block to paste into a coding assistant after
+[PROMPT.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/PROMPT.md) contains a block to paste into a coding assistant after
 opening the repository. It asks the assistant to:
 
 1. Read the code and explain the information flow.
@@ -485,7 +536,7 @@ opening the repository. It asks the assistant to:
 
 The prompt works with the versioned source in this repository. Changes can be
 compared and behavior checked against the same examples. The full procedure is
-in [REPRODUCE.md](REPRODUCE.md).
+in [REPRODUCE.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md).
 
 ## A design choice to discuss
 
@@ -545,11 +596,11 @@ npm run check
 ```
 
 The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-runs on Ubuntu with Node 22.22.2: 355 native tests, 30 workerd tests, the SDK
+runs on Ubuntu with Node 22.22.2: native and workerd tests, the SDK
 demo, three scenarios, the v1 retrieval comparison, the v2 and living-memory eval checks, dry-run
-build and package checks. That check has not yet been observed on Ubuntu for 0.8.0.
-See [verification](docs/verification.md) for observed results, scope and the
-separate cloud and app rehearsals.
+build and package checks. Ubuntu CI was last observed passing for 0.7.0 and has not yet been
+observed for 0.9.0. See [verification](docs/verification.md) for the locally observed
+counts, scope and the separate cloud and app rehearsals.
 
 The workerd tests use temporary loopback ports and include a restart. GitHub
 identity and the vector backend are simulated. `build` uses `--dry-run`; `check`
@@ -570,7 +621,7 @@ remains unqualified.
 Approved facts can still carry prompt injection into a reading app. The tests
 show that the server never acts on stored text and that only the owner can
 approve; they cannot stop an app from following instructions it reads. See
-[SECURITY.md](SECURITY.md) for credential lifetimes and trust boundaries.
+[SECURITY.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md) for credential lifetimes and trust boundaries.
 
 ## References and contributions
 
@@ -589,4 +640,4 @@ Application code from the related projects is not included in this distribution.
 I am interested in discussing setup clarity, when shared memory helps across
 tools and which information is worth keeping. If you try the walkthrough, a
 reproducible example or an unclear setup step is useful feedback. See
-[CONTRIBUTING.md](CONTRIBUTING.md) to propose a change.
+[CONTRIBUTING.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/CONTRIBUTING.md) to propose a change.

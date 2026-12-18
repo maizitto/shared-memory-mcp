@@ -11,14 +11,34 @@ import { SCHEMA } from '../src/memory/schema.mjs';
 import { LEXICAL_SCHEMA } from '../src/memory/lexical-schema.mjs';
 import { RETENTION_SCHEMA } from '../src/memory/retention.mjs';
 import { ATTESTATION_SCHEMA } from '../src/memory/attestation-schema.mjs';
+import { GENESIS_HASH, verifyReceiptSnapshot } from '../src/memory/attestation.mjs';
 import { LOCAL_USAGE_SCHEMA } from './usage.mjs';
-import { identifier, MemoryError } from '../src/memory/ledger.mjs';
+import { LOCAL_SIGNING_TRACE_SCHEMA } from './signing-trace.mjs';
+import { identifier, isCurrent, MemoryError } from '../src/memory/ledger.mjs';
 
 /**
  * Local search reads the live facts, so there is no derived index to wait for. These triggers mark each committed
  * version as indexed (and its job done); otherwise every fact would report index_status "pending" for ever.
  * Local only: the cloud schema and the generated migrations are untouched.
  */
+// Point reads, latest-receipt checks and bounded trust metadata lookups.
+const LOCAL_RECEIPT_INDEX = 'CREATE INDEX IF NOT EXISTS local_receipts_by_fact ON memory_receipts(owner_id,collection_id,fact_id,version)';
+
+// Use the same JSON parser as fact views/digest verification. SQLite's JSON
+// lookup would choose a different occurrence of a duplicate member in a
+// directly edited row, potentially hiding an authenticated inbound conflict.
+function relationTargets(payloadJson, collection, conflictsOnly) {
+  const { links, witnesses } = JSON.parse(payloadJson);
+  const ids = [];
+  if (Array.isArray(links)) for (const l of links) {
+    if (typeof l?.target_id === 'string' && (!conflictsOnly || l.type === 'contradicts' || l.type === 'supersedes')) ids.push(l.target_id);
+  }
+  if (!conflictsOnly && Array.isArray(witnesses)) for (const w of witnesses) {
+    if (w?.kind === 'fact_version' && typeof w.fact_id === 'string' &&
+        (typeof w.collection !== 'string' || w.collection === collection)) ids.push(w.fact_id);
+  }
+  return JSON.stringify(ids);
+}
 const LOCAL_SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS local_fact_inserted AFTER INSERT ON memory_facts BEGIN
  UPDATE memory_facts SET indexed_version=NEW.version WHERE owner_id=NEW.owner_id AND collection_id=NEW.collection_id AND id=NEW.id;
@@ -123,6 +143,8 @@ export class LocalDb {
     this.raw.exec('PRAGMA busy_timeout=5000');
     if (path !== ':memory:') this.raw.exec('PRAGMA journal_mode=WAL');
     this.raw.exec('PRAGMA foreign_keys=ON');
+    this.raw.function('memory_local_current', { deterministic: true }, (payload_json, now) => Number(isCurrent({ payload_json }, now)));
+    this.raw.function('memory_local_targets', { deterministic: true }, relationTargets);
   }
 
   prepare(sql) {
@@ -154,8 +176,98 @@ export class LocalDb {
     } catch (error) { this.raw.exec('ROLLBACK'); throw error; }
   }
 
+  async currentFactPage(owner, collection, now, limit) {
+    return (await this.prepare(`SELECT f.*,v.payload_json,v.actor,v.recorded_at_ms FROM memory_facts f
+      JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+      WHERE f.owner_id=? AND f.collection_id=? AND f.deleted=0 AND memory_local_current(v.payload_json,?)
+      ORDER BY f.id LIMIT ?`).bind(owner, collection, now, limit).all()).results;
+  }
+
+  /** One fresh canonical snapshot: only displayed heads, their targets, and inbound conflict sources. */
+  async currentTrustRows(owner, collection, ids, targetIds, now) {
+    return (await this.prepare(`WITH wanted(id) AS (SELECT value FROM json_each(?3)),
+      displayed AS MATERIALIZED (
+        SELECT v.payload_json FROM wanted w CROSS JOIN memory_facts f ON f.owner_id=?1 AND f.collection_id=?2 AND f.id=w.id
+        CROSS JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+        WHERE f.deleted=0
+      ),
+      relevant(id) AS (
+        SELECT id FROM wanted
+        UNION SELECT value FROM json_each(?5)
+        UNION SELECT target.value FROM displayed d, json_each(memory_local_targets(d.payload_json,?2,0)) target
+        UNION SELECT f.id FROM memory_facts f
+          JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+          JOIN json_each(memory_local_targets(v.payload_json,?2,1)) target
+          WHERE f.owner_id=?1 AND f.collection_id=?2 AND f.deleted=0 AND target.value IN (SELECT id FROM wanted)
+      )
+      SELECT f.id,f.version,f.collection_id,v.payload_json FROM relevant r
+      CROSS JOIN memory_facts f ON f.owner_id=?1 AND f.collection_id=?2 AND f.id=r.id
+      CROSS JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+      WHERE f.deleted=0 AND memory_local_current(v.payload_json,?4)
+      ORDER BY f.id`).bind(owner, collection, JSON.stringify(ids), now, JSON.stringify(targetIds)).all()).results;
+  }
+
+  /** SQLite snapshot for an epoch-fenced page of current MCP facts. */
+  async readReceiptSnapshots(owner, collection, facts) {
+    const rows = (await this.prepare(`WITH wanted AS (
+      SELECT json_extract(value,'$[0]') AS id,json_extract(value,'$[1]') AS version FROM json_each(?3)
+    )
+    SELECT w.id,w.version,h.version AS head_version,h.deleted,v.operation AS version_op,
+      v.actor AS version_actor,v.recorded_at_ms,v.payload_json,
+      p.fact_id IS NOT NULL AS purged,
+      r.request_id,r.digest,r.proposal_id,r.approval_id,r.operation,r.actor,r.committed_at_ms,
+      a.seq,a.prev_hash,a.chain_hash,a.key_id,a.alg,a.signature_b64,a.signed_at_ms,
+      k.public_key_jwk,k.revoked_at_ms AS key_revoked,
+      kr.seq_revocation,kr.revoked_at_ms AS revocation_at,
+      kt.cutoff_seq,kt.cutoff_hash,
+      COALESCE(pr.chain_hash,pp.chain_hash) AS previous_hash,
+      (SELECT MAX(n.version) FROM memory_receipts n WHERE n.owner_id=?1 AND n.collection_id=?2 AND n.fact_id=w.id) AS max_receipt,
+      (SELECT MAX(n.version) FROM memory_versions n WHERE n.owner_id=?1 AND n.collection_id=?2 AND n.fact_id=w.id) AS max_version
+    FROM wanted w
+    LEFT JOIN memory_facts h ON h.owner_id=?1 AND h.collection_id=?2 AND h.id=w.id
+    LEFT JOIN memory_versions v ON v.owner_id=?1 AND v.collection_id=?2 AND v.fact_id=w.id AND v.version=w.version
+    LEFT JOIN memory_purges p ON p.owner_id=?1 AND p.collection_id=?2 AND p.fact_id=w.id
+    LEFT JOIN memory_receipts r ON r.owner_id=?1 AND r.collection_id=?2 AND r.fact_id=w.id AND r.version=w.version
+    LEFT JOIN memory_receipt_attestations a ON a.owner_id=?1 AND a.collection_id=?2 AND a.request_id=r.request_id
+    LEFT JOIN memory_attestation_keys k ON k.owner_id=?1 AND k.key_id=a.key_id
+    LEFT JOIN memory_attestation_key_revocations kr ON kr.owner_id=?1 AND kr.key_id=a.key_id
+    LEFT JOIN memory_attestation_revocation_thresholds kt ON kt.owner_id=?1 AND kt.key_id=a.key_id AND kt.collection_id=?2 AND kr.seq_revocation=1
+    LEFT JOIN memory_receipt_attestations pr ON pr.owner_id=?1 AND pr.collection_id=?2 AND pr.seq=a.seq-1
+    LEFT JOIN memory_purge_attestations pp ON pp.owner_id=?1 AND pp.collection_id=?2 AND pp.seq=a.seq-1
+    LIMIT ?4`)
+      .bind(owner, collection, JSON.stringify(facts.map(f => [f.id, f.version])), facts.length + 1).all()).results;
+    const byId = new Map(rows.map(row => [row.id, row]));
+    // A damaged/ambiguous ledger must not silently pick between duplicate receipts.
+    if (rows.length !== facts.length || byId.size !== facts.length) throw new Error('AMBIGUOUS_READ_SNAPSHOT');
+    const publicKeys = new Map(), fingerprints = new Map();
+    return {
+      byId,
+      async verify(row) {
+        // Same identifier/version checks as the point verifier, even for
+        // malformed head rows written outside the ledger.
+        identifier(owner); identifier(collection); identifier(row.id);
+        if (!Number.isSafeInteger(row.version) || row.version < 1) throw new MemoryError('INVALID_VERSION');
+        if (row.request_id === null) return { status: 'tampered', reason: 'UNATTESTED_HEAD' };
+        if (row.seq === null) return { status: 'unsigned', reason: 'UNSIGNED_RECEIPT' };
+        const { id, version, request_id, digest, proposal_id, approval_id, operation, actor, committed_at_ms,
+          seq, prev_hash, chain_hash, key_id, alg, signature_b64, signed_at_ms, public_key_jwk } = row;
+        return verifyReceiptSnapshot({
+          owner, version, includePayload: true, publicKeys, fingerprints,
+          receipt: { owner_id: owner, collection_id: collection, fact_id: id, version, request_id, digest, proposal_id, approval_id, operation, actor, committed_at_ms },
+          att: { seq, prev_hash, chain_hash, key_id, alg, signature_b64, signed_at_ms },
+          key: public_key_jwk === null ? null : { key_id, public_key_jwk, revoked_at_ms: row.key_revoked },
+          vrow: { operation: row.version_op, actor: row.version_actor, recorded_at_ms: row.recorded_at_ms, payload_json: row.payload_json },
+          prevChain: seq > 1 ? row.previous_hash : GENESIS_HASH,
+          revocation: row.seq_revocation === null ? null : { seq_revocation: row.seq_revocation, revoked_at_ms: row.revocation_at },
+          threshold: row.cutoff_seq === null ? null : { cutoff_seq: row.cutoff_seq, cutoff_hash: row.cutoff_hash },
+          readHead: () => ({ maxVersion: row.max_receipt, headVersion: row.head_version })
+        });
+      }
+    };
+  }
+
   async init() {
-    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA, LOCAL_USAGE_SCHEMA]) await this.prepare(sql).run();
+    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA, LOCAL_USAGE_SCHEMA, LOCAL_SIGNING_TRACE_SCHEMA]) await this.prepare(sql).run();
     // Databases created by 0.8.0 keep the old fixed guard (>=200) because CREATE TRIGGER IF NOT EXISTS preserves it.
     // Replace it atomically so there is never a window without a commit guard.
     const guard = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='memory_commit_guard'").get();
@@ -175,6 +287,8 @@ export class LocalDb {
         ...LOCAL_SCHEMA.map(sql => this.prepare(sql))
       ]);
     }
+    // Existing local stores already have the triggers, but may predate the lookup index.
+    await this.prepare(LOCAL_RECEIPT_INDEX).run();
     return this;
   }
 

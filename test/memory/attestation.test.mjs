@@ -90,8 +90,14 @@ test('register, list and revoke keys require approve scope and a matching thumbp
   assert.equal((await listOwnerKeys(db, OWNER)).length, 2);
   await assert.rejects(revokeOwnerKey(db, writerOnly, { key_id: k2.key_id }), error('FORBIDDEN'));
   await assert.rejects(revokeOwnerKey(db, owner, { key_id: 'k-missing' }), error('NOT_FOUND'));
-  assert.deepEqual(await revokeOwnerKey(db, owner, { key_id: k2.key_id }, 700), { key_id: k2.key_id, revoked_at_ms: 700, already_revoked: false });
-  assert.equal((await revokeOwnerKey(db, owner, { key_id: k2.key_id }, 800)).revoked_at_ms, 700);
+  assert.deepEqual(await revokeOwnerKey(db, owner, { key_id: k2.key_id }, 700), {
+    key_id: k2.key_id, revoked_at_ms: 700, already_revoked: false, revocation_mode: 'sequence',
+    thresholds: [{ collection_id: 'shared', cutoff_seq: 0, cutoff_hash: GENESIS_HASH }]
+  });
+  const again = await revokeOwnerKey(db, owner, { key_id: k2.key_id }, 800);
+  assert.equal(again.revoked_at_ms, 700);
+  assert.equal(again.already_revoked, true);
+  assert.equal(again.revocation_mode, 'sequence');
   assert.equal((await listOwnerKeys(db, 'owner-other')).length, 0);
 });
 

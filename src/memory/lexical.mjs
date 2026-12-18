@@ -1,7 +1,7 @@
 /** Exact normalized-word BM25 contract, shared by canonical fallback and derived statistics. */
 const STOP=new Set('a ad al alla alle allo agli ai anche che chi ci coi col come con da dal dalla dalle degli dei del della delle dello di dove e ed è era essere fa fare gli ha hai hanno i il in io la le lo ma mi ne nel nella nelle nello noi non o ogni per più quale quali quando quanto se si sia sono su sul sulla sulle tra un una uno voi the a an and or is of to for in how what when where'.split(' '));
 export const LEXICAL_POLICY='nfkd-it-word-bm25-v1';
-const normalized=text=>text.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('it');
+const normalized=text=>/^[\x00-\x7f]*$/.test(text) ? text.toLowerCase() : text.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('it');
 const WORDS=/[a-z0-9]+(?![\p{L}\p{N}])|[\p{L}\p{N}]+/gu;
 export const queryTerms=text=>[...new Set((normalized(text).match(WORDS)??[]).filter(t=>!STOP.has(t)))];
 export function documentStatistics(id,payload){
@@ -9,9 +9,9 @@ export function documentStatistics(id,payload){
  for(const word of words)frequencies[word]=(frequencies[word]??0)+1;
  return {length:words.length,frequencies};
 }
-export function queryDocument(row,terms,payload){
+const queryPattern=terms=>new RegExp('(?<![\\p{L}\\p{N}])(?:'+terms.join('|')+')(?![\\p{L}\\p{N}])','gu');
+export function queryDocument(row,terms,payload,wanted=queryPattern(terms)){
  const c=payload(row),text=normalized(row.id+' '+c.source+' '+c.content),frequency=new Map();
- const wanted=new RegExp('(?<![\\p{L}\\p{N}])(?:'+terms.join('|')+')(?![\\p{L}\\p{N}])','gu');
  for(const word of text.match(wanted)??[])frequency.set(word,(frequency.get(word)??0)+1);
  return {row,length:(text.match(WORDS)??[]).length,frequency};
 }
@@ -29,4 +29,9 @@ export function rankDocuments(docs,terms){
  }
  return results.sort((a,b)=>b.score-a.score||a.row.id.localeCompare(b.row.id));
 }
-export function lexicalRanks(rows,query,payload){const terms=queryTerms(query);return terms.length?rankDocuments(rows.map(row=>queryDocument(row,terms,payload)),terms):[];}
+export function lexicalRanks(rows,query,payload){
+ const terms=queryTerms(query);
+ if(!terms.length)return [];
+ const wanted=queryPattern(terms);
+ return rankDocuments(rows.map(row=>queryDocument(row,terms,payload,wanted)),terms);
+}

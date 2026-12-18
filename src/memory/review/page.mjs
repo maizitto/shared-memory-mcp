@@ -41,6 +41,13 @@ function evidenceSection(command) {
   return parts.join('');
 }
 
+function conflictSection(row) {
+  const conflicts = Array.isArray(row.explicit_conflicts) ? row.explicit_conflicts : [];
+  if (!conflicts.length) return '';
+  const items = conflicts.map(c => `<li>${esc(String(c.type ?? ''))} ${esc(String(c.direction ?? ''))} ${esc(String(c.target_id ?? ''))} (v${esc(String(c.target_version ?? '?'))})</li>`).join('');
+  return `<h4>Explicit conflict if approved</h4><p>Nothing changes while this proposal is pending. If approved, both facts show as contested until resolved by a normal versioned change or deletion.</p><ul>${items}</ul>`;
+}
+
 function versionLine(row) {
   const current = row.head_version === null ? 'none' : `v${row.head_version}${row.head_deleted ? ' (deleted)' : ''}`;
   return `from v${row.expected_version} to v${row.expected_version + 1}; current: ${current}`;
@@ -68,6 +75,7 @@ function card(row, csrf) {
 <p>Approving immediately saves this exact content. Rejecting immediately deletes the proposal text. Without a decision, the proposal expires and is deleted.</p>`;
   }
   return `<article id="p-${esc(row.id)}"><h3>${esc(row.collection_id)} / ${esc(row.fact_id)}: ${esc(kind)}</h3><dl>${details.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+${put ? conflictSection(row) : ''}
 ${put ? evidenceSection(command) : ''}
 ${put ? `<h4>Proposed content</h4><pre>${esc(command.content)}</pre>` : ''}
 ${head ? `<h4>${put ? 'Current content' : 'Content to be hidden'} (v${esc(row.head_version)})</h4><pre>${esc(head.content)}</pre>` : ''}

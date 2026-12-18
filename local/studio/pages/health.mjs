@@ -45,6 +45,7 @@ function report(r) {
   const c = r.collection, o = r.obsolescence;
   const simple = (list, cols, row) => tableWrap(cols, list.map(row));
   return `<article class="panel" aria-labelledby="h-${esc(c)}"><div class="panel-head"><h2 id="h-${esc(c)}">${text(c)}</h2><span class="mono small muted">${r.facts_checked} fact(s) checked</span></div>
+    ${r.partial ? `<p class="notice" role="note"><strong>Partial relation analysis.</strong> ${esc(String(r.reason ?? 'LIMIT'))}: ${esc(String(r.compared_pairs ?? 0))} pair(s) checked. Duplicate/conflict lists are incomplete; empty or short lists do not prove absence.</p>` : ''}
     ${Object.values(r.summary).every(n => n === 0) ? emptyState('No findings', 'Nothing to look at in this collection with these settings.') : ''}
     ${section(`dup-${esc(c)}`, 'Duplicates', r.duplicates.length, tableWrap(['Fact', 'Fact', 'Relation', 'Similarity'], pairRows(c, r.duplicates, false)))}
     ${section(`con-${esc(c)}`, 'Possible conflicts', r.conflicts.length, tableWrap(['Fact', 'Fact', 'Relation', 'Similarity', 'Why'], pairRows(c, r.conflicts, true)))}
@@ -75,7 +76,11 @@ export function mount(router, deps) {
       ${textInput({ id: 'stale', name: 'stale_days', type: 'number', value: stale || '180', label: 'Stale after (days)', attrs: 'min="1" max="3650" inputmode="numeric"' })}
       ${textInput({ id: 'expiring', name: 'expiring_days', type: 'number', value: expiring || '14', label: 'Expiring within (days)', attrs: 'min="1" max="3650" inputmode="numeric"' })}
       <button class="button button-dark">Check</button></form>`;
-    const body = `${form}${model ? `<p class="notice" role="note"><strong>Read-only.</strong> ${text(model.note)} Items are questions for you, not conclusions.</p>${model.reports.map(report).join('')}` : ''}`;
+    const a = model?.attestation;
+    const attestationSummary = a
+      ? `<p class="notice" role="note"><strong>Attestation verification: ${esc(a.mode)}.</strong> ${a.unavailable ? 'Receipt tables are not available in this file.' : `${a.unsigned_count} unsigned of ${a.receipt_count} receipt/purge event(s) (${a.signed_count} signed, signatures are checked by "shared-memory verify" and strict reads).`}${a.unsigned_count > 0 ? ` Unsigned breakdown: ${a.unsigned_observed_failure_count ?? 0} observed signing failure(s), ${a.unsigned_voluntary_count ?? 0} intentional CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/unknown (including a crash before the failure was recorded). They stay visible in advisory mode and strict mode blocks them.` : ''}</p>`
+      : '';
+    const body = `${form}${model ? `<p class="notice" role="note"><strong>Read-only.</strong> ${text(model.note)} Items are questions for you, not conclusions.</p>${attestationSummary}${model.reports.map(report).join('')}` : ''}`;
     return deps.render({ title: 'Health', section: 'health', index: '(04) Health', heading: 'Health',
       description: '<span class="marker">Hints, not verdicts.</span> Duplicates, possible conflicts and facts that may be out of date. Studio changes nothing here.', body, notice: noticeFrom(url.searchParams), error }, { status });
   });

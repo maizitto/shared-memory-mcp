@@ -4,7 +4,7 @@
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { MemoryError, MAX_CONTENT, authorize, identifier, strict, currentRows, isCurrent, proposeFact } from '../src/memory/ledger.mjs';
+import { MemoryError, MAX_CONTENT, authorize, identifier, strict, currentRows, proposeFact } from '../src/memory/ledger.mjs';
 import { LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
 
 export const GIT_LEDGER_FORMAT = 'shared-memory-git-ledger-v1';
@@ -144,7 +144,9 @@ export function parseGitLedger(jsonlText) {
 }
 
 async function approvedFacts(db, owner, collection) {
-  const rows = (await currentRows(db, owner, collection)).filter(row => isCurrent(row));
+  // M06: compare against every non-deleted head, including expired or not-yet-valid facts. Filtering by
+  // isCurrent() made an existing inactive head look new and produced expected_version=0 proposals.
+  const rows = await currentRows(db, owner, collection);
   return rows.map(row => canonicalFact(row)).sort((a, b) => cmp(a.id, b.id));
 }
 

@@ -190,3 +190,64 @@ test('CLI sync pushes signed receipts, pulls them into a clean database and veri
   assert.equal(missingRemote.status, 2);
   assert.match(missingRemote.stderr, /Usage: shared-memory sync/);
 });
+
+test('M04: CLI sync verifies completeness against a trusted checkpoint bound to owner/collection, including wrong hash/owner negatives', async () => {
+  const owner = ownerPrincipal({ collections: ['shared'] });
+  const sourcePath = join(dir, 'checkpoint-source.db');
+  const dbSource = await openLocalDb(sourcePath);
+  let key;
+  try {
+    key = await createLocalKey(dbSource, { keysDir, label: 'fictional checkpoint source key' });
+    const signer = await loadLocalSigner({ keysDir });
+    await setFactDirect(dbSource, { collection: 'shared', fact_id: 'checkpoint.fact', content: 'Fictional checkpoint fact.' }, owner, { signer });
+  } finally { dbSource.close(); }
+  await registerOwnerKey(remoteDb, owner, { key_id: key.key_id, public_jwk: key.public_jwk, label: 'fictional checkpoint source key' });
+  const push = await cli(['sync', '--db', sourcePath, '--collection', 'shared', '--remote', remoteUrl, '--direction', 'push', '--token-file', tokenFile, '--json']);
+  assert.equal(push.status, 0, push.stderr);
+  const tip = await verifyCollectionChain(remoteDb, 'local-owner', 'shared');
+  assert.equal(tip.tip_seq, 1);
+
+  const freshDb = async name => {
+    const path = join(dir, name);
+    const db = await openLocalDb(path);
+    try { await registerOwnerKey(db, owner, { key_id: key.key_id, public_jwk: key.public_jwk, label: 'fictional checkpoint source key' }); } finally { db.close(); }
+    return path;
+  };
+  const checkpoint = (overrides = {}) => {
+    const path = join(dir, `checkpoint-${Math.random().toString(36).slice(2)}.json`);
+    return writeFile(path, JSON.stringify({ format: 'shared-memory-sync-checkpoint-v1', owner_id: 'local-owner', collection: 'shared', seq: tip.tip_seq, chain_hash: tip.tip_hash, ...overrides })).then(() => path);
+  };
+
+  const dbB = await freshDb('checkpoint-pull.db');
+  const cp = await checkpoint();
+  const pulled = await cli(['sync', '--db', dbB, '--collection', 'shared', '--remote', remoteUrl, '--direction', 'pull', '--token-file', tokenFile, '--checkpoint', cp, '--json']);
+  assert.equal(pulled.status, 0, pulled.stderr);
+  const parsedPull = JSON.parse(pulled.stdout);
+  assert.equal(parsedPull.completeness.status, 'verified_to_anchor');
+  assert.equal(parsedPull.completeness.trusted_independently, true);
+  assert.equal(parsedPull.completeness.beyond_anchor, 'unknown');
+  assert.equal(parsedPull.completeness.absence_of_unknown_events, 'unprovable');
+  assert.equal(parsedPull.applied, 1);
+  // Without a checkpoint the CLI explicitly reports not_verified, never verified completeness.
+  const noAnchor = await cli(['sync', '--db', dbB, '--collection', 'shared', '--remote', remoteUrl, '--direction', 'pull', '--token-file', tokenFile, '--json']);
+  assert.equal(noAnchor.status, 0, noAnchor.stderr);
+  assert.equal(JSON.parse(noAnchor.stdout).completeness.status, 'not_verified');
+
+  const dbC = await freshDb('checkpoint-anchor-flags.db');
+  const flags = await cli(['sync', '--db', dbC, '--collection', 'shared', '--remote', remoteUrl, '--direction', 'pull', '--token-file', tokenFile, '--anchor-seq', String(tip.tip_seq), '--anchor-hash', tip.tip_hash, '--json']);
+  assert.equal(flags.status, 0, flags.stderr);
+  assert.equal(JSON.parse(flags.stdout).completeness.status, 'verified_to_anchor');
+
+  const wrongCollection = await checkpoint({ collection: 'other' });
+  const bound = await cli(['sync', '--db', dbB, '--collection', 'shared', '--remote', remoteUrl, '--direction', 'pull', '--token-file', tokenFile, '--checkpoint', wrongCollection, '--json']);
+  assert.equal(bound.status, 2);
+  assert.match(bound.stderr, /not bound to this owner\/collection/);
+
+  const dbD = await freshDb('checkpoint-wrong-hash.db');
+  const wrongHash = await checkpoint({ chain_hash: 'f'.repeat(64) });
+  const mismatch = await cli(['sync', '--db', dbD, '--collection', 'shared', '--remote', remoteUrl, '--direction', 'pull', '--token-file', tokenFile, '--checkpoint', wrongHash, '--json']);
+  assert.equal(mismatch.status, 1);
+  const parsedMismatch = JSON.parse(mismatch.stdout);
+  assert.equal(parsedMismatch.completeness.status, 'unverified');
+  assert.equal(parsedMismatch.completeness.reason, 'ANCHOR_MISMATCH');
+});

@@ -2,10 +2,12 @@
 import { createHash } from 'node:crypto';
 import { escapeHtml as esc } from '../src/platform/html.mjs';
 import { currentRows, isCurrent, factView, MAX_CONTENT } from '../src/memory/ledger.mjs';
+import { projectReadFacts } from '../src/memory/trust.mjs';
 import { parseOwnerCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { listPending, approve, reject, approveShown, reviseAndApprove, sanitize } from './review.mjs';
-import { loadLocalSigner } from './keys.mjs';
+import { resolveSigner as resolveLocalSigner } from './keys.mjs';
+import { createSignerSession, sessionForSigner } from './signer-session.mjs';
 import { createSessionGuard, safeEq, reviewCsp, startEphemeralServer, openInBrowser } from './web-security.mjs';
 
 export const LOCAL_STYLE = `:root{--paper:#fff;--wash:#f6f6f5;--ink:#0a0a0a;--ink-2:#333;--muted:#555;--line:#e4e4e4;--accent:#ff7300;--accent-ink:#b34f00;--accent-soft:#fff1e5;--radius:16px}
@@ -73,7 +75,14 @@ function evidenceBlock(command) {
   return parts.length ? `<div class="evidence">${parts.join('')}</div>` : '';
 }
 
-function renderPage({ collections, pending, facts, csrf, message }) {
+function conflictBlock(proposal) {
+  const conflicts = Array.isArray(proposal.explicit_conflicts) ? proposal.explicit_conflicts : [];
+  if (!conflicts.length) return '';
+  const items = conflicts.map(c => `<li>${esc(sanitize(String(c.type)))} ${esc(sanitize(String(c.direction)))} <strong>${esc(sanitize(String(c.target_id)))}</strong> (v${esc(String(c.target_version ?? '?'))})</li>`).join('');
+  return `<div class="notice"><strong>Explicit conflict if approved.</strong> The facts stay as they are now until you approve; after approval both will show as contested until resolved. <ul>${items}</ul></div>`;
+}
+
+function renderPage({ collections, pending, facts, csrf, message, sessionNotice = null, lockable = false }) {
   const cards = pending.map(p => {
     const c = p.command, put = c.operation === 'put';
     const badge = p.problem ? '<span class="status-pill pill-blocked">cannot apply</span>' : '<span class="status-pill pill-pending">pending</span>';
@@ -91,7 +100,7 @@ function renderPage({ collections, pending, facts, csrf, message }) {
     const controls = p.problem
       ? `<p class="mono">${esc(p.problem)}</p><div class="actions"><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>`
       : `<div class="actions"><form method="post" action="/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button-dark">Approve and save</button></form><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>${editBox}`;
-    return `<article class="panel"><div class="panel-head"><h3>${esc(c.fact_id)}</h3>${badge}</div>${meta}${body}${evidence}${controls}</article>`;
+    return `<article class="panel"><div class="panel-head"><h3>${esc(c.fact_id)}</h3>${badge}</div>${meta}${conflictBlock(p)}${body}${evidence}${controls}</article>`;
   }).join('');
 
   const byCol = Map.groupBy(pending.filter(p => !p.problem), p => p.collection);
@@ -100,7 +109,7 @@ function renderPage({ collections, pending, facts, csrf, message }) {
     return `<form method="post" action="/approve-all">${hidden({ csrf, collection: col })}${items}<button class="button-outline">Approve all ${esc(Math.min(list.length, 60))} in ${esc(col)}</button></form>`;
   }).join('');
 
-  const stored = facts.map(f => `<article class="panel"><div class="panel-head"><h3>${esc(f.collection)} / ${esc(f.id)}</h3><span class="status-pill pill-current">v${esc(f.version)} · ${esc(sanitize(f.actor))}</span></div><pre>${esc(sanitize(f.content))}</pre><div class="eyebrow">source: ${esc(sanitize(f.source))}</div></article>`).join('');
+  const stored = facts.map(f => `<article class="panel"><div class="panel-head"><h3>${esc(f.collection)} / ${esc(f.id)}</h3><span class="status-pill ${f.status === 'contested' ? 'pill-pending' : 'pill-current'}">v${esc(f.version)}${f.status === 'contested' ? ' · contested' : ''} · ${esc(sanitize(f.actor))}</span></div><pre>${esc(sanitize(f.content))}</pre><div class="eyebrow">source: ${esc(sanitize(f.source))}</div></article>`).join('');
 
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Shared Memory — Local Review</title><style>${LOCAL_STYLE}</style>
@@ -111,8 +120,12 @@ function renderPage({ collections, pending, facts, csrf, message }) {
       <h1>Shared Memory<i>.</i></h1>
       <p class="page-description"><span class="marker">Assistants propose, only you approve.</span> Changes write directly to your local SQLite file.</p>
     </div>
-    <form method="post" action="/close">${hidden({ csrf })}<button class="button-outline">Done (close server)</button></form>
+    <div class="actions">
+      ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button-outline">Block signing</button></form>` : ''}
+      <form method="post" action="/close">${hidden({ csrf })}<button class="button-outline">Done (close server)</button></form>
+    </div>
   </header>
+  ${sessionNotice ? `<p class="notice" role="note"><strong>Read-only session.</strong> ${esc(sessionNotice)}</p>` : ''}
   ${message ? `<p class="notice">${esc(message)}</p>` : ''}
   <h2>Pending proposals (${pending.length})</h2>
   ${pending.length ? cards : '<p class="muted">No waiting proposals.</p>'}
@@ -123,19 +136,44 @@ function renderPage({ collections, pending, facts, csrf, message }) {
 }
 
 /** Pure Request -> Response handler for local web review (testable without opening sockets). */
-export function createLocalReviewApp(db, { origin, collections, onClose, signer: givenSigner, keysDir, passphrase } = {}) {
+export function createLocalReviewApp(db, { origin, collections, onClose, signer: givenSigner, keysDir, sessionNotice = null,
+  session = null, now, inactivityMs, sessionIdleMs, absoluteMs } = {}) {
   const cols = parseOwnerCollections(collections);
   const principal = ownerPrincipal({ collections: cols });
   const guard = createSessionGuard({ cookieName: 'sm_local_review', origin });
   const { bootToken, csrf } = guard;
+  // File-backed signers given directly to review --web also get the session lifetime. External/hardware
+  // signers have no unlocked session and are never wrapped. A pre-built controller takes precedence.
+  let managedSession = session ?? (givenSigner ? sessionForSigner(givenSigner) : null);
+  if (!managedSession && givenSigner && typeof givenSigner.sign === 'function' && givenSigner.external !== true) {
+    managedSession = createSignerSession({ signer: givenSigner, now, inactivityMs: inactivityMs ?? sessionIdleMs, absoluteMs });
+  }
+  const sessionState = () => managedSession ? managedSession.status() : null;
+  const sessionNoticeNow = () => {
+    const state = sessionState();
+    if (state) return state.status === 'locked' ? `Signing is locked (${state.code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.` : null;
+    return typeof sessionNotice === 'function' ? sessionNotice() : sessionNotice;
+  };
+  const lockableNow = () => sessionState()?.status === 'unlocked';
 
-  // Optional receipt signing: an explicit signer wins, else the active unencrypted, unrevoked key of keysDir. None = unsigned, as before.
-  const resolveSigner = async () => {
-    let signer = givenSigner ?? null;
-    if (!signer && keysDir) { try { signer = await loadLocalSigner({ keysDir, passphrase }); } catch { signer = null; } }
-    if (!signer) return {};
-    const key = await db.prepare('SELECT revoked_at_ms FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(principal.owner_id, signer.key_id).first().catch(() => null);
-    return key && key.revoked_at_ms === null ? { signer } : {};
+  // D5(a)/D9: when a local key is configured, approval signing is mandatory (no silent unsigned fallback).
+  // There is no unsigned option for the web UI, even from tests: only terminal review/set/purge can use --unsigned.
+  const approvalOptions = async () => {
+    const signer = await resolveLocalSigner(db, { keysDir, owner: principal.owner_id, signer: givenSigner, ...(managedSession ? { session: managedSession } : {}) });
+    return { signer, ...(managedSession ? { session: managedSession } : {}) };
+  };
+  const lockedCodes = new Set(['PASSPHRASE_REQUIRED', 'INVALID_PASSPHRASE', 'SIGNER_UNAVAILABLE', 'SIGNER_FAILED', 'EXTERNAL_SIGNER_FAILED', 'SESSION_LOCKED', 'SESSION_EXPIRED']);
+  const failureMessage = error => {
+    if (error?.saved || error?.saved_written) {
+      return 'The change was saved, but its receipt could not be signed; the record is unsigned and is not a pending proposal. No automatic retry was performed.';
+    }
+    if (lockedCodes.has(error?.code)) {
+      return `Signing is locked or unavailable for this session (${error.code}); the change was not saved and nothing was changed. Restart review --web from a terminal and enter the key passphrase, or approve in the terminal.`;
+    }
+    if (error?.code === 'KEY_REVOKED') {
+      return 'The local signing key was revoked; the change was not saved and nothing was changed. Restart with another key or create a new one.';
+    }
+    return `Not saved${error?.code ? ` (${error.code})` : ''}. Nothing was changed.`;
   };
 
   const handler = async (request) => {
@@ -155,9 +193,12 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
     if (request.method === 'GET' && url.pathname === '/') {
       const pending = await listPending(db, principal);
       const facts = [];
-      for (const col of cols) facts.push(...(await currentRows(db, principal.owner_id, col)).filter(r => isCurrent(r)).map(factView));
+      for (const col of cols) {
+        const rows = (await currentRows(db, principal.owner_id, col)).filter(r => isCurrent(r));
+        facts.push(...await projectReadFacts(db, principal.owner_id, col, rows.map(factView), { rows }));
+      }
       const msg = url.searchParams.get('msg');
-      return new Response(renderPage({ collections: cols, pending, facts, csrf, message: msg }), { status: 200, headers: HEADERS });
+      return new Response(renderPage({ collections: cols, pending, facts, csrf, message: msg, sessionNotice: sessionNoticeNow(), lockable: lockableNow() }), { status: 200, headers: HEADERS });
     }
 
     if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
@@ -167,12 +208,21 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
     if (!guard.csrfOk(body)) return new Response('Invalid CSRF token.', { status: 403, headers: { 'cache-control': 'no-store' } });
 
     const redirectMsg = msg => new Response(null, { status: 303, headers: { location: `/?msg=${encodeURIComponent(msg)}`, 'cache-control': 'no-store' } });
+    if (url.pathname === '/lock') {
+      managedSession?.lock?.('explicit');
+      return redirectMsg('Signing locked for this session. Restart review --web from a terminal to unlock.');
+    }
+    if (url.pathname !== '/close' && managedSession) {
+      const state = managedSession.status();
+      if (state.status === 'locked') return redirectMsg(failureMessage({ code: state.code === 'SESSION_EXPIRED' ? 'SESSION_EXPIRED' : 'SESSION_LOCKED' }));
+    }
     const pending = await listPending(db, principal);
 
     if (url.pathname === '/approve') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
       if (!p || p.problem || !safeEq(p.digest, body.get('expected_digest'))) return redirectMsg('Proposal no longer available or digest changed.');
-      return redirectMsg(await approve(db, p, principal, await resolveSigner()));
+      try { return redirectMsg(await approve(db, p, principal, await approvalOptions())); }
+      catch (error) { return redirectMsg(failureMessage(error)); }
     }
     if (url.pathname === '/edit') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
@@ -183,7 +233,8 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
       if (!content || content.includes('\0') || content.length > MAX_CONTENT) {
         return redirectMsg('Enter 1 to ' + MAX_CONTENT + ' characters without null bytes. The proposal is unchanged.');
       }
-      return redirectMsg(await reviseAndApprove(db, p, content, principal, await resolveSigner()));
+      try { return redirectMsg(await reviseAndApprove(db, p, content, principal, await approvalOptions())); }
+      catch (error) { return redirectMsg(failureMessage(error)); }
     }
     if (url.pathname === '/reject') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
@@ -194,9 +245,11 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
       const col = body.get('collection');
       const items = new Set(body.getAll('item'));
       const matched = pending.filter(p => p.collection === col && !p.problem && items.has(`${p.id}:${p.digest}`));
-      const out = await approveShown(db, matched, principal, await resolveSigner());
-      const skipped = items.size - matched.length + out.skipped.length;
-      return redirectMsg(`Saved ${out.written.length}, approved but not written ${out.approved_not_written.length}, skipped ${skipped}.`);
+      try {
+        const out = await approveShown(db, matched, principal, await approvalOptions());
+        const skipped = items.size - matched.length + out.skipped.length;
+        return redirectMsg(`Saved ${out.written.length}, approved but not written ${out.approved_not_written.length}, skipped ${skipped}.`);
+      } catch (error) { return redirectMsg(failureMessage(error)); }
     }
     if (url.pathname === '/close') {
       onClose?.();
@@ -206,18 +259,23 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
   };
 
   handler.bootToken = bootToken;
+  handler.session = managedSession;
   return handler;
 }
 
 /** Start an ephemeral 127.0.0.1 HTTP server for interactive browser review; closes on Done or 15 min idle. */
-export async function startLocalWebReview(db, { collections, openBrowser = true, idleMs, signer, keysDir, passphrase } = {}) {
-  const server = await startEphemeralServer({
-    createApp: ({ origin, close }) => createLocalReviewApp(db, { origin, collections, onClose: close, signer, keysDir, passphrase }),
+export async function startLocalWebReview(db, { collections, openBrowser = true, idleMs, signer, keysDir, sessionNotice = null, ...sessionOptions } = {}) {
+  let server;
+  const disposeSession = () => { try { server?.app?.session?.dispose?.(); } catch { /* best effort */ } };
+  server = await startEphemeralServer({
+    createApp: ({ origin, close }) => createLocalReviewApp(db, { origin, collections, onClose: close, signer, keysDir, sessionNotice, ...sessionOptions }),
     maxBodyBytes: 96 * 1024, // allows for URL encoding of the full text plus form metadata
     tooLarge: { headers: HEADERS, text: 'Form too large.' },
     failure: { headers: HEADERS, text: 'Review could not finish. Refresh to check the current status before retrying.' },
-    ...(idleMs && { idleMs })
+    ...(idleMs && { idleMs }),
+    onClose: disposeSession
   });
+  server.done.then(() => server?.app?.session?.dispose?.());
   const openUrl = `${server.origin}/open/${server.app.bootToken}`;
   console.log(`Local web review listening on ${server.origin}\nOpen once in your browser:\n  ${openUrl}\nPress Ctrl+C or click "Done (close server)" to stop.`);
   if (openBrowser) openInBrowser(openUrl, { onError: () => console.error('Open the printed link manually.') });

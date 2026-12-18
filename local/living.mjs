@@ -3,10 +3,11 @@ import { currentRows } from '../src/memory/ledger.mjs';
 import { diagnoseCollection, DEFAULT_STALE_DAYS, DEFAULT_EXPIRING_DAYS } from '../src/memory/living.mjs';
 import { getMemoryChanges } from '../src/memory/changes.mjs';
 import { buildMemoryContext, DEFAULT_BUDGET_TOKENS } from '../src/memory/context.mjs';
-import { createLocalContext } from './runtime.mjs';
+import { createLocalContext, resolveLocalAttestationMode } from './runtime.mjs';
 import { evaluateCollectionWorkspaceWitnesses } from './witnesses.mjs';
 import { getUsageReport } from './usage.mjs';
 import { sanitize } from './review.mjs';
+import { loadSigningFailures } from './signing-trace.mjs';
 
 /** `--since` as typed: an ISO date/date-time, or a relative age such as 90m, 24h, 7d. */
 export function resolveSince(text, now = Date.now()) {
@@ -15,11 +16,57 @@ export function resolveSince(text, now = Date.now()) {
   return new Date(now - Number(m[1]) * { m: 60000, h: 3600000, d: 86400000 }[m[2]]).toISOString();
 }
 
+/**
+ * Read-only aggregate of signed/unsigned receipts and purges; never claims signatures were verified here.
+ * Unsigned items are split into observed post-commit signing failures (durable local trace), intentional
+ * --unsigned (approval/purge metadata) and legacy/unknown (including a crash before a trace could be written).
+ */
+async function attestationCounts(db, owner, collection) {
+  try {
+    const receiptTotal = Number((await db.prepare('SELECT COUNT(*) AS n FROM memory_receipts WHERE owner_id=? AND collection_id=?')
+      .bind(owner, collection).first())?.n ?? 0);
+    const unsignedReceipts = (await db.prepare(`SELECT r.request_id,r.actor,a.approved_by
+      FROM memory_receipts r
+      LEFT JOIN memory_receipt_attestations att ON att.owner_id=r.owner_id AND att.collection_id=r.collection_id AND att.request_id=r.request_id
+      LEFT JOIN memory_approvals a ON a.id=r.approval_id AND a.owner_id=r.owner_id AND a.collection_id=r.collection_id
+      WHERE r.owner_id=? AND r.collection_id=? AND att.request_id IS NULL`).bind(owner, collection).all()).results ?? [];
+    let purgeTotal = 0, unsignedPurges = [];
+    try {
+      purgeTotal = Number((await db.prepare('SELECT COUNT(*) AS n FROM memory_purges WHERE owner_id=? AND collection_id=?')
+        .bind(owner, collection).first())?.n ?? 0);
+      unsignedPurges = (await db.prepare(`SELECT p.fact_id,p.purged_by
+        FROM memory_purges p
+        LEFT JOIN memory_purge_attestations pa ON pa.owner_id=p.owner_id AND pa.collection_id=p.collection_id AND pa.fact_id=p.fact_id
+        WHERE p.owner_id=? AND p.collection_id=? AND pa.fact_id IS NULL`).bind(owner, collection).all()).results ?? [];
+    } catch { /* older schema without purge attestations */ }
+    const failures = await loadSigningFailures(db, owner, collection);
+    let observed = 0, voluntary = 0, unknown = 0;
+    for (const row of unsignedReceipts) {
+      const intentional = String(row.approved_by ?? '').endsWith(':unsigned') || String(row.actor ?? '').endsWith(':unsigned');
+      if (intentional) voluntary++;
+      else if (failures.receipt.has(row.request_id)) observed++;
+      else unknown++;
+    }
+    for (const row of unsignedPurges) {
+      if (String(row.purged_by ?? '').endsWith(':unsigned')) voluntary++;
+      else if (failures.purge.has(row.fact_id)) observed++;
+      else unknown++;
+    }
+    const total = receiptTotal + purgeTotal;
+    const unsigned = unsignedReceipts.length + unsignedPurges.length;
+    return {
+      receipt_count: total, signed_count: Math.max(0, total - unsigned), unsigned_count: unsigned,
+      unsigned_observed_failure_count: observed, unsigned_voluntary_count: voluntary, unsigned_legacy_unknown_count: unknown
+    };
+  } catch { return null; }
+}
+
 /** Only SELECTs: facts, versions, proposals and receipts are not modified. */
 export async function runDoctor(db, principal, collections, {
   staleDays = DEFAULT_STALE_DAYS, expiringDays = DEFAULT_EXPIRING_DAYS, now = Date.now(),
-  workspaceDir, includeUsage = false, unusedDays = 90
+  workspaceDir, includeUsage = false, unusedDays = 90, relationLimits, attestationMode
 } = {}) {
+  const mode = resolveLocalAttestationMode(db, attestationMode);
   const owner = principal.owner_id;
   const rowsByCollection = new Map();
   for (const col of collections) rowsByCollection.set(col, await currentRows(db, owner, col));
@@ -27,7 +74,7 @@ export async function runDoctor(db, principal, collections, {
   const reports = [];
   for (const col of collections) {
     const rows = rowsByCollection.get(col);
-    const report = diagnoseCollection(col, rows, { now, staleDays, expiringDays, allHeadsByCollection });
+    const report = diagnoseCollection(col, rows, { now, staleDays, expiringDays, allHeadsByCollection, relationLimits });
     if (workspaceDir) {
       const workspaceEvidence = await evaluateCollectionWorkspaceWitnesses(rows, { workspaceDir });
       report.workspace_evidence = workspaceEvidence;
@@ -40,6 +87,8 @@ export async function runDoctor(db, principal, collections, {
       report.summary.never_accessed = usage.never_accessed.length;
       report.summary.cold_facts = usage.cold_facts.length;
     }
+    const counts = await attestationCounts(db, owner, col);
+    report.attestation = { mode, ...(counts ?? { unavailable: true }) };
     reports.push(report);
   }
   return reports;
@@ -49,7 +98,8 @@ export function doctorText(reports) {
   const out = [];
   for (const r of reports) {
     const s = r.summary, total = Object.values(s).reduce((a, b) => a + b, 0);
-    out.push(`collection ${sanitize(r.collection)}: ${r.facts_checked} fact(s) checked, ${total ? `${total} finding(s)` : 'no findings'}`);
+    out.push(`collection ${sanitize(r.collection)}: ${r.facts_checked} fact(s) checked, ${total ? `${total} finding(s)` : 'no findings'}${r.partial ? ' [relations incomplete]' : ''}`);
+    if (r.partial) out.push(`  partial relation analysis (${sanitize(r.reason ?? 'LIMIT')}): ${r.compared_pairs ?? 0} pair(s) checked; duplicate/conflict lists below are incomplete, not proof of absence`);
     const pair = x => `${sanitize(x.a.id)} (v${x.a.version}) ~ ${sanitize(x.b.id)} (v${x.b.version})`;
     for (const d of r.duplicates) out.push(`  duplicate [${d.relation}, ${d.similarity}] ${pair(d)}`);
     for (const c of r.conflicts) out.push(`  possible conflict [${c.similarity}] ${pair(c)}: ${c.reasons.map(sanitize).join('; ')}`);
@@ -67,6 +117,17 @@ export function doctorText(reports) {
       }
       for (const x of r.evidence.explicit_contradictions ?? []) {
         out.push(`  explicit contradiction ${sanitize(x.fact_id)} ~ ${sanitize(x.target_id)} (v${x.target_version ?? '?'})`);
+      }
+    }
+    if (r.attestation) {
+      const a = r.attestation;
+      if (a.unavailable) out.push(`  attestation (${sanitize(a.mode)}): receipt table unavailable`);
+      else {
+        out.push(`  attestation (${sanitize(a.mode)}): ${a.unsigned_count} unsigned of ${a.receipt_count} receipt/purge event(s) (${a.signed_count} signed; signatures are checked by "shared-memory verify" and strict reads)`);
+        if (a.unsigned_count > 0) {
+          out.push(`    unsigned breakdown: ${a.unsigned_observed_failure_count} observed signing failure(s), ${a.unsigned_voluntary_count} intentional --unsigned, ${a.unsigned_legacy_unknown_count} legacy/unknown/crash`);
+          out.push('    observed failures have a local trace; intentional --unsigned is recorded in the approval/purge metadata; legacy/unknown also covers a crash before tracing');
+        }
       }
     }
     if (r.workspace_evidence) {

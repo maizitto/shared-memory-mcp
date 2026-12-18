@@ -8,6 +8,7 @@ import { primary } from '../../platform/d1.mjs';
 import { readBody } from '../../platform/http.mjs';
 import { authorize, approveAndWrite, cleanupExpiredProposals, hash, identifier, MemoryError, MAX_BATCH_APPROVALS } from '../ledger.mjs';
 import { purgeFact, discardProposal, exportCollection } from '../retention.mjs';
+import { findProposalConflicts, loadCurrentRowsForCollections } from '../trust.mjs';
 import { reviewConfig, reviewerPrincipal } from './identity.mjs';
 import { loginPage, signedInPage, messagePage, reviewPage, purgePage, STYLE_HASH } from './page.mjs';
 import { REVIEW_SESSION_TTL_MS, withinLifetime } from '../../platform/credentials.mjs';
@@ -102,7 +103,16 @@ export function createReviewApp(env, { githubFetcher = fetch, clock = Date.now }
       WHERE p.owner_id=? AND p.collection_id IN (${marks}) AND p.status IN ('pending','approved') AND p.expires_at_ms>?
       ${id ? 'AND p.id=?' : ''} ORDER BY p.created_at_ms, p.id LIMIT ${PAGE_SIZE + 1}`)
       .bind(principal.owner_id, ...principal.collections, now, ...(id ? [id] : [])).all()).results ?? [];
-    return rows.map(row => ({ ...row, approval_live: row.approval_expires_at_ms > now, blocked: blocked(row) }));
+    if (!rows.length) return [];
+    const rowsByCollection = await loadCurrentRowsForCollections(db, principal.owner_id, principal.collections, { now });
+    return rows.map(row => {
+      let explicit_conflicts = [];
+      if (row.operation === 'put') {
+        try { explicit_conflicts = findProposalConflicts(JSON.parse(row.payload_json), rowsByCollection.get(row.collection_id) ?? [], { now }); }
+        catch { explicit_conflicts = []; }
+      }
+      return { ...row, approval_live: row.approval_expires_at_ms > now, blocked: blocked(row), explicit_conflicts };
+    });
   }
   function blocked(row) {
     const current = row.head_version ?? 0;

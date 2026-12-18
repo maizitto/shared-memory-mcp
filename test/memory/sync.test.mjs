@@ -6,11 +6,13 @@ import { LocalDb } from '../../local/db.mjs';
 import {
   proposeFact, approveProposal, commitProposal, getFact, MemoryError,
 } from '../../src/memory/ledger.mjs';
-import { purgeFact } from '../../src/memory/retention.mjs';
+import { purgeFact, exportCollection } from '../../src/memory/retention.mjs';
+import { exportVerifiableCollection, restoreVerifiableCollection } from '../../src/memory/recovery/verifiable.mjs';
+import { proposeReconcileFromSource } from '../../src/memory/reconciliation.mjs';
 import {
   generateOwnerKeyPair, registerOwnerKey, attachReceiptAttestation, attachPurgeAttestation, verifyCollectionChain,
 } from '../../src/memory/attestation.mjs';
-import { pullSignedDelta } from '../../local/sync.mjs';
+import { pullSignedDelta, pushSignedDelta, fitSyncBundleToBodyLimit, MAX_SYNC_BODY_BYTES } from '../../local/sync.mjs';
 import { SYNC_BUNDLE_FORMAT, exportSignedDelta, applySignedDelta } from '../../src/memory/sync.mjs';
 
 const OWNER = 'owner-demo', COL = 'shared';
@@ -362,14 +364,144 @@ test('N3: a redacted receipt with a modified actor is refused', async () => {
   assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
 });
 
-test('M04: an empty page never advances the cursor, whatever last_seq claims', async () => {
+test('M04: an empty page must confirm the requested cursor and never claim more pages', async () => {
   const B = await createDb();
   const bogus = { format: SYNC_BUNDLE_FORMAT, owner_id: OWNER, collection: COL, since_seq: 0, last_seq: 99, tip_hash: '0'.repeat(64), has_more: false, keys: [], entries: [] };
+  await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq: 0,
+    fetchImpl: async () => new Response(JSON.stringify(bogus)) }), error('SYNC_TAMPERED'));
+  const valid = { ...bogus, last_seq: 0 };
   const r = await pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq: 0,
-    fetchImpl: async () => new Response(JSON.stringify(bogus)) });
+    fetchImpl: async () => new Response(JSON.stringify(valid)) });
   assert.equal(r.last_seq, 0);
   await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq: 0,
     fetchImpl: async () => new Response(JSON.stringify({ ...bogus, since_seq: 5 })) }), error('SYNC_TAMPERED'));
+  await assert.rejects(pullSignedDelta(B, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER, sinceSeq: 0,
+    fetchImpl: async () => new Response(JSON.stringify({ ...valid, has_more: true })) }), error('SYNC_TAMPERED'));
+  // A bundle that claims a final cursor different from its last entry is refused before writing.
+  const A = await createDb();
+  await writeSigned(A, put('r1', 'fact-a', 'Fictional alpha.'));
+  await writeSigned(A, put('r2', 'fact-b', 'Fictional beta.'));
+  const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  await assert.rejects(applySignedDelta(B, REVIEWER, { ...bundle, last_seq: 99 }), error('SYNC_TAMPERED'));
+});
+
+test('M03/M04: push trims oversized pages to the body limit and reports the receiver-confirmed cursor', async () => {
+  const synthetic = {
+    format: SYNC_BUNDLE_FORMAT, owner_id: OWNER, collection: COL, since_seq: 0, last_seq: 100, tip_hash: 'f'.repeat(64), has_more: false, keys: [],
+    entries: Array.from({ length: 100 }, (_, i) => ({
+      kind: 'receipt', seq: i + 1, prev_hash: '0'.repeat(64), chain_hash: String(i + 1).padStart(64, '0'),
+      receipt: { fact_id: `fact-${i}`, request_id: `req-${i}`, version: 1, actor: 'a' },
+      version_row: { payload_json: JSON.stringify({ content: 'x'.repeat(8000) }) }, attestation: { seq: i + 1, chain_hash: String(i + 1).padStart(64, '0') }
+    }))
+  };
+  assert.ok(new TextEncoder().encode(JSON.stringify(synthetic)).byteLength > MAX_SYNC_BODY_BYTES);
+  const fitted = fitSyncBundleToBodyLimit(synthetic);
+  assert.ok(new TextEncoder().encode(JSON.stringify(fitted)).byteLength <= MAX_SYNC_BODY_BYTES);
+  assert.ok(fitted.entries.length > 0 && fitted.entries.length < 100);
+  assert.equal(fitted.has_more, true);
+  assert.equal(fitted.last_seq, fitted.entries[fitted.entries.length - 1].seq);
+  assert.equal(fitted.tip_hash, fitted.entries[fitted.entries.length - 1].chain_hash);
+  assert.equal(fitted.entries[0].seq, 1);
+  assert.throws(() => fitSyncBundleToBodyLimit({ ...synthetic, entries: [{ ...synthetic.entries[0], payload: 'y'.repeat(MAX_SYNC_BODY_BYTES) }] }), error('SYNC_REMOTE_ERROR'));
+
+  const A = await createDb();
+  await writeSigned(A, put('r1', 'fact-a', 'Fictional alpha.'));
+  await writeSigned(A, put('r2', 'fact-b', 'Fictional beta.'));
+  let sentBody = null;
+  const remoteResult = { ok: true, applied: 1, skipped: 0, conflicts: 1, conflict_proposals: [{ proposal_id: 'proposal-1', request_id: 'sync-conflict-1',
+    fact_id: 'fact-a', operation: 'put', expected_version: 1, source_request_id: 'r1', extra: 'must not pass through' }],
+    last_seq: 1, halted_at_seq: 2, injected: 'must not pass through' };
+  const pushed = await pushSignedDelta(A, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER,
+    fetchImpl: async (_url, init) => { sentBody = init.body; return new Response(JSON.stringify(remoteResult)); } });
+  assert.equal(JSON.parse(sentBody).entries.length, 2);
+  assert.equal(pushed.sent_last_seq, JSON.parse(sentBody).last_seq);
+  assert.equal(pushed.sent_last_seq, 2);
+  assert.equal(pushed.last_seq, 1); // confirmed by receiver, not the attempted end
+  assert.equal(pushed.has_more, false);
+  assert.equal(pushed.remote.last_seq, 1);
+  assert.equal(pushed.remote.halted_at_seq, 2);
+  assert.equal(Object.hasOwn(pushed.remote, 'injected'), false);
+  assert.equal(Object.hasOwn(pushed.remote.conflict_proposals[0], 'extra'), false);
+  for (const bad of [{ ...remoteResult, applied: '2' }, { ...remoteResult, last_seq: -1 }, { ok: false }, { ...remoteResult, conflicts: 1.5 },
+    { ok: true, applied: 2, skipped: 0, conflicts: 0, conflict_proposals: [], last_seq: 3 },
+    { ok: true, applied: 1, skipped: 0, conflicts: 0, conflict_proposals: [], last_seq: 1 },
+    { ...remoteResult, halted_at_seq: 1 }, { ...remoteResult, halted_at_seq: 3 }]) {
+    await assert.rejects(pushSignedDelta(A, { remoteUrl: 'https://sync.example', token: 'tok', collection: COL, principal: REVIEWER,
+      fetchImpl: async () => new Response(JSON.stringify(bad)) }), error('SYNC_REMOTE_ERROR'));
+  }
+});
+
+test('M02: retry after a failed page resumes cleanly and verifies receipt/attestation gaps or mismatches', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'fact-a', 'Fictional alpha.'));
+  await writeSigned(A, put('r2', 'fact-b', 'Fictional beta.'));
+  const bundle = await exportSignedDelta(A, REVIEWER, { collection: COL });
+  const originalBatch = B.batch.bind(B);
+  let calls = 0;
+  B.batch = async statements => { calls++; if (calls === 2) throw new Error('injected failure'); return originalBatch(statements); };
+  await assert.rejects(applySignedDelta(B, REVIEWER, bundle), error('SYNC_APPLY_FAILED'));
+  assert.deepEqual(state(B), { facts: 1, versions: 1, receipts: 1, attestations: 1, proposals: 1 });
+  B.batch = originalBatch;
+  const resumed = await applySignedDelta(B, REVIEWER, bundle);
+  assert.equal(resumed.applied, 1);
+  assert.equal(resumed.skipped, 1);
+  assert.equal(resumed.last_seq, 2);
+  assert.equal((await verifyCollectionChain(B, OWNER, COL)).status, 'verified');
+
+  // A local attestation that disagrees with the signed receipt is refused before any write.
+  const C = await createDb();
+  await applySignedDelta(C, REVIEWER, bundle);
+  C.raw.prepare("UPDATE memory_receipt_attestations SET signature_b64=? WHERE request_id='r1'").run('A'.repeat(86));
+  const before = state(C);
+  await assert.rejects(applySignedDelta(C, REVIEWER, bundle), error('SYNC_CONFLICT'));
+  assert.deepEqual(state(C), before);
+
+  // A missing receipt attestation (recovery gap) is reinstalled after consistency checks.
+  const D = await createDb();
+  await applySignedDelta(D, REVIEWER, bundle);
+  D.raw.prepare("DELETE FROM memory_receipt_attestations WHERE request_id='r1'").run();
+  const gap = await applySignedDelta(D, REVIEWER, bundle);
+  assert.equal(gap.applied, 0);
+  assert.equal(gap.skipped, 2);
+  assert.equal((await verifyCollectionChain(D, OWNER, COL)).status, 'verified');
+  assert.equal(tableCount(D, 'memory_receipt_attestations'), 2);
+});
+
+test('M01: explicit fork reconciliation restores a verified source chain, proposes local facts and syncs the successor cleanly', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r-a', 'fact-a', 'Fictional alpha from source.'));
+  await writeSigned(B, put('r-b', 'fact-b', 'Fictional beta local only.'));
+  const conflict = await applySignedDelta(B, REVIEWER, await exportSignedDelta(A, REVIEWER, { collection: COL }));
+  assert.equal(conflict.conflicts, 1);
+  assert.equal(conflict.halted_at_seq, 1);
+
+  const recoveryReviewer = { ...REVIEWER, scopes: ['memory:read', 'memory:approve', 'memory:purge', 'memory:export', 'memory:restore'] };
+  const sourceArchive = await exportVerifiableCollection(A, recoveryReviewer, { collection: COL });
+  const localExport = await exportCollection(B, recoveryReviewer, { collection: COL });
+  const C = await new LocalDb(':memory:').init();
+  open.push(C);
+  const restored = await restoreVerifiableCollection(C, recoveryReviewer, sourceArchive);
+  assert.equal(restored.status, 'verifiable_restored');
+  assert.equal((await verifyCollectionChain(C, OWNER, COL)).status, 'verified');
+  const plan = await proposeReconcileFromSource(C, WRITER, { source: sourceArchive, local: localExport, collection: COL });
+  assert.equal(plan.required_successor_seq, 2);
+  assert.equal(plan.proposals.length, 1);
+  assert.deepEqual([plan.proposals[0].fact_id, plan.proposals[0].change, plan.proposals[0].expected_version], ['fact-b', 'add', 0]);
+  const proposal = plan.proposals[0];
+  await approveProposal(C, REVIEWER, { collection: COL, proposal_id: proposal.proposal_id, expected_digest: proposal.digest });
+  await commitProposal(C, WRITER, { collection: COL, proposal_id: proposal.proposal_id }, 'put');
+  const cReceipt = C.raw.prepare("SELECT request_id FROM memory_receipts WHERE fact_id='fact-b'").get();
+  await attachReceiptAttestation(C, { owner_id: OWNER, collection_id: COL, request_id: cReceipt.request_id, key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: ++signedAt });
+  const delta = await exportSignedDelta(C, REVIEWER, { collection: COL, since_seq: 1 });
+  assert.equal(delta.entries.length, 1);
+  assert.equal(delta.entries[0].seq, 2);
+  assert.equal(delta.entries[0].attestation.prev_hash, sourceArchive.receipt_attestations[0].chain_hash);
+  const applied = await applySignedDelta(A, REVIEWER, delta);
+  assert.equal(applied.applied, 1);
+  assert.equal(applied.conflicts, 0);
+  assert.equal((await verifyCollectionChain(A, OWNER, COL)).status, 'verified');
+  assert.equal((await getFact(A, WRITER, { collection: COL, id: 'fact-a' })).content, 'Fictional alpha from source.');
+  assert.equal((await getFact(A, WRITER, { collection: COL, id: 'fact-b' })).content, 'Fictional beta local only.');
 });
 
 test('M05: a sync:conflict proposal keeps links and witnesses', async () => {

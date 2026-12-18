@@ -144,6 +144,20 @@ CREATE TABLE memory_attestation_keys (
  public_key_jwk TEXT NOT NULL, label TEXT NOT NULL, created_at_ms INTEGER NOT NULL, revoked_at_ms INTEGER,
  PRIMARY KEY(owner_id,key_id));
 
+CREATE TABLE memory_attestation_key_revocations (
+ owner_id TEXT NOT NULL, key_id TEXT NOT NULL, revoked_at_ms INTEGER NOT NULL,
+ seq_revocation INTEGER NOT NULL CHECK(seq_revocation IN (0,1)),
+ PRIMARY KEY(owner_id,key_id),
+ FOREIGN KEY(owner_id,key_id) REFERENCES memory_attestation_keys(owner_id,key_id));
+
+CREATE TABLE memory_attestation_revocation_thresholds (
+ owner_id TEXT NOT NULL, key_id TEXT NOT NULL, collection_id TEXT NOT NULL,
+ cutoff_seq INTEGER NOT NULL CHECK(cutoff_seq >= 0), cutoff_hash TEXT NOT NULL,
+ PRIMARY KEY(owner_id,key_id,collection_id),
+ FOREIGN KEY(owner_id,key_id) REFERENCES memory_attestation_key_revocations(owner_id,key_id));
+
+CREATE INDEX idx_memory_attestation_revocation_thresholds_owner ON memory_attestation_revocation_thresholds(owner_id,collection_id);
+
 CREATE TABLE memory_receipt_attestations (
  owner_id TEXT NOT NULL, collection_id TEXT NOT NULL, request_id TEXT NOT NULL,
  seq INTEGER NOT NULL CHECK(seq >= 1), prev_hash TEXT NOT NULL, chain_hash TEXT NOT NULL,

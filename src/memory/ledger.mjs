@@ -66,16 +66,25 @@ export async function getCollectionCapacity(db,owner,collection) {
  try {
   const row=await db.prepare('SELECT capacity FROM memory_collection_settings WHERE owner_id=? AND collection_id=?').bind(owner,collection).first();
   return Number.isSafeInteger(row?.capacity)?row.capacity:DEFAULT_CAPACITY;
- } catch { return DEFAULT_CAPACITY; } // table missing: database predates configurable capacity
+ } catch (error) {
+  // Only an older database without the settings table falls back to the documented 200 default.
+  // Any other storage failure stays visible instead of pretending capacity is 200.
+  if (/no such table:\s*memory_collection_settings/i.test(String(error?.message ?? error))) return DEFAULT_CAPACITY;
+  throw error;
+ }
 }
 export async function setCollectionCapacity(db,principal,args,now=Date.now()) {
  strict(args,['collection','capacity'],['collection','capacity']);
  const [owner,collection]=authorize(principal,args.collection,'memory:approve');
  if(!Number.isSafeInteger(args.capacity)||args.capacity<1||args.capacity>MAX_CAPACITY)fail('INVALID_ARGUMENTS');
+ // M10: the guard checks non-deleted heads (occupancy). Enforce the same predicate in one SQL statement,
+ // so the count check and the update cannot interleave with a concurrent write.
+ const updated=await db.prepare(`INSERT INTO memory_collection_settings(owner_id,collection_id,capacity,updated_at_ms)
+  SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0)<=?
+  ON CONFLICT(owner_id,collection_id) DO UPDATE SET capacity=excluded.capacity,updated_at_ms=excluded.updated_at_ms`)
+  .bind(owner,collection,args.capacity,now,owner,collection,args.capacity).run();
+ if((updated?.meta?.changes??0)!==1)fail('CAPACITY_BELOW_LIVE');
  const live=(await db.prepare('SELECT COUNT(*) AS n FROM memory_facts WHERE owner_id=? AND collection_id=? AND deleted=0').bind(owner,collection).first()).n;
- if(args.capacity<live)fail('CAPACITY_BELOW_LIVE');
- await db.prepare(`INSERT INTO memory_collection_settings(owner_id,collection_id,capacity,updated_at_ms) VALUES(?,?,?,?)
-  ON CONFLICT(owner_id,collection_id) DO UPDATE SET capacity=excluded.capacity,updated_at_ms=excluded.updated_at_ms`).bind(owner,collection,args.capacity,now).run();
  return {collection,capacity:args.capacity,live_facts:live,updated_at_ms:now};
 }
 const receipt = (db,owner,collection,requestId) => db.prepare('SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? AND request_id=?').bind(owner,collection,requestId).first();
@@ -233,7 +242,9 @@ export async function currentRows(db,owner,collection) {
 export async function listFacts(db,principal,args) {
  strict(args,['collection','limit'],['collection']);const [owner,collection]=authorize(principal,args.collection,'memory:read');
  const limit=args.limit??20;if(!Number.isInteger(limit)||limit<1||limit>50)fail('INVALID_LIMIT');
- const rows=(await currentRows(db,owner,collection)).filter(r=>isCurrent(r));return {facts:rows.slice(0,limit).map(factView),has_more:rows.length>limit,consistency:'live',proposal_contents_included:false};
+ const rows=typeof db.currentFactPage==='function' ? await db.currentFactPage(owner,collection,Date.now(),limit+1)
+  : (await currentRows(db,owner,collection)).filter(r=>isCurrent(r));
+ return {facts:rows.slice(0,limit).map(factView),has_more:rows.length>limit,consistency:'live',proposal_contents_included:false};
 }
 export async function indexState(db,owner,collection) {
  return (await db.prepare(`SELECT state,COUNT(*) AS n FROM memory_index_jobs WHERE owner_id=? AND collection_id=? GROUP BY state`).bind(owner,collection).all()).results??[];

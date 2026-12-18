@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import {
 	MAX_WITNESS_FILE_BYTES,
 	resolveWorkspacePath,
@@ -149,6 +150,12 @@ test('directories and special files are reported as not regular files', async ()
 	await mkdir(join(workspace, 'folder'));
 	const result = await evaluateWorkspaceWitness({ kind: 'file_exists', path: 'folder' }, { workspaceDir: workspace });
 	assert.deepEqual(result, { kind: 'file_exists', path: 'folder', status: 'drifted', reason: 'NOT_A_REGULAR_FILE' });
+	if (process.platform !== 'win32') {
+		// M08: fstat validation through the opened descriptor refuses a FIFO without blocking on open.
+		try { execFileSync('mkfifo', [join(workspace, 'named.pipe')]); } catch { return; }
+		const fifo = await evaluateWorkspaceWitness({ kind: 'file_exists', path: 'named.pipe' }, { workspaceDir: workspace });
+		assert.deepEqual(fifo, { kind: 'file_exists', path: 'named.pipe', status: 'drifted', reason: 'NOT_A_REGULAR_FILE' });
+	}
 });
 
 test('workspace directory itself is validated', async () => {

@@ -103,26 +103,27 @@ export async function listFactsAsOf(db, principal, args) {
  const recordedAt = recordedInstant(args.recorded_at);
  const limit = args.limit ?? 50;
  if (!Number.isInteger(limit) || limit < 1 || limit > 50) fail('INVALID_LIMIT');
- // Versions, purge tombstones and current heads are read in one D1 transaction (single atomic snapshot).
- const snapshot = await db.batch([
-  db.prepare(`SELECT v.fact_id,v.version,v.operation,v.payload_json,v.actor,v.recorded_at_ms
+ // M13: apply validity, deletion, purge and LIMIT filters in SQL before materializing payloads.
+ // The single SELECT is one atomic snapshot and returns at most limit+1 rows.
+ const rows = (await db.prepare(`SELECT v.fact_id,v.version,v.operation,v.payload_json,v.actor,v.recorded_at_ms,
+   (SELECT h.version FROM memory_facts h WHERE h.owner_id=v.owner_id AND h.collection_id=v.collection_id AND h.id=v.fact_id) AS current_version,
+   COALESCE((SELECT h.deleted FROM memory_facts h WHERE h.owner_id=v.owner_id AND h.collection_id=v.collection_id AND h.id=v.fact_id),0) AS deleted_now
    FROM memory_versions v
-   WHERE v.owner_id=? AND v.collection_id=? AND v.recorded_at_ms<=?
+   WHERE v.owner_id=?1 AND v.collection_id=?2 AND v.recorded_at_ms<=?3
+   AND v.operation!='delete'
    AND v.version=(SELECT MAX(v2.version) FROM memory_versions v2
-    WHERE v2.owner_id=v.owner_id AND v2.collection_id=v.collection_id AND v2.fact_id=v.fact_id AND v2.recorded_at_ms<=?)
+    WHERE v2.owner_id=v.owner_id AND v2.collection_id=v.collection_id AND v2.fact_id=v.fact_id AND v2.recorded_at_ms<=?3)
    AND NOT EXISTS(SELECT 1 FROM memory_purges p WHERE p.owner_id=v.owner_id AND p.collection_id=v.collection_id AND p.fact_id=v.fact_id)
-   ORDER BY v.fact_id ASC`).bind(owner, collection, recordedAt.ms, recordedAt.ms),
-  db.prepare('SELECT id,version,deleted FROM memory_facts WHERE owner_id=? AND collection_id=?').bind(owner, collection),
- ]);
- const rows = snapshot[0]?.results ?? [];
- const heads = new Map((snapshot[1]?.results ?? []).map(r => [r.id, r]));
+   AND json_extract(v.payload_json,'$.valid_from')<=?4
+   AND (json_extract(v.payload_json,'$.expires_at') IS NULL OR json_extract(v.payload_json,'$.expires_at')>?4)
+   AND (?5=1 OR NOT EXISTS(SELECT 1 FROM memory_facts h2 WHERE h2.owner_id=v.owner_id AND h2.collection_id=v.collection_id AND h2.id=v.fact_id AND h2.deleted=1))
+   ORDER BY v.fact_id ASC LIMIT ?6`)
+  .bind(owner, collection, recordedAt.ms, validAt.iso, withDeleted ? 1 : 0, limit + 1).all()).results ?? [];
  const facts = [];
  for (const row of rows) {
-  if (row.operation === 'delete') continue;
-  if (!withDeleted && heads.get(row.fact_id)?.deleted === 1) continue;
   const payload = JSON.parse(row.payload_json);
   if (!inValidity(payload, validAt.ms)) continue;
-  facts.push(asOfFact(row, collection, payload, validAt.iso, recordedAt.iso, heads.get(row.fact_id)));
+  facts.push(asOfFact(row, collection, payload, validAt.iso, recordedAt.iso, { version: row.current_version, deleted: row.deleted_now }));
  }
  return { collection, as_of: { valid_at: validAt.iso, recorded_at: recordedAt.iso }, facts: facts.slice(0, limit), has_more: facts.length > limit };
 }

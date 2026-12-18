@@ -98,6 +98,29 @@ test('diff reports added, updated, removed and unchanged facts', async () => {
   assert.deepEqual(diff.unchanged.map(f => f.id), ['fact-c']);
 });
 
+test('M06: inactive (expired/future) heads are compared and proposed against their actual version', async () => {
+  seq++;
+  const expiredCommand = {
+    collection: COL, request_id: `git-req-${seq}`, fact_id: 'fact-expired', operation: 'put', expected_version: 0,
+    content: 'Fictional expired fact.', source: 'fictional-git-source',
+    observed_at: '2020-01-01T00:00:00Z', valid_from: '2020-01-01T00:00:00Z', expires_at: '2021-01-01T00:00:00Z'
+  };
+  const p = await proposeFact(db, WRITER, expiredCommand);
+  await approveProposal(db, REVIEWER, { collection: COL, proposal_id: p.proposal_id, expected_digest: p.digest });
+  await commitProposal(db, WRITER, { collection: COL, proposal_id: p.proposal_id }, 'put');
+
+  const same = serializeGitLedger([{ ...ledgerFact('fact-expired', 1, 'Fictional expired fact.'), expires_at: '2021-01-01T00:00:00Z' }], { collection: COL });
+  const unchanged = await diffGitLedgerWithDb(db, WRITER, { collection: COL, jsonlText: same });
+  assert.deepEqual(unchanged.unchanged.map(f => f.id), ['fact-expired']);
+  assert.deepEqual(unchanged.added, []);
+
+  const changed = serializeGitLedger([{ ...ledgerFact('fact-expired', 1, 'Fictional expired fact revised.'), expires_at: '2021-01-01T00:00:00Z' }], { collection: COL });
+  const result = await proposeGitLedgerSync(db, WRITER, { collection: COL, jsonlText: changed });
+  assert.deepEqual(result.counts, { added: 0, updated: 1, removed: 0 });
+  assert.equal(result.proposed[0].expected_version, 1);
+  assert.equal(result.proposed[0].change, 'updated');
+});
+
 test('proposeGitLedgerSync creates only pending proposals and never mutates approved facts', async () => {
   await putFact({ fact_id: 'fact-a', content: 'Fictional alpha.' });
   await putFact({ fact_id: 'fact-a', content: 'Fictional alpha v2.', expected_version: 1 });

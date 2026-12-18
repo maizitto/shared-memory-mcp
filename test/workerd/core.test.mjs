@@ -104,3 +104,28 @@ test('get_memory_changes in the real runtime: incremental, read-only token, dele
  assert.equal((await changes({cursor:'forged'})).structuredContent.error,'INVALID_CURSOR');
  assert.equal((await tool('get_memory_changes',{collection:'shared'},'fictional-other')).isError,false,'other owner has its own, empty ledger');
 });
+test('real workerd: evidence bundle and contested state cover tools, resources, prompts and changes',async()=>{
+ const proposeCommand=(request_id,fact_id,content,extra={})=>({collection:'shared',request_id,fact_id,operation:'put',expected_version:0,content,source:'fictional-workerd',observed_at:'2020-01-01T00:00:00Z',valid_from:'2020-01-01T00:00:00Z',...extra});
+ const rawRpc=async(method,params)=>{const r=await send('/mcp','fictional-reader',{jsonrpc:'2.0',id:1,method,params});assert.equal(r.status,200);return r.body;};
+ const pA=await approve(proposeCommand('a-1','alpha','Fictional Aurora deploys on Workers.'));
+ const committedA=await data(commit(pA));
+ assert.equal(committedA.fact.trust.signature.status,'unsigned');assert.equal(committedA.fact.trust.anchored,false);assert.equal(committedA.fact.trust.signature.anchored,false);assert.equal(committedA.fact.trust.conflict.explicit,false);assert.equal(committedA.fact.trust.trusted,false);
+ const baseline=await data(tool('get_memory_changes',{collection:'shared'}));
+ const pending=await data(tool('propose_fact',proposeCommand('b-1','beta','Fictional Aurora deploys on a VPS.',{links:[{target_id:'alpha',type:'contradicts'}]})));
+ assert.deepEqual(pending.suggestions.explicit_conflicts,[{type:'contradicts',direction:'outgoing',target_id:'alpha',target_version:1}]);
+ assert.equal((await data(tool('get_fact',{collection:'shared',id:'alpha'}))).status,'current');
+ await send('/review','fictional-reviewer',{collection:'shared',proposal_id:pending.proposal_id,expected_digest:pending.digest});
+ await data(commit({proposal_id:pending.proposal_id}));
+ const aNow=await data(tool('get_fact',{collection:'shared',id:'alpha'}));assert.equal(aNow.status,'contested');assert.equal(aNow.trust.conflict.explicit,true);assert.equal(aNow.trust.trusted,false);
+ assert.equal((await data(tool('get_fact',{collection:'shared',id:'beta'}))).status,'contested');
+ assert.ok((await data(tool('list_facts',{collection:'shared'}))).facts.every(f=>f.status==='contested'));
+ assert.ok((await data(tool('search_facts',{collection:'shared',query:'Aurora deploys',mode:'lexical'}))).candidates.every(f=>f.status==='contested'));
+ const changes=await data(tool('get_memory_changes',{collection:'shared',cursor:baseline.next_cursor}));
+ assert.equal(changes.changes.find(c=>c.id==='beta').status,'contested');
+ const single=JSON.parse((await rawRpc('resources/read',{uri:'memory://shared/alpha'})).result.contents[0].text);assert.equal(single.status,'contested');
+ assert.match((await rawRpc('resources/read',{uri:'memory://shared'})).result.contents[0].text,/- status: contested/);
+ assert.match((await rawRpc('prompts/get',{name:'memory-context',arguments:{}})).result.messages[0].content.text,/"status":"contested"/);
+ const deletion=await approve({collection:'shared',request_id:'delete-beta',fact_id:'beta',operation:'delete',expected_version:1});
+ await data(tool('delete_fact',{collection:'shared',proposal_id:deletion.proposal_id}));
+ assert.equal((await data(tool('get_fact',{collection:'shared',id:'alpha'}))).status,'current');
+});

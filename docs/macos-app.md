@@ -111,9 +111,12 @@ option). Normal launches use the CLI default database. Tests never read or write
   fallback). The server's single-use token, HttpOnly `SameSite=Strict` cookie, Host/Origin/CSRF checks, strict CSP,
   digest approval, version checks and 15-minute idle timeout are unchanged.
 - When the Studio session stops after idle (or `/close`), the helper stays alive with the database open for menu counts.
-  Its cached session URL/cookie state is cleared. Reopening from the Dock or menu starts a fresh loopback server with a
-  new single-use token and session cookie, loads the new boot link into the non-persistent WebView, and then navigates
-  to the requested Studio route. Old server ports and old session cookies are no longer accepted.
+  The in-memory file-signer session is disposed with the server (releasing its reference; JavaScript cannot guarantee
+  zeroizing every copy), so reopening from the menu within the same helper process is read-only until a new helper
+  process is started; encrypted keys still cannot be unlocked without a TTY. Its cached session URL/cookie state is
+  cleared. Reopening from the Dock or menu starts a fresh loopback server with a new single-use token and session
+  cookie, loads the new boot link into the non-persistent WebView, and then navigates to the requested Studio route.
+  Old server ports and old session cookies are no longer accepted.
 - Dark mode follows the system by default and the page's compact System/Light/Dark selector otherwise. The theme cookie
   lives in the non-persistent WebKit store for the session and is rendered by the server before paint. The page reports
   the effective theme to a local `WKScriptMessageHandler` (`studioTheme`), and `WKWebView.underPageBackgroundColor`

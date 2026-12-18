@@ -3,9 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, rm, access, writeFile, symlink, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, access, writeFile, symlink, readFile, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openLocalDb } from '../../local/db.mjs';
 import { ownerPrincipal, assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from '../../local/runtime.mjs';
@@ -418,7 +418,7 @@ test('quitting the helper leaves an independent MCP stdio server and the same DB
     assert.equal(exit.code, 0);
     assert.equal(started.stderr(), '');
     assert.equal(await alive(mcp.child.pid), true, 'independent MCP stdio server survives helper quit');
-    assert.equal(mcp.stderr(), '');
+    assert.equal(mcp.stderr().replace(/attestation mode: off \(default; no keys or attestations yet\)\n/g, ''), '');
 
     const tools = await mcp.rpc('tools/list');
     assert.equal(tools.tools.length, 7);
@@ -455,6 +455,57 @@ test('quitting the helper leaves an independent MCP stdio server and the same DB
     if (started?.child && started.child.exitCode === null) started.child.kill('SIGKILL');
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('runtime file allowlist covers the complete relative import graph on an isolated copy without signed builds', async () => {
+  const build = await import('../../scripts/build-macos-app.mjs');
+  const entry = 'scripts/macos/studio-entrypoint.mjs';
+  const allowed = new Set([...build.RUNTIME_FILES, entry]);
+  const seen = new Set(), missing = new Set();
+  const visit = async file => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (!file.endsWith('.mjs') && !file.endsWith('.js')) return;
+    const text = await readFile(join(root, file), 'utf8');
+    for (const match of text.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.[^'"]+)['"]/g)) {
+      let target = resolve(dirname(join(root, file)), match[1]);
+      const relativeTarget = relative(root, target);
+      if (!allowed.has(relativeTarget)) {
+        if (await access(target).then(() => true, () => false)) missing.add(relativeTarget);
+        else if (await access(target + '.mjs').then(() => true, () => false)) missing.add(relativeTarget + '.mjs');
+        continue;
+      }
+      await visit(relativeTarget);
+    }
+  };
+  for (const file of allowed) await visit(file);
+  assert.deepEqual([...missing].sort(), [], 'RUNTIME_FILES must include every reachable relative module');
+
+  const dir = await mkdtemp(join(tmpdir(), 'runtime-copy-'));
+  try {
+    for (const file of allowed) {
+      const destination = join(dir, file);
+      await mkdir(dirname(destination), { recursive: true });
+      await copyFile(join(root, file), destination);
+    }
+    for (const file of seen) {
+      if (!file.endsWith('.mjs') && !file.endsWith('.js')) continue;
+      const text = await readFile(join(dir, file), 'utf8');
+      for (const match of text.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.[^'"]+)['"]/g)) {
+        let target = resolve(dirname(join(dir, file)), match[1]);
+        const exists = await access(target).then(() => true, () => false) || await access(target + '.mjs').then(() => true, () => false);
+        assert.ok(exists, `isolated copy missing ${match[1]} imported by ${file}`);
+      }
+    }
+    const cli = join(dir, 'bin/shared-memory.mjs');
+    const env = { ...process.env, SHARED_MEMORY_HOME: join(dir, 'home') };
+    const help = spawnSync(process.execPath, ['--experimental-sqlite', cli, '--help'], { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(help.status, 0, help.stderr);
+    assert.match(help.stdout, /shared-memory:/);
+    const status = spawnSync(process.execPath, ['--experimental-sqlite', cli, '--db', join(dir, 'fictional-copy.db'), 'status'], { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(status.status, 0, status.stderr);
+    assert.match(status.stdout, /database/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test('build and wrapper sources keep the security and allowlist contracts', async () => {

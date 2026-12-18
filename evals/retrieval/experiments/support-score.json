@@ -1,0 +1,11 @@
+{
+  "policy": {
+    "supportThreshold": 0.74,
+    "supportSimilarityWeight": 1,
+    "supportInformativeWeight": 0,
+    "supportRareWeight": 0.1,
+    "supportLexicalWeight": 0.05,
+    "supportMarginWeight": 1
+  },
+  "implementation_sha256": "38c54190a4d3e62e69c686d73f904619386e6539b83898691933395609a91edf"
+}

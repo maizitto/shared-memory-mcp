@@ -2,7 +2,7 @@
 
 **Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-[Read in English](README.md) · Apache-2.0 · sperimentale 0.9.0 · 0 dipendenze npm a runtime
+[Read in English](README.md) · Apache-2.0 · sperimentale 0.9.0 (0.9.1 non rilasciata) · 0 dipendenze npm a runtime
 
 Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
 ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
@@ -95,9 +95,11 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `facts`, `search`, `reindex`, `export`, `status` | Leggi, cerca (BM25 o ibrida con `--ollama <model>`), indicizza localmente, esporta e controlla cosa c'è |
 | `doctor`, `changes`, `context` | [Memoria viva](docs/living-memory.md): controllo in sola lettura (duplicati, conflitti, fatti vecchi), cambiamenti incrementali, blocco di contesto entro un budget di token stimato |
 | `keys`, `verify` | [Registro firmato](docs/evolution-0.9.md): chiavi di firma ES256 con keystore locale, firma automatica all'approvazione e sugli eventi di purge, verifica della catena di ricevute ed eventi di purge (`--strict` fallisce se una ricevuta o un purge non è firmato) |
+| `keys anchor <key-id> --fingerprint <sha256>` / `keys anchor-status <key-id>` | [Ancore locali](docs/trust-anchors.md) (0.9.2, non rilasciata): fissa una chiave registrata con impronta verificata fuori banda e conferma del digest completo da terminale; consulta l'ancora separatamente dalla revoca |
 | `verify-evidence`, `as-of`, `layer`, `git` | [Evoluzione 0.9](docs/evolution-0.9.md): deriva delle evidenze e witness del workspace, letture bitemporali, overlay a livelli, ledger di team Git deterministico (`export` / `diff` / `import`) |
 | `sync` | [Sync firmato](docs/evolution-0.9.md): pull/push di ricevute attestate ed eventi di purge firmati con un endpoint `/memory/sync` (scope dedicato `memory:sync`); token da variabile d'ambiente o file, mai stampato |
 | `purge <id>` | Cancella un fatto per sempre |
+| `sign-now <request-id>` | Attesta UNA ricevuta già committata e non attestata con chiave locale su file da terminale interattivo (nessuna nuova versione/ricevuta, niente batch/MCP/web/passphrase d'ambiente); mostra contenuto, provenienza e digest completi e chiede conferma del digest |
 
 ## Locale o cloud
 
@@ -117,8 +119,14 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 - **La modalità locale protegge dagli assistenti che parlano solo MCP.** Non hanno uno strumento né un permesso per
   approvare. Non protegge da un assistente che ha anche una shell sul tuo computer (Claude Code e Codex possono eseguire
   comandi come te): potrebbe aprire il file SQLite o lanciare `review`. `review` rifiuta di partire senza un terminale
-  interattivo, il che evita gli incidenti ma non ferma un processo determinato. Se per te conta, usa la modalità cloud,
-  dove l'approvazione è un login GitHub nel browser che l'assistente non possiede.
+  interattivo, il che evita gli incidenti ma non ferma un processo determinato. Contro un assistente che usa solo MCP,
+  l'approvazione è un confine reale: non esiste uno strumento MCP per approvare. Contro un programma che gira con lo
+  stesso utente del sistema operativo e ha accesso alla shell, la modalità locale non è un confine: quel programma può
+  leggere e scrivere il database e i file delle chiavi. Ciò che Shared Memory garantisce in quel caso è rendere visibile
+  l'alterazione. I fatti approvati senza la tua firma risultano `unsigned`. I fatti firmati con una chiave diversa dalla
+  tua mostrano un'impronta diversa. Un'approvazione non può essere firmata a tuo nome senza il segreto della tua chiave.
+  Il controllo del terminale (`isTTY`) evita errori accidentali e non è una protezione. Se per te conta, usa la modalità
+  cloud, dove l'approvazione è un login GitHub nel browser che l'assistente non possiede.
 - **La ricerca locale di default è lessicale.** Trova parole (BM25) e ID senza modelli; per parafrasi e altre lingue servono gli embedding, opzionali in locale con [Ollama](docs/local.md#search) (`--ollama bge-m3`) oppure nella modalità cloud.
 - **Non è un richiamo magico.** Gli assistenti usano solo la memoria di cui sono informati. `instructions` fornisce il
   testo; una prova da 5 richieste con OpenCode è riportata in [verifica](docs/verification.md), mentre l'affidabilità tra client e modelli diversi resta non misurata.
@@ -128,15 +136,62 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
   misure oneste; vedi [progetti affini](docs/scope.md).
 
+## 0.9.1 — non rilasciata, in corso
+
+La prossima tornata 0.9.1 **non è ancora rilasciata** ed è ancora nel working tree. Aggiunge segnali di fiducia
+deterministici (`trust` evidence bundle e stato `contested`; `supersedes` marca provvisoriamente contestati entrambi
+i fatti), revoca per sequenza legata al proprietario, verifica locale `advisory` predefinita con firma obbligatoria
+quando è configurata una chiave locale (`--unsigned` solo per review/set/purge da terminale; `review --web` lo
+rifiuta e Studio/`review --web` sbloccano una chiave cifrata con prompt nascosto nel terminale oppure restano in
+sola lettura sicura se bloccata/senza TTY, mai non firmati), policy deprecata per la passphrase d'ambiente
+(`--allow-env-passphrase`; la variabile viene rimossa dall'ambiente dei processi figli), impronte complete delle
+chiavi nei segnali di fiducia e conteggio aggregato di non firmati/modalità in `doctor` e Studio Health, separato in
+errori osservati, `--unsigned` volontari e legacy/ignoti/crash. Il firmatario su file sbloccato ha una durata di
+sessione dedicata in `ui` e `review --web`: 10 minuti senza una firma effettiva (configurabile 1..60 con
+`--session-idle-minutes`), un limite assoluto fisso di 60 minuti dallo sblocco, un'azione esplicita "Block
+signing" protetta da CSRF in Studio e web review, e il rilascio del riferimento al firmatario alla chiusura del
+server/SIGINT. Scadenza o blocco rendono subito la sessione in sola lettura (ogni scrittura rifiutata, anche con
+chiave su file non cifrata), senza sblocco dal browser e senza riapertura automatica; serve riavviare dal
+terminale. GET e polling non rinnovano la sessione del firmatario; i firmatari esterni/hardware mantengono la
+presenza a ogni firma invece del timeout di sessione. Il timeout separato di 15 minuti del server web continua a
+fermare il server effimero: è distinto dalla sessione del firmatario nel processo, e JavaScript non può garantire
+l'azzeramento di ogni copia in memoria. Il comando locale `sign-now` attesta **una** ricevuta già committata e non
+attestata con chiave locale su file sbloccata solo da prompt nascosto nel terminale: ricostruisce e mostra
+contenuto esatto di proposta/versione/ricevuta, provenienza, link/witness e digest, richiede di digitare l'intero
+digest, non crea nuove versioni o ricevute, rifiuta purge, cancellazioni non ricostruibili, revoche, timestamp
+invalidi e race dopo gli await, e rifiuta conservativamente se una firma tardiva renderebbe il delta di sync
+ordinato per seq non riproducibile su una replica. Le firme verificate con ritardo superiore a 10 minuti sono
+marcate `late_attestation: true`, indizio e non prova di riapprovazione. Un ponte JS interno opt-in per il
+protocollo locale `shared-memory-presence-signer-v1` è disponibile per chiamanti locali fidati
+(`local/presence-signer.mjs`): `authorize(P,D)` prima di approvazione/commit di una singola proposta, `sign(R,E)`
+sullo stesso processo helper dopo, una sola firma, verifica della chiave pubblica attesa prima di allegare,
+timeout/cancellazione/kill e cleanup, rifiuto esplicito di batch/edit/purge o fallback a signer generico. Non ci
+sono provisioning CLI, scelta eseguibile via MCP/web né attivazione hardware reale finché E2/E8 non saranno
+disponibili; vedi [presence signer](docs/presence-signer.md), [segnali di fiducia](docs/trust-signals.md) e
+[Studio](docs/studio.md). Note di rilascio e conteggi di verifica saranno registrati alla chiusura e revisione
+della tornata.
+
+### Anteprima 0.9.2: ancore locali delle chiavi
+
+Il server MCP locale `serve` espone `trust.anchored` e `trust.trusted_anchored`
+nelle letture verificate in modalità `advisory` e `strict`. Solo il comando
+dell'operatore da terminale può aggiungere un'ancora; non è biometria. Un
+database ripristinato richiede un nuovo ancoraggio esplicito, anche se riusa
+lo stesso keystore. L'ancora non scavalca la revoca e non protegge da un
+attaccante che opera con lo stesso account del sistema operativo. Vedi
+[ancore locali](docs/trust-anchors.md).
+Guide correlate: [ripristino cifrato di una collection](docs/encrypted-recovery.md)
+e [revoca firmata](docs/signed-revocation.md).
+
 ## Novità della 0.9.0
 
 Guida ingegneristica completa, risultati registrati e limiti onesti (in inglese): [evoluzione 0.9](docs/evolution-0.9.md).
 
-- **Registro firmato e a prova di manomissione**: firme ES256 (P-256) su una catena hash SHA-256 per collection di input JSON canonici (`prev_hash` come ultimo campo) con envelope v2 che vincola `seq`, `key_id`, `alg` e `signed_at_ms`; eventi di purge firmati che condividono la stessa sequenza (`memory_purge_attestations`). Keystore locale (permessi 0600/0700, passphrase opzionale PBKDF2 + AES-256-GCM), contratto di signer pluggabile (`local/keys.mjs`), bridge esterno a comando (`local/external-signer.mjs`) e sorgente helper macOS Secure Enclave / Touch ID per lo stesso contratto, comandi `keys init|list|revoke` e `verify [--strict]`. I normali ingressi `review`, `review --web`, Studio e `purge` (CLI e Studio) firmano automaticamente quando una chiave attiva è configurata. Le letture supportano le modalità `off`, `advisory` e `strict`; `strict` copre strumenti, risorse, prompt e changes (`TAMPERED_RECORD` nasconde i record alterati o non firmati, con conteggi degli esclusi nelle liste filtrate). La registrazione di chiavi esterne è programmatica, l'helper hardware non è coperto dalla CI Node, e la protezione dalla sostituzione dell'intero database e la firma in blocco delle ricevute storiche non sono ancora implementate. Nessun audit di sicurezza esterno indipendente.
+- **Registro firmato e a prova di manomissione**: firme ES256 (P-256) su una catena hash SHA-256 per collection di input JSON canonici (`prev_hash` come ultimo campo) con envelope v2 che vincola `seq`, `key_id`, `alg`, `signed_at_ms` e, per le ricevute, i metadati di provenienza della storia redatta (`prev_hash`, owner, collection, richiesta, proposta, approvazione, fatto, operazione, versione, istante di commit); eventi di purge firmati che condividono la stessa sequenza (`memory_purge_attestations`). Le firme precedenti sul solo hash o con envelope compatto non verificano e non hanno fallback automatico. Keystore locale (permessi 0600/0700, passphrase opzionale PBKDF2 + AES-256-GCM), contratto di signer pluggabile (`local/keys.mjs`), bridge esterno a comando (`local/external-signer.mjs`) e sorgente helper macOS Secure Enclave / Touch ID per lo stesso contratto, comandi `keys init|list|revoke` e `verify [--strict]`. I normali ingressi `review`, `review --web`, Studio e `purge` (CLI e Studio) firmano automaticamente quando una chiave attiva è configurata. Le letture supportano le modalità `off`, `advisory` e `strict`; `strict` copre strumenti, risorse, prompt e changes (`TAMPERED_RECORD` nasconde i record alterati o non firmati, con conteggi degli esclusi nelle liste filtrate). La registrazione di chiavi esterne è programmatica, l'helper hardware non è coperto dalla CI Node, e la protezione dalla sostituzione dell'intero database e la firma in blocco delle ricevute storiche non sono ancora implementate. Nessun audit di sicurezza esterno indipendente.
 - **Memoria legata a evidenze e rilevamento della deriva**: `links` opzionali (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) e `witnesses` deterministiche (`fact_version`, controlli su file/hash/JSON/sottostringa nel workspace) vincolate al digest di approvazione senza cambiare i digest legacy; le anteprime (terminale, review --web, Studio Inbox e pagina di revisione cloud) mostrano links e witnesses escapati prima del digest; valutatore sicuro del workspace; `verify-evidence`, `doctor --workspace` e `npm run eval:evidence -- --check` (9/9, precisione 1.00, richiamo 1.00).
 - **Astensione calibrata**: policy opt-in senza modelli per la ricerca semantica/ibrida e `npm run eval:abstention`. Su Holdout v2 l'astensione passa da 2/5 a 4/5 con Recall@3 invariata (0.955); su Holdout v3 passa da 20/52 a 28/52 ma Recall@3 scende da 0.996 a 0.867. Il check segnala quel requisito di richiamo come fallito invece di nascondere il compromesso.
 - **Letture bitemporali e context compiler**: `as_of` (`valid_at` / `recorded_at`) sugli strumenti MCP `get_fact`/`list_facts` e su `shared-memory as-of`; per `memory:read` i fatti logicamente cancellati sono assenti, mentre l'opzione owner-side `include_deleted` che richiede `memory:approve` permette di ispezionare la storia precedente alla cancellazione e non è esposta sugli strumenti MCP; chiusura transitiva di `depends_on` in `context` con manifest deterministico; telemetria d'uso solo locale (`doctor --usage`).
-- **Sync firmato zero-trust**: endpoint Worker `/memory/sync` opt-in (`MEMORY_SYNC_ENABLED=true`) con formato `shared-memory-signed-delta-v1`; un peer replica richiede lo scope dedicato `memory:sync` più i grant per collection. Ogni firma v2, legame della catena e hash di payload o purge viene verificato prima di qualsiasi scrittura, gli eventi di purge firmati rimuovono il testo nei riceventi e richiedono `memory:purge`, la storia redatta non firmata viene rifiutata e le scritture divergenti diventano proposte `sync:conflict` in attesa invece di sovrascrivere. CLI `sync --remote ... [--direction pull|push|both] [--owner-id ID]` con token da `--token-file` o variabile d'ambiente (mai stampato; token mancante esce con codice 2).
+- **Sync firmato con verifica prima della scrittura**: endpoint Worker `/memory/sync` opt-in (`MEMORY_SYNC_ENABLED=true`) con formato `shared-memory-signed-delta-v1`; un peer replica richiede lo scope dedicato `memory:sync` più i grant per collection. Ogni firma v2, legame della catena e hash di payload o purge viene verificato prima di qualsiasi scrittura, gli eventi di purge firmati rimuovono il testo nei riceventi e richiedono `memory:purge`, la storia redatta non firmata viene rifiutata e le scritture divergenti diventano proposte `sync:conflict` in attesa invece di sovrascrivere. CLI `sync --remote ... [--direction pull|push|both] [--owner-id ID]` con token da `--token-file` o variabile d'ambiente (mai stampato; token mancante esce con codice 2).
 - **Overlay a livelli e ledger di team su Git**: `layer resolve` su uno stack ordinato di collection con provenienza degli override; `.memory/ledger.jsonl` deterministico con `git export|diff|import`, dove l'import crea soltanto proposte in attesa.
 - **Capacità di collection configurabile**: tabella per-collection `memory_collection_settings` (predefinita 200, fino a 10.000) applicata dal trigger del ledger e dal percorso di scrittura; il comando CLI `capacity` la mostra o la imposta, `status` mostra la capacità configurata e l'indice lessicale derivato scala con la capacità configurata invece di un tetto fisso di 201 fatti.
 
@@ -148,7 +203,7 @@ Guida ingegneristica completa, risultati registrati e limiti onesti (in inglese)
 - Un'app macOS autonoma e un DMG (`scripts/build-macos-app.mjs`): wrapper SwiftUI + WKWebView con binario Node.js ufficiale incluso, solo firma ad hoc locale, nessun Developer ID né notarizzazione. Aggiunge un'icona template nativa nella barra menu con conteggi reali di fatti/proposte pending, azioni Open/Inbox/Health/Settings, chiusura/Cmd+W che nasconde senza uscire, riapertura da Dock/menu dopo idle, notifiche locali opt-in per nuove proposte (nessun prompt permessi automatico) e Cmd+Q che ferma solo l'helper dell'app (mai server MCP stdio indipendenti). Il wrapper nativo nasconde Done, che resta nello Studio del browser. [Guida app macOS](docs/macos-app.it.md).
 - La sicurezza di sessione condivisa (`local/web-security.mjs`) ora serve anche `review --web`, che mantiene route e comportamento.
 - Inter Tight e IBM Plex Mono self-hosted (licenze OFL in `licenses/`); nessuna richiesta esterna.
-- Post di rilascio e poster diviso chiaro/scuro in [posts/0.8.0/linkedin-en.md](posts/0.8.0/linkedin-en.md), con indice in [posts/README.md](posts/README.md).
+- Post di rilascio e poster diviso chiaro/scuro in [posts/0.8.0/linkedin-en.md nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/posts/0.8.0/linkedin-en.md), con indice in [posts/README.md nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/posts/README.md).
 
 ## Novità della 0.7.0
 
@@ -207,7 +262,7 @@ Vedi [backup](docs/backup.md), [ricerca](docs/retrieval-evaluation.md) e
   cloud, gira in locale dalla sua esportazione ONNX ufficiale; un MiniLM
   multilingue più piccolo mostra quanto conta la scelta del modello. I vettori
   sono inclusi nel repository, quindi la valutazione non richiede modelli né
-  account. [Un comando](evals/retrieval/embed-workers-ai.mjs) aggiunge BGE-M3
+  account. [Un comando nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/embed-workers-ai.mjs) aggiunge BGE-M3
   servito da Workers AI nel tuo account Cloudflare.
 
 Guida, prompt riusabile e tre esempi eseguibili restano invariati.
@@ -217,9 +272,9 @@ Guida, prompt riusabile e tre esempi eseguibili restano invariati.
 | Se vuoi… | Apri |
 | --- | --- |
 | Usarla con i tuoi assistenti, sul tuo computer, in due minuti | [Provalo in due minuti](#provalo-in-due-minuti) e [modalità locale](docs/local.md) |
-| Capire il risultato senza installare nulla | [I tre esempi](examples/README.md) e [l'output registrato](examples/sample-output.json) |
-| Vederli funzionare sul tuo computer | [Riproduzione passo per passo](REPRODUCE.md) |
-| Farti accompagnare da un assistente di programmazione | [Prompt da copiare](PROMPT.md) |
+| Capire il risultato senza installare nulla | [I tre esempi nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/README.md) e [l'output registrato nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/sample-output.json) |
+| Vederli funzionare sul tuo computer | [Riproduzione passo per passo nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md) |
+| Farti accompagnare da un assistente di programmazione | [Prompt da copiare nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/PROMPT.md) |
 | Preparare una tua istanza cloud | [Installazione](docs/deployment.md) e [costi](docs/costs.md) |
 | Confrontare le modalità di ricerca | [Valutazione della ricerca](#valutazione-della-ricerca-v2) e [metodo](docs/retrieval-evaluation.md) |
 | Leggere il funzionamento interno | [Architettura](docs/architecture.md), [client MCP](docs/clients.md) e [verifiche](docs/verification.md) |
@@ -348,7 +403,7 @@ la scrittura.
 
 La demo usa vettori MiniLM **precalcolati** su testi inventati e un indice locale
 di prova. Non esegue inferenza dal vivo e non misura la qualità generale della
-ricerca. I dettagli e i risultati attesi sono negli [esempi](examples/README.md).
+ricerca. I dettagli e i risultati attesi sono negli [esempi nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/README.md).
 
 ## Valutazione della ricerca (v2)
 
@@ -491,12 +546,12 @@ Each cell shows macro recall@3 and abstentions on no-answer questions. Each pair
 
 The scale harness combines canonical reads across local SQLite shards of at most 180 facts and uses one global BM25 ranking and one global vector index per model. The same search code produced identical ranked IDs, methods and fallback flags for all 54 original questions in all seven modes when split into 15-fact shards. The service itself supports 200 live IDs per collection. Synthetic distractors repeat ten operational themes at 50 fictional sites. Authorship, topic repetition and simulated infrastructure limit generalization. Cloud capacity, latency, cost and answer generation remain unmeasured.
 
-[Full statistics and paired scores](evals/retrieval/v3/statistics.json) · [Per-question rankings](evals/retrieval/v3/observations.json) · [Distractor review](evals/retrieval/v3/distractor-review.md) · [Reproduction](evals/retrieval/v3/README.md)
+Repository sources: [Full statistics and paired scores](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/statistics.json) · [Per-question rankings](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/observations.json) · [Distractor review](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/distractor-review.md) · [Reproduction](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/README.md)
 <!-- holdout-v3:end -->
 
 ## Il prompt per riprodurlo e adattarlo
 
-[PROMPT.md](PROMPT.md) contiene un blocco da incollare in un assistente di
+[PROMPT.md nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/PROMPT.md) contiene un blocco da incollare in un assistente di
 programmazione dopo aver aperto il repository. Gli chiede di:
 
 1. Leggere il codice e spiegare il percorso dell'informazione.
@@ -506,7 +561,7 @@ programmazione dopo aver aperto il repository. Gli chiede di:
 
 Il prompt lavora sulla versione presente dei sorgenti. Così le modifiche possono
 essere confrontate e i risultati verificati dagli stessi esempi. La procedura
-completa è in [REPRODUCE.md](REPRODUCE.md).
+completa è in [REPRODUCE.md nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md).
 
 ## Una scelta che vale la pena discutere
 
@@ -563,11 +618,11 @@ Identità GitHub e backend vettoriale restano simulati. `build` usa `--dry-run`;
 Gli esiti osservati sono nelle [verifiche](docs/verification.md).
 
 Il [workflow Verify](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-esegue su Ubuntu con Node 22.22.2: 355 test nativi, 30 workerd, demo SDK,
+esegue su Ubuntu con Node 22.22.2: test nativi e workerd, demo SDK,
 tre scenari, confronto della ricerca v1, controllo delle valutazioni v2 e della memoria viva, build
-dry-run e controlli del pacchetto. Per la 0.8.0 questa verifica su Ubuntu non è ancora stata osservata.
-Le [verifiche](docs/verification.md) distinguono risultati osservati, prove
-cloud e collaudi nelle app.
+dry-run e controlli del pacchetto. La CI su Ubuntu è stata osservata l'ultima volta con esito positivo per
+la 0.7.0 e non è ancora stata osservata per la 0.9.0. Le [verifiche](docs/verification.md) riportano i
+conteggi osservati in locale e distinguono risultati osservati, prove cloud e collaudi nelle app.
 
 Il perimetro iniziale è un proprietario con i propri client, fino a 200 ID di
 fatti non cancellati per collection per impostazione predefinita (configurabile fino a 10.000) e 8.000 unità UTF-16 per testo. Le letture e
@@ -581,7 +636,7 @@ copre una collection e il suo lavoro di ricostruzione, con limiti espliciti.
 Un fatto approvato può comunque portare prompt injection in un'app che lo legge.
 I test mostrano che il server non esegue mai il testo salvato e che solo il
 proprietario approva; non possono impedire a un'app di seguire istruzioni lette.
-Per le altre separazioni di fiducia vedi [SECURITY.md](SECURITY.md).
+Per le altre separazioni di fiducia vedi [SECURITY.md nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md).
 
 ## Riferimenti e contributi
 
@@ -601,4 +656,4 @@ Mi interessa confrontarmi su tre aspetti: quanto è chiaro il setup, quando serv
 una memoria comune tra strumenti e quali informazioni vale davvero la pena
 conservare. Se provi la procedura, un esempio riproducibile o un passaggio che
 non si capisce sono contributi utili. Le indicazioni per proporre modifiche sono
-in [CONTRIBUTING.md](CONTRIBUTING.md).
+in [CONTRIBUTING.md nel repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/CONTRIBUTING.md).
