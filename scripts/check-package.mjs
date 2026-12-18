@@ -14,6 +14,18 @@ const run = (command, args, options = {}) => execFileSync(command, args, {
 const lines = text => text.trimEnd().split('\n').filter(Boolean);
 const lexicalSort = values => [...values].sort();
 
+// Tracked research and operator guides that deliberately stay out of the npm archive: they link to
+// evals/, tests or macOS sources that are not packed. Every other tracked doc must be packed.
+export const SOURCE_ONLY_DOCS = Object.freeze([
+  'docs/advisory-scale.md',
+  'docs/answerability-benchmark-protocol.md',
+  'docs/answerability-benchmark.md',
+  'docs/answerability-engine.md',
+  'docs/answerability-soft-ce.md',
+  'docs/answerability-structured-ce.md',
+  'docs/macos-presence-test.md'
+]);
+
 function packageDocs(root) {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const docs = manifest.files.filter(entry => entry === 'docs' || entry.startsWith('docs/'));
@@ -35,7 +47,10 @@ export function assertTrackedPackageDocs(root) {
   }));
   const pending = declared.filter(path => !tracked.has(path));
   assert.deepEqual(pending, [], 'Release checkout must track every declared public guide; an archive-only test is not provenance.');
-  assert.deepEqual(declared, lexicalSort(tracked), 'The package must match the tracked docs inventory.');
+  const sourceOnly = new Set(SOURCE_ONLY_DOCS);
+  assert.deepEqual(declared.filter(path => sourceOnly.has(path)), [], 'A source-only doc must not also be packed.');
+  assert.deepEqual(SOURCE_ONLY_DOCS.filter(path => !tracked.has(path)), [], 'Every source-only doc must be tracked.');
+  assert.deepEqual(declared, lexicalSort([...tracked].filter(path => !sourceOnly.has(path))), 'The package must match the tracked docs inventory.');
 }
 
 function packedFiles(dir, prefix = '') {
