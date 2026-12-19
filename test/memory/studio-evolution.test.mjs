@@ -194,9 +194,12 @@ test('Overview shows the ledger-integrity status: verified, partial, unsigned an
   const t = await studio({ pages: [overview] });
   try {
     const page = async () => (await t.get('/')).text();
-    assert.doesNotMatch(await page(), /Ledger integrity/); // nothing to attest yet
-    await save(t.db, 'u', 'Unsigned fictional fact.');
     let html = await page();
+    assert.match(html, /<h2 id="trust-h">Ledger integrity<\/h2>/);
+    assert.match(html, /pill-stale">no data<\/span>/);
+    assert.doesNotMatch(html, /status-pill[^"]*">verified/);
+    await save(t.db, 'u', 'Unsigned fictional fact.');
+    html = await page();
     assert.match(html, /<h2 id="trust-h">Ledger integrity<\/h2>/); assert.match(html, /status-pill">unsigned</);
     await createLocalKey(t.db, { keysDir, label: 'overview key' });
     await save(t.db, 's', 'Signed fictional fact.', { keysDir });
@@ -207,7 +210,8 @@ test('Overview shows the ledger-integrity status: verified, partial, unsigned an
     const ids = (await t.db.prepare('SELECT proposal_id FROM memory_receipts').all()).results.map(r => r.proposal_id);
     await signReceiptsForProposals(t.db, { collection_id: 'shared', proposalIds: ids, signer: await loadLocalSigner({ keysDir }) });
     html = await page();
-    assert.match(html, /status-pill pill-current">verified</); assert.match(html, /2 verified, 0 unsigned/);
+    assert.match(html, /status-pill pill-current">verified</);
+    assert.match(html, /2 verified receipts, 0 unsigned events, 0 verified redacted receipts, 0 verified purge events/);
     assert.doesNotMatch(html.match(/<section class="panel" aria-labelledby="trust-h">.*?<\/section>/s)[0], /style=|<script/);
     // Edit stored text behind the ledger's back (bypass triggers via a fresh payload on the same version).
     t.db.raw.exec('DROP TRIGGER IF EXISTS memory_versions_no_update');

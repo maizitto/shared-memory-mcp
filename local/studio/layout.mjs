@@ -1,20 +1,40 @@
-/** Shared Studio shell: skip link, landmarks, fixed seven-item navigation, notices, help dialog. Server-rendered HTML. */
+/** Shared Studio shell: skip link, landmarks, fixed ten-item navigation, notices, help dialog. Server-rendered HTML. */
 import { esc, hidden } from './http.mjs';
 
 /** Fixed navigation. Each page module exports a matching `nav` entry; the integration test keeps them in step. */
 export const NAV = Object.freeze([
+  { id: 'start', label: 'Start', href: '/start', order: 0 },
   { id: 'overview', label: 'Overview', href: '/', order: 1 },
   { id: 'library', label: 'Library', href: '/library', order: 2 },
   { id: 'inbox', label: 'Inbox', href: '/inbox', order: 3 },
   { id: 'health', label: 'Health', href: '/health', order: 4 },
   { id: 'activity', label: 'Activity', href: '/activity', order: 5 },
   { id: 'context', label: 'Context', href: '/context', order: 6 },
-  { id: 'settings', label: 'Settings', href: '/settings', order: 7 }
+  { id: 'inspector', label: 'Inspector', href: '/inspector', order: 7 },
+  { id: 'trust', label: 'Trust', href: '/trust', order: 8 },
+  { id: 'settings', label: 'Settings', href: '/settings', order: 9 }
 ]);
 
-const SHORTCUTS = [['g o', 'Overview'], ['g l', 'Library'], ['g i', 'Inbox'], ['g h', 'Health'], ['g a', 'Activity'], ['g c', 'Context'], ['g s', 'Settings'], ['/', 'Focus search'], ['?', 'This help']];
+const SHORTCUTS = [['g g', 'Getting started'], ['g o', 'Overview'], ['g l', 'Library'], ['g i', 'Inbox'], ['g h', 'Health'], ['g a', 'Activity'], ['g c', 'Context'], ['g n', 'Inspector'], ['g t', 'Trust'], ['g s', 'Settings'], ['/', 'Focus search'], ['?', 'This help']];
 
 /** Outcome messages are chosen from this list by a code in the URL; nothing from the request is echoed. */
+const NOTICES_IT = {
+  saved: () => 'Fatto salvato.',
+  saved_unsigned: () => 'Salvato, ma la firma della ricevuta non è riuscita; il record non è firmato e non è una proposta in sospeso.',
+  deleted: () => 'Fatto contrassegnato come eliminato. Il suo ID non potrà mai essere riutilizzato.',
+  deleted_unsigned: () => 'Fatto contrassegnato come eliminato, ma la firma della ricevuta non è riuscita; il record non è firmato e non è una proposta in sospeso.',
+  purged: () => 'Fatto cancellato definitivamente.',
+  purged_unsigned: () => 'Fatto cancellato definitivamente, ma la firma della cancellazione non è riuscita; l\'evento di cancellazione non è firmato.',
+  approved: () => 'Proposta approvata e salvata.',
+  approved_unsigned: () => 'Proposta approvata e salvata, ma la firma della ricevuta non è riuscita; il record non è firmato e non è una proposta in sospeso.',
+  approved_not_written: () => 'Proposta approvata ma non scritta: nel frattempo il fatto è cambiato. L\'assistente deve riproporla.',
+  edited: () => 'Testo modificato salvato.',
+  rejected: () => 'Proposta rifiutata.',
+  already_handled: () => 'Quella proposta è già stata gestita.',
+  bulk: n => `Salvate ${n.written}, approvate ma non scritte ${n.approved_not_written}, saltate ${n.skipped}.`,
+  imported: n => `${n.proposed} proposta/e creata/e, ${n.already_known} già note, ${n.skipped} saltate. Nulla viene salvato finché non lo approvi.`,
+  reindexed: n => `Reindicizzati ${n.indexed} fatto/i.`
+};
 const NOTICES = {
   saved: () => 'Fact saved.',
   saved_unsigned: () => 'Saved, but receipt signing failed; the record is unsigned and is not a pending proposal.',
@@ -41,7 +61,7 @@ export function noticeUrl(path, code, counts = {}) {
   return `${path}?${params}`;
 }
 /** URLSearchParams -> text or null. Unknown codes and non-integer counts are ignored. */
-export function noticeFrom(searchParams) {
+export function noticeFrom(searchParams, language = 'en') {
   const code = searchParams.get('notice');
   if (!code || !Object.hasOwn(NOTICES, code)) return null;
   const counts = {};
@@ -49,23 +69,33 @@ export function noticeFrom(searchParams) {
     const raw = searchParams.get(key) ?? '';
     counts[key] = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
   }
-  return NOTICES[code](counts);
+  return (language === 'it' ? NOTICES_IT : NOTICES)[code](counts);
 }
 
-const notice = ({ text, error }) => text ? `<p class="notice${error ? ' notice-error' : ''}" role="${error ? 'alert' : 'status'}"${error ? ' data-autofocus tabindex="-1"' : ''}>${esc(text)}</p>` : '';
+const notice = ({ text, error }) => {
+  if (!text) return '';
+  const body = typeof text === 'object' ? `<span lang="${esc(text.lang)}">${esc(text.text)}</span>` : esc(text);
+  return `<p class="notice${error ? ' notice-error' : ''}" role="${error ? 'alert' : 'status'}"${error ? ' data-autofocus tabindex="-1"' : ''}>${body}</p>`;
+};
 
 export const THEMES = Object.freeze(['system', 'light', 'dark']);
 export const THEME_COOKIE = 'sm_studio_theme';
+export const LANGUAGE_COOKIE = 'sm_studio_language';
+export const languageFromValue = value => value === 'it' ? 'it' : 'en';
 /** Cookie value -> allowlisted theme, System by default. */
 export const themeFromValue = value => (value === 'light' || value === 'dark' ? value : 'system');
 
-export function renderPage({ title, section, csrf, index, heading, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false }) {
+export function renderPage({ title, section, csrf, index, heading, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en' }) {
+  language = languageFromValue(language);
+  const it = language === 'it';
   const currentTheme = themeFromValue(theme);
-  const items = NAV.map(item => `<li><a href="${esc(item.href)}"${item.id === section ? ' aria-current="page"' : ''}>${esc(item.label)}</a></li>`).join('');
-  const shortcuts = SHORTCUTS.map(([keys, text]) => `<dt>${keys.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(text)}</dd>`).join('');
-  const themeOptions = THEMES.map(value => `<option value="${value}"${value === currentTheme ? ' selected' : ''}>${value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark'}</option>`).join('');
+  const navLabels = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Ispettore', 'Fiducia', 'Impostazioni'] : NAV.map(item => item.label);
+  const items = NAV.map((item, i) => `<li><a href="${esc(item.href)}"${item.id === section ? ' aria-current="page"' : ''}>${esc(navLabels[i])}</a></li>`).join('');
+  const shortcutText = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Ispettore', 'Fiducia', 'Impostazioni', 'Vai alla ricerca', 'Apri questo aiuto'] : SHORTCUTS.map(([, text]) => text);
+  const shortcuts = SHORTCUTS.map(([keys], i) => `<dt>${keys.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(shortcutText[i])}</dd>`).join('');
+  const themeOptions = THEMES.map(value => `<option value="${value}"${value === currentTheme ? ' selected' : ''}>${value === 'system' ? (it ? 'Sistema' : 'System') : value === 'light' ? (it ? 'Chiaro' : 'Light') : (it ? 'Scuro' : 'Dark')}</option>`).join('');
   return `<!doctype html>
-<html lang="en"${currentTheme === 'system' ? '' : ` data-theme="${currentTheme}"`}>
+<html lang="${language}"${currentTheme === 'system' ? '' : ` data-theme="${currentTheme}"`}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -78,18 +108,19 @@ export function renderPage({ title, section, csrf, index, heading, description, 
 <script type="module" src="/assets/studio.js"></script>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
+<a class="skip-link" href="#main">${language === 'it' ? 'Vai al contenuto' : 'Skip to content'}</a>
 <header class="site-header">
-  <div class="brand"><span class="brand-name">Memory Studio<i>.</i></span><span class="eyebrow">Local only · 127.0.0.1</span></div>
-  <nav class="site-nav" aria-label="Main"><ul>${items}</ul></nav>
+  <div class="brand"><span class="brand-name">Memory Studio<i>.</i></span><span class="eyebrow">${it ? 'Solo locale' : 'Local only'} · 127.0.0.1</span></div>
+  <nav class="site-nav" aria-label="${it ? 'Principale' : 'Main'}"><ul>${items}</ul></nav>
   <div class="site-actions">
     <div class="theme-picker">
-      <label class="visually-hidden" for="theme-select">Theme</label>
+      <label class="visually-hidden" for="theme-select">${it ? 'Tema' : 'Theme'}</label>
       <span class="select-wrap"><select id="theme-select" data-theme-select>${themeOptions}</select><svg class="select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5"/></svg></span>
     </div>
-    <button type="button" class="button button-quiet button-small" data-open-help aria-haspopup="dialog">Shortcuts <kbd>?</kbd></button>
-    ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button button-outline button-small">Block signing</button></form>` : ''}
-    ${nativeWrapper ? '' : `<form method="post" action="/close">${hidden({ csrf })}<button class="button button-outline button-small">Done (close server)</button></form>`}
+    <form method="post" action="/language" class="language-picker">${hidden({ csrf, return_to: section === 'overview' ? '/' : NAV.find(item => item.id === section)?.href ?? '/' })}<label class="visually-hidden" for="language-select">${language === 'it' ? 'Lingua' : 'Language'}</label><select id="language-select" name="language"><option value="en"${language === 'en' ? ' selected' : ''}>English</option><option value="it"${language === 'it' ? ' selected' : ''}>Italiano</option></select><button class="button button-quiet button-small">${language === 'it' ? 'Applica' : 'Apply'}</button></form>
+    <button type="button" class="button button-quiet button-small" data-open-help aria-haspopup="dialog">${language === 'it' ? 'Aiuto' : 'Shortcuts'} <kbd>?</kbd></button>
+    ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Blocca la firma' : 'Block signing'}</button></form>` : ''}
+    ${nativeWrapper ? '' : `<form method="post" action="/close">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Fatto (chiudi il server)' : 'Done (close server)'}</button></form>`}
   </div>
 </header>
 <main id="main" class="page" tabindex="-1">
@@ -101,25 +132,25 @@ export function renderPage({ title, section, csrf, index, heading, description, 
     </div>
     ${actions}
   </header>
-  ${sessionNotice ? `<p class="notice notice-warn" role="note"><strong>Read-only session.</strong> ${esc(sessionNotice)}</p>` : ''}
+  ${sessionNotice ? `<p class="notice notice-warn" role="note"><strong>${it ? 'Sessione di sola lettura.' : 'Read-only session.'}</strong> ${it ? `<span lang="en">${esc(sessionNotice)}</span>` : esc(sessionNotice)}</p>` : ''}
   ${notice({ text: message })}${notice({ text: error, error: true })}
   ${body}
 </main>
-<footer class="site-footer"><p>Studio runs on this computer only. Nothing is sent to a cloud service. Text shown here comes from facts, assistants and files and is displayed as data, never as instructions.</p></footer>
+<footer class="site-footer"><p>${it ? 'Studio gira solo su questo computer. Nulla viene inviato a un servizio cloud. Il testo mostrato qui proviene da fatti, assistenti e file ed è mostrato come dati, mai come istruzioni.' : 'Studio runs on this computer only. Nothing is sent to a cloud service. Text shown here comes from facts, assistants and files and is displayed as data, never as instructions.'}</p></footer>
 <p id="live-status" class="visually-hidden" role="status" aria-live="polite"></p>
 <dialog id="shortcut-help" class="help-dialog" aria-labelledby="help-title">
-  <h2 id="help-title">Keyboard shortcuts</h2>
-  <p class="muted small">They only move around. Approving, rejecting, editing, deleting and erasing always need a button.</p>
+  <h2 id="help-title">${language === 'it' ? 'Scorciatoie da tastiera' : 'Keyboard shortcuts'}</h2>
+  <p class="muted small">${language === 'it' ? 'Servono solo per spostarsi. Per approvare, rifiutare, modificare, eliminare o cancellare serve sempre un pulsante.' : 'They only move around. Approving, rejecting, editing, deleting and erasing always need a button.'}</p>
   <dl class="shortcut-list">${shortcuts}</dl>
-  <button type="button" class="button button-dark" data-close-dialog>Close</button>
+  <button type="button" class="button button-dark" data-close-dialog>${language === 'it' ? 'Chiudi' : 'Close'}</button>
 </dialog>
 </body>
 </html>`;
 }
 
 /** Plain page for requests without a session: no navigation, no token, no assets. */
-export function bareDocument(title, message) {
+export function bareDocument(title, message, language = 'en') {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
+<html lang="${languageFromValue(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
 <body><main><h1>${esc(title)}</h1><p>${esc(message)}</p></main></body></html>`;
 }

@@ -134,7 +134,7 @@ test('assets are whitelisted, typed, protected and never traversable', async () 
   assert.equal((await req('/assets/studio.css', { method: 'POST', headers: { cookie } })).status, 405);
 });
 
-test('pages carry landmarks, skip link, seven-item navigation, CSRF form and all security headers', async () => {
+test('pages carry landmarks, skip link, ten-item navigation, CSRF form and all security headers', async () => {
   const cookie = await session();
   const res = await req('/', { headers: { cookie } });
   const html = await res.text();
@@ -147,8 +147,8 @@ test('pages carry landmarks, skip link, seven-item navigation, CSRF form and all
   assert.match(html, /<meta name="viewport"/);
   assert.match(html, /<meta name="referrer" content="same-origin">/, 'no-referrer makes browsers send Origin: null on form POSTs');
   assert.doesNotMatch(html, /no-referrer/);
-  for (const label of ['Overview', 'Library', 'Inbox', 'Health', 'Activity', 'Context', 'Settings']) assert.match(html, new RegExp(`<a href="[^"]*"[^>]*>${label}</a>`));
-  assert.equal([...html.matchAll(/<li><a href=/g)].length, 7);
+  for (const label of ['Start', 'Overview', 'Library', 'Inbox', 'Health', 'Activity', 'Context', 'Inspector', 'Trust', 'Settings']) assert.match(html, new RegExp(`<a href="[^"]*"[^>]*>${label}</a>`));
+  assert.equal([...html.matchAll(/<li><a href=/g)].length, 10);
   assert.match(html, /aria-current="page">Overview/);
   assert.match(html, new RegExp(`<form method="post" action="/close"><input type="hidden" name="csrf" value="${app.csrf}">`));
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)|\sstyle=|\son[a-z]+=|<style|javascript:|https?:\/\//);

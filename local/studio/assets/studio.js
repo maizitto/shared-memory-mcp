@@ -1,7 +1,7 @@
 // Memory Studio progressive enhancement. Vanilla ES module, no framework, no network, no inline script.
 // Every page works without it; shortcuts only navigate, focus or open help and never submit or change data.
 
-export const NAV_KEYS = Object.freeze({ o: '/', l: '/library', i: '/inbox', h: '/health', a: '/activity', c: '/context', s: '/settings' });
+export const NAV_KEYS = Object.freeze({ g: '/start', o: '/', l: '/library', i: '/inbox', h: '/health', a: '/activity', c: '/context', n: '/inspector', t: '/trust', s: '/settings' });
 export const THEMES = Object.freeze(['system', 'light', 'dark']);
 export const THEME_COOKIE = 'sm_studio_theme';
 export const normalizeTheme = value => (THEMES.includes(value) ? value : 'system');
@@ -65,7 +65,7 @@ function notifyTheme(doc, theme) {
 export function init(doc = globalThis.document) {
   if (!doc) return;
   const status = doc.getElementById('live-status');
-  const say = message => { if (status) status.textContent = message; };
+  const say = (message, italian) => { if (status) status.textContent = italian !== undefined && doc.documentElement?.lang === 'it' ? italian : message; };
   let chord = false, chordTimer;
 
   const themeSelect = doc.querySelector('[data-theme-select]');
@@ -76,7 +76,7 @@ export function init(doc = globalThis.document) {
     themeSelect.addEventListener('change', () => {
       const theme = applyTheme(doc, themeSelect.value);
       themeSelect.value = theme;
-      say(theme === 'system' ? 'Theme follows the system.' : `Theme: ${theme === 'light' ? 'Light' : 'Dark'}.`);
+      say(theme === 'system' ? 'Theme follows the system.' : `Theme: ${theme === 'light' ? 'Light' : 'Dark'}.`, theme === 'system' ? 'Il tema segue il sistema.' : `Tema: ${theme === 'light' ? 'Chiaro' : 'Scuro'}.`);
       notifyTheme(doc, theme);
     });
   }
@@ -116,7 +116,7 @@ export function init(doc = globalThis.document) {
       const node = doc.getElementById(button.dataset.copyTarget);
       if (!node) return;
       const ok = await copyText(node.textContent, { clipboard: doc.defaultView.navigator?.clipboard, fallback: () => selectionCopy(doc, node) });
-      say(ok ? 'Copied to the clipboard.' : 'Copy failed. Select the text and copy it manually.');
+      say(ok ? 'Copied to the clipboard.' : 'Copy failed. Select the text and copy it manually.', ok ? 'Copiato negli appunti.' : 'Copia non riuscita. Seleziona il testo e copialo manualmente.');
     });
   }
 

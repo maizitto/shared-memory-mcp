@@ -14,6 +14,7 @@
   --line: #e4e4e4;
   --accent: #ff7300;
   --accent-ink: #b34f00;
+  --focus: #b34f00;
   --accent-soft: #fff1e5;
   --danger: #a61b1b;
   --on-accent: #0a0a0a;
@@ -39,6 +40,7 @@
   --line: #343432;
   --accent: #ff7300;
   --accent-ink: #ff9a52;
+  --focus: #ff7300;
   --accent-soft: #3a2415;
   --danger: #ff8a80;
 }
@@ -54,6 +56,7 @@
     --line: #343432;
     --accent: #ff7300;
     --accent-ink: #ff9a52;
+    --focus: #ff7300;
     --accent-soft: #3a2415;
     --danger: #ff8a80;
   }
@@ -69,7 +72,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 p { margin: 0; }
 ::selection { background: var(--accent); color: var(--on-accent); }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
 /* -- Skip link, shell, navigation ---------------------------------------------------- */
@@ -94,6 +97,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 /* Header controls stay clickable without accidental text selection on rapid clicks. */
 .site-nav a, .site-actions, .site-actions button, .site-actions kbd, .theme-picker select { -webkit-user-select: none; user-select: none; }
 .site-actions form { margin: 0; }
+.language-picker { display: flex; align-items: center; gap: 4px; }
+.language-picker select { min-height: 44px; max-width: 112px; padding: 8px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 
 .page { max-width: 64rem; margin: 0 auto; padding: 32px 24px 64px; min-width: 0; }
 .page:focus { outline: none; }

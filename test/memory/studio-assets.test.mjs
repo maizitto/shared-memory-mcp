@@ -114,7 +114,7 @@ test('JS is vanilla and avoids dynamic code, HTML injection and network calls', 
 });
 
 test('CSS carries focus, 375px layout, reduced motion and the components the pages use', () => {
-  assert.match(css, /:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--accent\);[^}]*outline-offset:\s*3px/);
+  assert.match(css, /:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--focus\);[^}]*outline-offset:\s*3px/);
   assert.match(css, /@media \(max-width: 720px\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /min-height: 44px/);

@@ -4,6 +4,8 @@ import { sanitize } from '../review.mjs';
 
 export { esc, hidden, sanitize };
 export const text = value => esc(sanitize(value));
+/** Text that comes from the runtime or read model and is only available in English: marked lang="en" inside an Italian page (WCAG 3.1.2). `language` is 'it' or a translator function t(en, it). */
+export const englishText = (value, language) => (typeof language === 'function' ? language('en', 'it') : language) === 'it' ? `<span lang="en">${text(value)}</span>` : text(value);
 export const enc = value => encodeURIComponent(String(value));
 export const factHref = (collection, id) => `/library/fact/${enc(collection)}/${enc(id)}`;
 export const link = (href, label) => `<a href="${esc(href)}">${esc(label)}</a>`;
@@ -33,8 +35,8 @@ export function selectInput({ id, name = id, label, options, selected, hint }) {
   return field({ id, label, hint, control: `<span class="select-wrap"><select id="${esc(id)}" name="${esc(name)}"${hint ? ` aria-describedby="${esc(id)}-hint"` : ''}>${body}</select><svg class="select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5"/></svg></span>` });
 }
 
-export const collectionSelect = ({ id = 'collection', collections, selected, all = false, label = 'Collection' }) =>
-  selectInput({ id, label, selected: selected ?? (all ? '' : collections[0]), options: [...(all ? [['', 'All collections']] : []), ...collections.map(c => [c, c])] });
+export const collectionSelect = ({ id = 'collection', collections, selected, all = false, language = 'en', label = language === 'it' ? 'Collezione' : 'Collection' }) =>
+  selectInput({ id, label, selected: selected ?? (all ? '' : collections[0]), options: [...(all ? [['', language === 'it' ? 'Tutte le collezioni' : 'All collections']] : []), ...collections.map(c => [c, c])] });
 
 /** Selected value of a collection filter, or '' when it is not one of the known collections. */
 export const knownCollection = (value, collections) => (collections.includes(value) ? value : '');
@@ -43,9 +45,12 @@ export const metaList = rows => `<dl class="meta">${rows.filter(Boolean).map(([k
 
 export const preText = value => `<pre>${text(value)}</pre>`;
 
+/** Copyable code block with the progressive-enhancement copy button used by Settings and Getting started. */
+export const copyBlock = (id, label, value, language = 'en') => `<div class="panel-head"><h3>${esc(label)}</h3><button type="button" class="button button-outline button-small" data-copy-target="${esc(id)}" aria-label="${language === 'it' ? `Copia ${esc(label)} negli appunti` : `Copy ${esc(label)} to the clipboard`}" hidden>${language === 'it' ? 'Copia' : 'Copy'}</button></div><pre id="${esc(id)}" tabindex="0" aria-label="${esc(label)}">${text(value)}</pre>`;
+
 export const tableWrap = (headers, rows) => `<div class="table-wrap"><table class="data"><thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 
 export const clip = (value, max = 600) => { const s = String(value ?? ''); return s.length > max ? `${s.slice(0, max)}…` : s; };
 
 /** Render a StudioError/MemoryError thrown by a read model into the page's own error state. */
-export const errorStatus = (deps, error) => deps.errors.describeError(error);
+export const errorStatus = (deps, error) => deps.errors.describeError(error, deps.language);

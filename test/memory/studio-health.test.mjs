@@ -17,7 +17,7 @@ test('empty collections report no findings and the page is read-only', async () 
   const html = await (await t.get('/health')).text();
   assert.match(html, /No findings/);
   assert.match(html, /<strong>Read-only\.<\/strong>/);
-  assert.doesNotMatch(html, /<form method="post" action="\/(?!close)/);
+  assert.doesNotMatch(html, /<form method="post" action="\/(?!close|language)/);
   assert.match(html, /aria-current="page">Health/);
   assert.match(html, /name="stale_days"[^>]*value="180"/);
   assert.match(html, /name="expiring_days"[^>]*value="14"/);

@@ -7,13 +7,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
-import { discoverCollections } from './db.mjs';
+import { discoverCollections, discoverStudioHistoryCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { createSessionGuard, hostMatches, readLimitedText, startEphemeralServer, openInBrowser, parseCookies } from './web-security.mjs';
-import { StudioError, describeError } from './studio/errors.mjs';
+import { StudioError, describeError, resultError } from './studio/errors.mjs';
 import { createRouter } from './studio/router.mjs';
 import { htmlResponse, assetResponse, checkFormContentType } from './studio/http.mjs';
-import { renderPage, bareDocument, NAV, themeFromValue, THEME_COOKIE } from './studio/layout.mjs';
+import { renderPage, bareDocument, NAV, themeFromValue, THEME_COOKIE, LANGUAGE_COOKIE, languageFromValue } from './studio/layout.mjs';
 import { pages as defaultPages } from './studio/pages/index.mjs';
 import * as readModel from './studio/read-model.mjs';
 import * as actions from './studio/actions.mjs';
@@ -27,21 +27,24 @@ export const MAX_FORM_BYTES = 256 * 1024;
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 const isImportPath = pathname => pathname === '/settings/import' || pathname === '/settings/import/preview';
 const noStore = { 'cache-control': 'no-store' };
-const READ_ONLY_POST_PATHS = new Set(['/lock', '/close', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check']);
+const READ_ONLY_POST_PATHS = new Set(['/language', '/lock', '/close', '/inspector', '/trust/verify', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check']);
 const PRESENCE_APPROVAL_PATH = '/inbox/approve';
 const PRESENCE_OTHER_WRITES = new Set(['/inbox/reject', '/settings/import', '/settings/ollama/reindex']);
 const sessionNoticeFor = code => `Signing is locked (${code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`;
 
-function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false } = {}) {
-  const { status, message } = error instanceof Error ? describeError(error) : error;
-  if (!csrf) return htmlResponse(bareDocument(status === 403 ? 'Not allowed' : 'Error', message), { status });
-  const title = status === 404 ? 'Not found' : status === 405 ? 'Method not allowed' : status === 409 ? 'Conflict' : status === 403 ? 'Not allowed' : 'Something went wrong';
-  return htmlResponse(renderPage({ title, section, csrf, theme, nativeWrapper, sessionNotice, lockable, index: `(${status})`, heading: title, error: message,
-    body: '<p><a class="button button-outline" href="/">Back to Overview</a></p>' }), { status });
+function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en' } = {}) {
+  const it = language === 'it';
+  const { status, message } = error instanceof Error ? describeError(error, language) : error;
+  if (!csrf) return htmlResponse(bareDocument(status === 403 ? (it ? 'Non consentito' : 'Not allowed') : (it ? 'Errore' : 'Error'), message, language), { status });
+  const title = it ? (status === 404 ? 'Non trovato' : status === 405 ? 'Metodo non consentito' : status === 409 ? 'Conflitto' : status === 403 ? 'Non consentito' : 'Qualcosa è andato storto')
+    : (status === 404 ? 'Not found' : status === 405 ? 'Method not allowed' : status === 409 ? 'Conflict' : status === 403 ? 'Not allowed' : 'Something went wrong');
+  return htmlResponse(renderPage({ title, section, csrf, theme, language, nativeWrapper, sessionNotice, lockable, index: `(${status})`, heading: title, error: message,
+    body: `<p><a class="button button-outline" href="/">${it ? 'Torna alla Panoramica' : 'Back to Overview'}</a></p>` }), { status });
 }
 
 /** Theme preference is a non-sensitive UI cookie; the session and boot cookies remain separate. */
 const themeFromRequest = request => themeFromValue(parseCookies(request.headers.get('cookie'))[THEME_COOKIE]);
+const languageFromRequest = request => languageFromValue(parseCookies(request.headers.get('cookie'))[LANGUAGE_COOKIE]);
 
 // Snapshot only the trusted caller's explicit options. Do not select programs or
 // arguments from forms, environment variables, or local signer descriptors.
@@ -62,16 +65,24 @@ export function createStudioApp(db, {
   dbPath, collections, explicitCollections = null, ollamaModel, ollamaHost, allowRemoteOllama = false,
   origin, maxFormBytes = MAX_FORM_BYTES, maxImportBytes = MAX_IMPORT_BYTES, fetchImpl = fetch, onClose,
   nativeWrapper = false, mountPages = defaultPages, keysDir, signer = null, sessionNotice = null,
-  session = null, now, inactivityMs, sessionIdleMs, absoluteMs, presence
+  session = null, now, inactivityMs, sessionIdleMs, absoluteMs, presence, attestationMode, demo = false
 } = {}) {
   if (!origin) throw new Error('createStudioApp needs the loopback origin');
+  if (attestationMode !== undefined && !['off', 'advisory', 'strict'].includes(attestationMode)) throw new Error('INVALID_ATTESTATION_MODE');
   const guard = createSessionGuard({ cookieName: COOKIE_NAME, origin });
   const csrf = guard.csrf;
-  const options = { dbPath: dbPath ?? db.path, collections, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, origin, keysDir };
+  const options = { dbPath: dbPath ?? db.path, collections, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, origin, keysDir, attestationMode, demo };
   const router = createRouter();
   const ollama = () => ({ ollamaModel, ollamaHost, allowRemoteOllama, fetchImpl });
   const principal = async () => ownerPrincipal({ collections: explicitCollections ?? await discoverCollections(db) });
+  // Only Overview and Trust use this separate owner-side audit principal.
+  const historyPrincipal = async current => {
+    if (explicitCollections !== null || demo) return current;
+    const historical = await discoverStudioHistoryCollections(db, current.owner_id);
+    return { ...current, collections: [...new Set([...current.collections, ...historical])] };
+  };
   const requestTheme = new AsyncLocalStorage();
+  const requestLanguage = new AsyncLocalStorage();
   const presenceOnly = presence !== undefined;
   const configuredPresence = presenceOnly && !session && !signer ? presenceConfig(presence) : null;
   let activePresence = null, presenceLocked = false, disposed = false;
@@ -91,10 +102,26 @@ export function createStudioApp(db, {
   };
   const lockableNow = () => presenceOnly ? !presenceLocked && !disposed : sessionState()?.status === 'unlocked';
   const signerOptions = () => ({ ...(keysDir ? { keysDir } : {}), ...(effectiveSigner ? { signer: effectiveSigner } : {}), ...(managedSession ? { session: managedSession } : {}) });
-  const deps = { db, csrf, options, principal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError }, fetchImpl, keysDir, signerOptions, presenceOnly,
-    render: (page, { status = 200 } = {}) => htmlResponse(renderPage({ csrf, theme: requestTheme.getStore() ?? 'system', nativeWrapper, lockable: lockableNow(), ...page,
-      sessionNotice: sessionNoticeNow() }), { status }) };
+  const deps = { db, csrf, options, principal, historyPrincipal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError, resultError }, fetchImpl, keysDir, signerOptions, presenceOnly, attestationMode,
+    get language() { return requestLanguage.getStore() ?? 'en'; },
+    render: (page, { status = 200 } = {}) => {
+      const audit = ['library', 'activity', 'health'].includes(page.section)
+        ? (requestLanguage.getStore() === 'it'
+          ? '<p class="notice" role="note"><strong>Vista di audit del proprietario.</strong> Può mostrare record non firmati o non verificati entro i tuoi permessi, anche quando Studio è in modalità strict. Non è una risposta MCP filtrata in modalità strict. <a href="/trust">Vai al Centro di fiducia</a>.</p>'
+          : '<p class="notice" role="note"><strong>Owner audit view.</strong> May show unsigned or unverified records within your grants, even when Studio is in strict mode. This is not a strict-filtered MCP response. <a href="/trust">See Trust Center</a>.</p>')
+        : '';
+      return htmlResponse(renderPage({ csrf, theme: requestTheme.getStore()?.theme ?? 'system', language: requestLanguage.getStore() ?? 'en', nativeWrapper, lockable: lockableNow(), ...page,
+        body: (demo ? (requestLanguage.getStore() === 'it' ? '<p class="notice notice-warn" role="note"><strong>Demo fittizia isolata.</strong> SQLite e keystore temporanei; fatti non firmati, nessun Ollama e nessuna configurazione personale del client.</p>' : '<p class="notice notice-warn" role="note"><strong>Isolated fictional demo.</strong> Temporary SQLite and keystore; unsigned facts, no Ollama and no personal client setup.</p>') : '') +
+          audit + (page.body ?? ''), sessionNotice: sessionNoticeNow() }), { status });
+    } };
   for (const page of mountPages) page.mount(router, deps);
+  router.post('/language', async ({ form }) => {
+    const language = form.get('language');
+    const destination = form.get('return_to');
+    const allowed = new Set(NAV.map(item => item.href));
+    if (!['en', 'it'].includes(language) || !allowed.has(destination)) throw new StudioError('INVALID_INPUT');
+    return http.redirect(destination, { 'set-cookie': `${LANGUAGE_COOKIE}=${language}; Path=/; HttpOnly; SameSite=Strict` });
+  });
 
   router.post('/close', async () => {
     void dispose();
@@ -110,8 +137,9 @@ export function createStudioApp(db, {
     return http.redirect('/');
   });
 
-  const handler = request => requestTheme.run(themeFromRequest(request), () => handle(request));
-  const errorPage = (error, options = {}) => renderErrorPage(error, { nativeWrapper, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), ...options });
+  const handler = request => requestTheme.run({ theme: themeFromRequest(request) }, () =>
+    requestLanguage.run(languageFromRequest(request), () => handle(request)));
+  const errorPage = (error, options = {}) => renderErrorPage(error, { language: requestLanguage.getStore() ?? 'en', nativeWrapper, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), ...options });
 
   function dispose() {
     if (!disposed) {
@@ -200,7 +228,7 @@ export function createStudioApp(db, {
       }
       return await match.handler({ request, url, params: match.params, form, section });
     } catch (error) {
-      const described = describeError(error);
+      const described = describeError(error, requestLanguage.getStore() ?? 'en');
       return errorPage(described, { csrf: guard.authenticated(request) ? csrf : undefined, theme });
     }
   }

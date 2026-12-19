@@ -8,11 +8,35 @@ import { createStudioApp } from '../../local/studio-server.mjs';
 
 export const ORIGIN = 'http://127.0.0.1:43210';
 
+/** Run a deterministic hook after the nth point verifier has read its receipt, before it resumes. */
+export function afterPointReceipt(db, nth, hook) {
+  let reads = 0;
+  const wrapped = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return sql => {
+        const statement = target.prepare(sql);
+        if (!sql.includes('FROM memory_receipts WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?')) return statement;
+        return { ...statement, bind: (...args) => {
+          const bound = statement.bind(...args);
+          return { ...bound, async first() {
+            const receipt = await bound.first();
+            if (++reads === nth) await hook(args[2]);
+            return receipt;
+          } };
+        } };
+      };
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+  return { db: wrapped, reads: () => reads };
+}
+
 export async function studio({ pages, collections = ['shared', 'aurora'], ...options } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'studio-page-'));
   const db = await openLocalDb(join(dir, 'memory.db'));
   const context = createLocalContext(db, { client: 'studio-test', collections });
-  const app = createStudioApp(db, { origin: ORIGIN, explicitCollections: collections, mountPages: pages, ...options });
+  const app = createStudioApp(options.wrapDb?.(db) ?? db, { origin: ORIGIN, explicitCollections: collections, mountPages: pages, ...options });
   const open = await app(new Request(`${ORIGIN}/open/${app.bootToken}`));
   const cookie = open.headers.get('set-cookie').split(';')[0];
   const get = (path, init = {}) => app(new Request(ORIGIN + path, { ...init, headers: { cookie, ...init.headers } }));

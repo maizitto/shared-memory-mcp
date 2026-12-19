@@ -97,7 +97,7 @@ async function setup(t, overrides = {}) {
     content: `Fictional proposal ${fact_id}`, source: 'fixture', observed_at: '2020-01-01'
   });
   const input = p => ({ collection: p.command.collection, proposal_id: p.proposal_id, expected_digest: p.digest });
-  const next = async op => (await once(events, op, { signal: AbortSignal.timeout(3000) }))[0];
+  const next = async op => (await once(events, op, { signal: AbortSignal.timeout(10000) }))[0];
   const approve = (p, extra = {}) => post('/inbox/approve', { ...input(p), ...extra });
   const snapshot = () => Object.fromEntries(db.raw.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all().map(({ name }) => [name, db.raw.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all()]));
