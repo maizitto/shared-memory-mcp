@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, rm, access, writeFile, symlink, readFile, copyFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, access, writeFile, symlink, readFile, copyFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -409,6 +409,8 @@ test('quitting the helper leaves an independent MCP stdio server and the same DB
     mcp = startMcpStdio(db);
     const init = await mcp.rpc('initialize', { protocolVersion: '2025-06-18' });
     assert.equal(init.serverInfo.name, 'shared-memory-mcp');
+    const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    assert.equal(init.serverInfo.version, pkg.version, 'real local MCP initialize matches package version');
     const before = await mcp.rpc('tools/list');
     assert.equal(before.tools.length, 7);
 
@@ -506,6 +508,25 @@ test('runtime file allowlist covers the complete relative import graph on an iso
     assert.equal(status.status, 0, status.stderr);
     assert.match(status.stdout, /database/);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('runtime allowlist covers every Studio page, asset and font with no duplicates or stale Studio entries', async () => {
+  const build = await import('../../scripts/build-macos-app.mjs');
+  assert.equal(new Set(build.RUNTIME_FILES).size, build.RUNTIME_FILES.length, 'RUNTIME_FILES has no duplicates');
+  const pages = (await readdir(join(root, 'local/studio/pages'))).filter(name => name.endsWith('.mjs')).sort()
+    .map(name => `local/studio/pages/${name}`);
+  const fonts = (await readdir(join(root, 'local/studio/assets/fonts'))).map(name => `local/studio/assets/fonts/${name}`);
+  const assets = ['local/studio/assets/studio.css', 'local/studio/assets/studio.js', ...fonts];
+  const core = ['local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs', 'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs'];
+  const expectedStudio = [...new Set([...pages, ...assets, ...core])].sort();
+  const listedStudio = build.RUNTIME_FILES.filter(file => file.startsWith('local/studio/')).sort();
+  assert.deepEqual(listedStudio, expectedStudio, 'RUNTIME_FILES must include every Studio page/asset and no stale entries');
+  const indexText = await readFile(join(root, 'local/studio/pages/index.mjs'), 'utf8');
+  for (const page of pages) {
+    if (page.endsWith('/index.mjs')) continue;
+    assert.ok(indexText.includes(`./${page.split('/').at(-1)}`), `pages/index.mjs imports ${page}`);
+  }
+  for (const page of ['start.mjs', 'overview.mjs', 'inspector.mjs', 'trust.mjs']) assert.ok(pages.includes(`local/studio/pages/${page}`), page);
 });
 
 test('build and wrapper sources keep the security and allowlist contracts', async () => {

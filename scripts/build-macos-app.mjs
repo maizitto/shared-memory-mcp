@@ -50,8 +50,8 @@ export const RUNTIME_FILES = [
   'local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs',
   'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs',
   'local/studio/pages/activity.mjs', 'local/studio/pages/context.mjs', 'local/studio/pages/health.mjs',
-  'local/studio/pages/inbox.mjs', 'local/studio/pages/index.mjs', 'local/studio/pages/library.mjs',
-  'local/studio/pages/overview.mjs', 'local/studio/pages/settings.mjs', 'local/studio/pages/transfer.mjs',
+  'local/studio/pages/inbox.mjs', 'local/studio/pages/index.mjs', 'local/studio/pages/inspector.mjs', 'local/studio/pages/library.mjs',
+  'local/studio/pages/overview.mjs', 'local/studio/pages/settings.mjs', 'local/studio/pages/start.mjs', 'local/studio/pages/transfer.mjs', 'local/studio/pages/trust.mjs',
   'local/studio/assets/studio.css', 'local/studio/assets/studio.js',
   'local/studio/assets/fonts/IBMPlexMono-400-latin.woff2',
   'local/studio/assets/fonts/IBMPlexMono-500-latin.woff2',
@@ -108,7 +108,31 @@ function assertInsideArtifacts(path) {
   }
 }
 
-function infoPlist(version) {
+// Stable releases only, compared numerically component by component (missing
+// trailing components are zero). For 0.0.1..0.9.99 retain minor*100+patch;
+// thereafter use (1000+major).minor.patch. The first component is positive
+// and at most four digits, the other two at most two digits. This disjoint,
+// ordered encoding has no collisions, even when trailing zeros are ignored:
+// 0.9.0 -> 900, 0.9.4 -> 904, 0.10.0 -> 1000.10.0, 1.0.0 -> 1001.0.0.
+// Prereleases and build metadata need an explicit release policy.
+export function macosBuildNumber(version) {
+  if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+    throw new Error('macOS build requires a stable major.minor.patch version without metadata.');
+  }
+  const [major, minor, patch] = version.split('.').map(Number);
+  if (major > 8999 || minor > 99 || patch > 99) {
+    throw new Error('macOS build version components exceed supported limits (8999.99.99).');
+  }
+  if (major === 0 && minor < 10) {
+    const number = minor * 100 + patch;
+    if (number === 0) throw new Error('macOS build number must be positive.');
+    return String(number);
+  }
+  return `${1000 + major}.${minor}.${patch}`;
+}
+
+export function infoPlist(version) {
+  const buildNumber = macosBuildNumber(version);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -122,7 +146,7 @@ function infoPlist(version) {
   <key>CFBundleName</key><string>Memory Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
-  <key>CFBundleVersion</key><string>900</string>
+  <key>CFBundleVersion</key><string>${buildNumber}</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -163,6 +187,7 @@ export async function build() {
 
   const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
   const version = pkg.version;
+  macosBuildNumber(version);
   const appName = 'Memory Studio.app';
   const appPath = join(ARTIFACTS, appName);
   const dmgPath = join(ARTIFACTS, `Memory-Studio-${version}-${arch}.dmg`);

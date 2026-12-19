@@ -18,7 +18,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, readlink, rm, stat,
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RUNTIME_FILES, LICENSE_FILES, NODE_VERSION } from '../build-macos-app.mjs';
+import { RUNTIME_FILES, LICENSE_FILES, NODE_VERSION, macosBuildNumber } from '../build-macos-app.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ARTIFACTS = join(ROOT, '.artifacts');
@@ -106,10 +106,11 @@ result.checks.bundle_allowlist = { ok: true, files: actualFiles.length };
 const info = JSON.parse(runText('plutil', ['-convert', 'json', '-o', '-', join(appPath, 'Contents/Info.plist')]));
 if (info.CFBundleIdentifier !== 'org.shared-memory-mcp.memory-studio') fail('Unexpected bundle identifier.');
 if (info.CFBundleShortVersionString !== VERSION) fail('Bundle version mismatch.');
+if (info.CFBundleVersion !== macosBuildNumber(VERSION)) fail('Bundle build number mismatch.');
 if (info.CFBundleExecutable !== 'Memory Studio') fail('Unexpected executable name.');
 if (info.NSAppTransportSecurity?.NSAllowsArbitraryLoads) fail('ATS arbitrary loads must not be allowed.');
 if (info.NSAppTransportSecurity?.NSAllowsLocalNetworking !== true) fail('ATS local networking allowance missing.');
-result.checks.info_plist = { ok: true, version: info.CFBundleShortVersionString, min_system: info.LSMinimumSystemVersion, ats_local_only: true };
+result.checks.info_plist = { ok: true, version: info.CFBundleShortVersionString, build_number: info.CFBundleVersion, min_system: info.LSMinimumSystemVersion, ats_local_only: true };
 
 const appExecutable = join(appPath, 'Contents/MacOS/Memory Studio');
 const nodeBinary = join(appPath, 'Contents/Resources/node/bin/node');

@@ -89,6 +89,7 @@
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
     "check:package": "node scripts/check-package.mjs",
+    "check:release-local": "node scripts/check-release-local.mjs",
     "schema": "node scripts/schema.mjs",
     "client": "node scripts/clients.mjs",
     "connection": "node scripts/connections.mjs",
