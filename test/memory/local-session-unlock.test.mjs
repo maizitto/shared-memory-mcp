@@ -1,7 +1,7 @@
 /** B1/B2/B3/D9: terminal-only --unsigned, hidden unlock for ui/review --web, real PTY/HTTP, minimal child env, fake browser/editor. Fictional data only. */
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, chmod, readFile, stat } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, chmod, readFile, stat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -13,6 +13,7 @@ import { proposeFact } from '../../src/memory/ledger.mjs';
 import { ownerPrincipal, assistantPrincipal } from '../../local/runtime.mjs';
 import { editWithEditor } from '../../local/review.mjs';
 import { minimalBrowserEnvironment } from '../../local/web-security.mjs';
+import { fictionalDemoProposal } from '../../local/config.mjs';
 
 const CLI = fileURLToPath(new URL('../../bin/shared-memory.mjs', import.meta.url));
 const ORIGIN = 'http://127.0.0.1:43210';
@@ -97,6 +98,9 @@ print(json.dumps({'prompt': prompt, 'openUrl': match.group(0).decode() if match 
 for line in sys.stdin:
     cmd = line.strip()
     if cmd == 'stop':
+        if mode == 'demo':
+            try: proc.wait(timeout=3)
+            except subprocess.TimeoutExpired: pass
         while read_some(0.05): pass
         print(json.dumps({'finalStatus': proc.poll(), 'output': out.decode('utf8', 'replace')}), flush=True)
         if proc.poll() is None:
@@ -137,6 +141,72 @@ function startPty(mode, args, { env, secret = '' } = {}) {
     async kill() { try { child.kill('SIGKILL'); } catch { /* done */ } await done; }
   };
 }
+
+test('ui --demo rejects database or keystore overrides before opening anything', () => {
+  for (const arg of ['--db', '--keys-dir']) {
+    const res = spawnSync(process.execPath, [CLI, 'ui', '--demo', arg, join(dir, 'not-used')], {
+      encoding: 'utf8', env: cleanEnv({})
+    });
+    assert.equal(res.status, 2);
+    assert.match(res.stderr, /no database, keystore or other overrides/);
+  }
+});
+
+test('ui --demo ignores inherited strict, Ollama and a separate fictional keystore', { skip: !hasPython, timeout: 35000 }, async () => {
+  const outsideKeys = join(dir, 'outside-keys');
+  await createLocalKey(db, { keysDir: outsideKeys, passphrase: 'fixture-only-not-a-real-passphrase' });
+  const outsideEntries = await readdir(outsideKeys);
+  const env = { ...cleanEnv({}), TMPDIR: dir, SHARED_MEMORY_DB: db.path, SHARED_MEMORY_KEYS_DIR: outsideKeys,
+    SHARED_MEMORY_ATTESTATION: 'strict', SHARED_MEMORY_OLLAMA_MODEL: 'fictional-model',
+    SHARED_MEMORY_OLLAMA_HOST: 'https://fixture.invalid' };
+  const child = startPty('demo', ['ui', '--demo', '--no-open'], { env });
+  let closed = false, stopped = false;
+  try {
+    const info = await child.info();
+    assert.ok(info.openUrl, 'no unlock or Ollama config is needed to start demo');
+    assert.doesNotMatch(info.output, /Key passphrase|fixture\.invalid/);
+    const origin = new URL(info.openUrl).origin;
+    const boot = await http(origin, info.openUrl);
+    const cookie = boot.headers['set-cookie'][0].split(';')[0];
+    const page = await http(origin, '/start', { headers: { cookie } });
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Isolated fictional demo/);
+    assert.match(page.text, /start-demo-proposal/);
+    assert.doesNotMatch(page.text, /start-cfg-|outside-keys|fixture\.invalid/);
+    const entries = (await readdir(dir)).filter(name => name.startsWith('shared-memory-demo-'));
+    assert.equal(entries.length, 1);
+    const demoDir = join(dir, entries[0]), demoDb = join(demoDir, 'memory.db'), demoKeys = join(demoDir, 'keys');
+    assert.ok(page.text.includes(demoDb));
+    assert.ok(page.text.includes(demoKeys));
+    assert.deepEqual(await readdir(demoKeys), []);
+    const sent = spawnSync('/bin/sh', ['-c', fictionalDemoProposal(demoDb, demoKeys)], { encoding: 'utf8', env });
+    assert.equal(sent.status, 0, sent.stderr);
+    const proposal = JSON.parse(sent.stdout).result.structuredContent;
+    assert.equal(proposal.status, 'pending');
+    const inboxPage = await http(origin, '/inbox', { headers: { cookie } });
+    assert.ok(inboxPage.text.includes(proposal.digest));
+    const csrf = hidden(inboxPage.text, 'csrf');
+    assert.ok(csrf);
+    const headers = { cookie, origin };
+    const approved = await http(origin, '/inbox/approve', { method: 'POST', headers,
+      body: form({ csrf, collection: 'shared', proposal_id: proposal.proposal_id, expected_digest: proposal.digest }) });
+    assert.equal(approved.status, 303);
+    const inspected = await http(origin, '/inspector', { method: 'POST', headers,
+      body: form({ csrf, collection: 'shared', mode: 'lexical', q: 'onboarding.preference' }) });
+    assert.equal(inspected.status, 200);
+    assert.match(inspected.text, /In the fictional demo, I prefer morning training\./);
+    const close = await http(origin, '/close', { method: 'POST', headers, body: form({ csrf }) });
+    closed = close.status === 200;
+    assert.equal(close.status, 200);
+    const final = await child.stop();
+    stopped = true;
+    assert.equal(final.finalStatus, 0);
+    await assert.rejects(() => stat(demoDir), { code: 'ENOENT' });
+    assert.deepEqual(await readdir(outsideKeys), outsideEntries);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM memory_receipts').first()).n, 0);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM memory_proposals').first()).n, 0);
+  } finally { if (!stopped) { if (closed) await child.stop(); else await child.kill(); } }
+});
 
 test('B1: review --web --unsigned is rejected before opening the DB or web server; web API has no unsigned bypass', async () => {
   const dbPath = join(dir, 'not-opened.db'), keysDir = join(dir, 'keys');

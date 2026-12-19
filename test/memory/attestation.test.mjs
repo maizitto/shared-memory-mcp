@@ -102,7 +102,7 @@ test('register, list and revoke keys require approve scope and a matching thumbp
 });
 
 test('a chain of signed create/update/delete receipts verifies; each fact version verifies', async () => {
-  assert.deepEqual({ ...(await verify()), links: undefined }, { ok: true, status: 'verified', verified_count: 0, unsigned_count: 0, purged_count: 0, tip_seq: 0, tip_hash: GENESIS_HASH, links: undefined, issues: [] });
+  assert.deepEqual({ ...(await verify()), links: undefined }, { ok: true, status: 'verified', verified_count: 0, unsigned_count: 0, purged_count: 0, verified_purge_count: 0, tip_seq: 0, tip_hash: GENESIS_HASH, links: undefined, issues: [] });
   const ids = await chain();
   const r = await verify();
   assert.equal(r.ok, true); assert.equal(r.status, 'verified'); assert.equal(r.verified_count, 4); assert.equal(r.unsigned_count, 0); assert.equal(r.tip_seq, 4); assert.deepEqual(r.issues, []);
@@ -208,7 +208,7 @@ test('purging a signed fact keeps the chain intact as a tombstone; later facts s
   const p = await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact-b', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: 1000 });
   assert.equal(p.seq, 4);
   r = await verify();
-  assert.equal(r.status, 'verified'); assert.equal(r.ok, true); assert.equal(r.verified_count, 2); assert.equal(r.purged_count, 1);
+  assert.equal(r.status, 'verified'); assert.equal(r.ok, true); assert.equal(r.verified_count, 2); assert.equal(r.purged_count, 1); assert.equal(r.verified_purge_count, 1);
   assert.deepEqual(r.links.map(l => l.status), ['verified', 'purged_tombstone', 'verified', 'purge_event']);
   const v = await verifyFactAttestation(db, OWNER, COL, 'fact-b', 1);
   assert.equal(v.status, 'purged'); assert.equal(v.purged_tombstone, true); assert.equal(v.purge_attested, true);
@@ -241,6 +241,21 @@ test('a signature made before revocation stays valid; signing after revocation i
   const r = await verify();
   assert.equal(r.status, 'tampered'); assert.ok(codes(r).includes('KEY_REVOKED'));
   assert.equal((await verifyFactAttestation(db, OWNER, COL, 'fact-c', 1)).reason, 'KEY_REVOKED');
+});
+
+test('R9 legacy-time receipt remains historically verifiable but carries no current trust eligibility', async () => {
+  const [requestId] = [await write(put('r9-legacy', 'fact-r9', 'Fictional R9 audit fixture.'))];
+  await sign(requestId, 1000);
+  // Model a pre-sequence legacy database row: no sequence revocation/cutoff exists.
+  db.raw.prepare('UPDATE memory_attestation_keys SET revoked_at_ms=? WHERE owner_id=? AND key_id=?')
+    .run(2000, OWNER, kp.key_id);
+  const point = await verifyFactAttestation(db, OWNER, COL, 'fact-r9', 1, { includePayload: true });
+  assert.equal(point.status, 'verified');
+  assert.equal(point.current_key_trusted, false);
+  assert.equal(point.key_trust_reason, 'LEGACY_TIME_REVOKED');
+  assert.equal(point.verified_payload.content, 'Fictional R9 audit fixture.');
+  const history = await verifyCollectionChain(db, OWNER, COL);
+  assert.equal(history.status, 'verified', 'audit chain records historical authenticity, not current trust');
 });
 
 test('a link signed by an unregistered key id is KEY_UNKNOWN', async () => {

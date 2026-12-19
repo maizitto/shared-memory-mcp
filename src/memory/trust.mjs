@@ -293,9 +293,10 @@ export function signatureFromAttestation(a) {
   ...(a.reason ? { reason: a.reason } : {})
  };
  const status = a.status === 'verified' ? 'verified' : a.status === 'unsigned' ? 'unsigned' : a.status === 'tampered' ? 'tampered' : 'not_checked';
- return {
-  status, anchored: false,
-  ...(a.key_id ? { key_id: a.key_id } : {}), ...(a.key_fingerprint ? { key_fingerprint: a.key_fingerprint } : {}),
+  return {
+   status, anchored: false,
+   ...(a.current_key_trusted === false ? { current_key_trusted: false, key_trust_reason: a.key_trust_reason ?? 'KEY_REVOKED' } : {}),
+   ...(a.key_id ? { key_id: a.key_id } : {}), ...(a.key_fingerprint ? { key_fingerprint: a.key_fingerprint } : {}),
   ...(Number.isSafeInteger(a.seq) ? { seq: a.seq } : {}),
   ...(a.chain_hash ? { chain_hash: a.chain_hash } : {}),
   ...(status === 'verified' && typeof a.late_attestation === 'boolean' ? { late_attestation: a.late_attestation } : {}),
@@ -304,7 +305,8 @@ export function signatureFromAttestation(a) {
 }
 
 function trustIsTrusted(signature, conflictExplicit, evidence) {
- return signature?.status === 'verified' && conflictExplicit !== true && evidence?.status === 'checked' && evidence?.drifted !== true;
+ return signature?.status === 'verified' && signature?.current_key_trusted !== false &&
+  conflictExplicit !== true && evidence?.status === 'checked' && evidence?.drifted !== true;
 }
 
 /** Update an existing trust bundle after a real signature verification without inventing verification. */

@@ -16,6 +16,7 @@ import {
 import {
   SIGNED_REVOCATION_ALG, SIGNED_REVOCATION_KIND, SIGNED_REVOCATION_VERSION, signSignedRevocation
 } from '../../src/memory/signed-revocation.mjs';
+import { signedRevocationDigest } from '../../src/memory/signed-revocation.mjs';
 import { exportSignedDelta, applySignedDelta } from '../../src/memory/sync.mjs';
 
 const OWNER = 'owner-demo', SHARED = 'shared', OTHER = 'other', THIRD = 'third';
@@ -70,6 +71,268 @@ const tempSetup = async t => {
   };
   return { dir, open };
 };
+const deferred = () => {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+};
+async function prepareScenario(db) {
+  const revoked = await generateOwnerKeyPair(), signer = await generateOwnerKeyPair();
+  const revokedFp = await publicKeyFingerprint(revoked.public_jwk);
+  const signerFp = await publicKeyFingerprint(signer.public_jwk);
+  await register(db, revoked, 'fictional revoked key');
+  await register(db, signer, 'fictional authorized revoker');
+  await commitFact(db, 'scenario-1', 'scenario.fact-a', 'Fictional scenario A.');
+  await signReceipt(db, 'scenario-1', revoked, 1000);
+  await commitFact(db, 'scenario-2', 'scenario.fact-b', 'Fictional scenario B.');
+  await signReceipt(db, 'scenario-2', signer, 1100);
+  await revokeOwnerKey(db, owner, { key_id: revoked.key_id }, 5000);
+  const declaration = await signSignedRevocation(unsignedRevocation({
+    revoked, revokedFingerprint: revokedFp, signer, signerFingerprint: signerFp,
+    cutoff_seq: 1, cutoff_hash: chainHash(db, SHARED, 1), revoked_at_ms: 5000
+  }), signer.private_jwk);
+  return { revoked, signer, revokedFp, signerFp, declaration };
+}
+
+test('G2 apply rolls back on a native write error, preserves WAL isolation and replays exactly without writes', async t => {
+  const { open } = await tempSetup(t);
+  const db = await open('isolation.db');
+  const reader = await open('isolation.db');
+  const competingWriter = await open('isolation.db');
+  competingWriter.raw.exec('PRAGMA busy_timeout=0');
+  const { revoked, signerFp, declaration } = await prepareScenario(db);
+  const options = { now: 6000, trustProvider: async () => ({ anchors: [signerFp], authorized_revokers: [signerFp] }) };
+  const cutoff = connection => connection.raw.prepare(`SELECT cutoff_seq FROM memory_attestation_revocation_thresholds
+    WHERE owner_id=? AND collection_id=? AND key_id=?`).get(OWNER, SHARED, revoked.key_id).cutoff_seq;
+  const before = await allThresholds(db);
+  const auditTable = connection => connection.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get();
+
+  reader.raw.exec('BEGIN');
+  try {
+    assert.equal(cutoff(reader), 2, 'the WAL reader starts from the pre-import committed cutoff');
+    db.raw.exec(`CREATE TRIGGER reject_cutoff_update BEFORE UPDATE ON memory_attestation_revocation_thresholds
+      BEGIN SELECT RAISE(ABORT, 'fictional cutoff failure'); END`);
+    try {
+      await assert.rejects(applySignedRevocationImport(db, owner, declaration, options), /fictional cutoff failure/);
+    } finally { db.raw.exec('DROP TRIGGER reject_cutoff_update'); }
+    assert.equal(db.raw.isTransaction, false, 'a failed import leaves no transaction on the caller handle');
+    assert.deepEqual(await allThresholds(db), before, 'SQLite abort rolls back the cutoff update');
+    assert.equal(auditTable(db), undefined, 'failed import does not leave a lazily-created audit table');
+    assert.equal(cutoff(reader), 2, 'the open reader still sees its old snapshot');
+    competingWriter.raw.exec('BEGIN IMMEDIATE; ROLLBACK');
+
+    const applied = await applySignedRevocationImport(db, owner, declaration, options);
+    assert.equal(applied.persisted, true);
+    assert.equal(db.raw.isTransaction, false, 'a successful import commits and releases its own transaction');
+    assert.equal(cutoff(reader), 2, 'the already-open reader still sees its old committed snapshot');
+    assert.equal(cutoff(competingWriter), 1, 'a new snapshot sees the committed cutoff');
+    assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM memory_signed_revocation_import_audit').get().n, 1);
+    assert.equal((await verifyCollectionChain(db, OWNER, SHARED)).status, 'verified');
+
+    const replay = await applySignedRevocationImport(db, owner, declaration, options);
+    assert.equal(replay.ok, true);
+    assert.equal(replay.applied, false);
+    assert.equal(replay.persisted, false);
+    assert.equal(replay.would_update, false);
+    assert.equal(replay.idempotent, true);
+    assert.equal(replay.action, 'none');
+    assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM memory_signed_revocation_import_audit').get().n, 1);
+    assert.equal(cutoff(db), 1);
+    competingWriter.raw.exec('BEGIN IMMEDIATE; ROLLBACK');
+  } finally {
+    if (reader.raw.isTransaction) reader.raw.exec('ROLLBACK');
+  }
+  assert.equal(cutoff(reader), 1);
+});
+
+test('G2 apply keeps the writer free while the provider is suspended and rejects a mutated snapshot fail closed', async t => {
+  const { open } = await tempSetup(t);
+  const db = await open('suspended.db');
+  const writerConnection = await open('suspended.db');
+  const reader = await open('suspended.db');
+  writerConnection.raw.exec('PRAGMA busy_timeout=0');
+  const { revoked, signer, signerFp, declaration } = await prepareScenario(db);
+  const before = await allThresholds(db);
+  const secondCall = deferred(), entered = deferred();
+  let calls = 0;
+  const provider = async () => {
+    assert.equal(db.raw.isTransaction, false, 'the trust provider never runs inside the import transaction');
+    calls++;
+    if (calls === 2) { entered.resolve(); await secondCall.promise; }
+    return { anchors: [signerFp], authorized_revokers: [signerFp] };
+  };
+  reader.raw.exec('BEGIN');
+  try {
+    assert.equal(reader.raw.prepare(`SELECT cutoff_seq FROM memory_attestation_revocation_thresholds
+      WHERE owner_id=? AND collection_id=? AND key_id=?`).get(OWNER, SHARED, revoked.key_id).cutoff_seq, 2);
+    const pending = applySignedRevocationImport(db, owner, declaration, { now: 6000, trustProvider: provider });
+    try {
+      await entered.promise;
+      // While the provider is suspended on the second sample, another connection commits a new signed link.
+      await commitFact(writerConnection, 'during-provider', 'during.fact-c', 'Fictional during-provider note.');
+      await signReceipt(writerConnection, 'during-provider', signer, 2000);
+      assert.equal(db.raw.isTransaction, false);
+    } finally { secondCall.resolve(); }
+    await assert.rejects(pending, { code: 'SIGNED_REVOCATION_STATE_CHANGED' });
+    assert.equal(calls, 2, 'trust was sampled during preparation and resampled before commit');
+    assert.deepEqual(await allThresholds(db), before);
+    assert.equal(db.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+      AND name='memory_signed_revocation_import_audit'`).get(), undefined);
+    assert.equal(db.raw.isTransaction, false);
+    assert.equal((await verifyCollectionChain(db, OWNER, SHARED)).status, 'verified');
+    assert.equal((await db.prepare(`SELECT COUNT(*) AS n FROM memory_receipts WHERE owner_id=? AND collection_id=? AND request_id=?`)
+      .bind(OWNER, SHARED, 'during-provider').first()).n, 1, 'the concurrent writer committed freely');
+  } finally {
+    if (reader.raw.isTransaction) reader.raw.exec('ROLLBACK');
+  }
+});
+
+test('G2 apply refuses a caller transaction started during an await without touching or rolling it back', async t => {
+  const { open } = await tempSetup(t);
+  const db = await open('caller-tx-first.db');
+  const scenario = await prepareScenario(db);
+  const before = await allThresholds(db);
+  const trust = { anchors: [scenario.signerFp], authorized_revokers: [scenario.signerFp] };
+  const gate = deferred(), entered = deferred();
+  const firstProvider = async () => { entered.resolve(); await gate.promise; return trust; };
+  const pending = applySignedRevocationImport(db, owner, scenario.declaration, { now: 6000, trustProvider: firstProvider });
+  await entered.promise;
+  db.raw.exec('BEGIN IMMEDIATE');
+  db.raw.exec('CREATE TABLE caller_probe(v TEXT)');
+  db.raw.exec("INSERT INTO caller_probe VALUES ('kept-1')");
+  gate.resolve();
+  await assert.rejects(pending, { code: 'SIGNED_REVOCATION_TRANSACTION_ACTIVE' });
+  assert.equal(db.raw.isTransaction, true, 'the caller transaction stays open');
+  assert.equal(db.raw.prepare('SELECT v FROM caller_probe').get().v, 'kept-1', 'caller work is intact');
+  assert.deepEqual(await allThresholds(db), before);
+  assert.equal(db.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined);
+  db.raw.exec('COMMIT');
+  assert.equal(db.raw.prepare('SELECT v FROM caller_probe').get().v, 'kept-1', 'the caller commit still lands');
+  const applied = await applySignedRevocationImport(db, owner, scenario.declaration,
+    { now: 6000, trustProvider: async () => trust });
+  assert.equal(applied.persisted, true);
+
+  const db2 = await open('caller-tx-second.db');
+  const scenario2 = await prepareScenario(db2);
+  const before2 = await allThresholds(db2);
+  db2.raw.exec('CREATE TABLE caller_probe(v TEXT)');
+  const trust2 = { anchors: [scenario2.signerFp], authorized_revokers: [scenario2.signerFp] };
+  const gate2 = deferred(), entered2 = deferred();
+  let trustCalls = 0;
+  const secondProvider = async () => {
+    trustCalls++;
+    if (trustCalls === 2) { entered2.resolve(); await gate2.promise; }
+    return trust2;
+  };
+  const pending2 = applySignedRevocationImport(db2, owner, scenario2.declaration, { now: 6000, trustProvider: secondProvider });
+  await entered2.promise;
+  db2.raw.exec('BEGIN IMMEDIATE');
+  db2.raw.exec("INSERT INTO caller_probe VALUES ('kept-2')");
+  gate2.resolve();
+  await assert.rejects(pending2, { code: 'SIGNED_REVOCATION_TRANSACTION_ACTIVE' });
+  assert.equal(db2.raw.isTransaction, true);
+  assert.equal(db2.raw.prepare('SELECT v FROM caller_probe').get().v, 'kept-2');
+  assert.deepEqual(await allThresholds(db2), before2);
+  db2.raw.exec('COMMIT');
+  assert.equal(db2.raw.prepare('SELECT v FROM caller_probe').get().v, 'kept-2');
+
+  // A caller write committed on the same handle during an await is detected by the SQLite fence.
+  const db3 = await open('caller-committed.db');
+  const scenario3 = await prepareScenario(db3);
+  const before3 = await allThresholds(db3);
+  const trust3 = { anchors: [scenario3.signerFp], authorized_revokers: [scenario3.signerFp] };
+  const gate3 = deferred(), entered3 = deferred();
+  const thirdProvider = async () => {
+    if (!entered3.done) { entered3.done = true; entered3.resolve(); await gate3.promise; }
+    return trust3;
+  };
+  const pending3 = applySignedRevocationImport(db3, owner, scenario3.declaration, { now: 6000, trustProvider: thirdProvider });
+  await entered3.promise;
+  await commitFact(db3, 'same-handle-writer', 'same.fact-c', 'Fictional same-handle note.');
+  await signReceipt(db3, 'same-handle-writer', scenario3.signer, 2000);
+  gate3.resolve();
+  await assert.rejects(pending3, { code: 'SIGNED_REVOCATION_STATE_CHANGED' });
+  assert.equal(db3.raw.isTransaction, false);
+  assert.deepEqual(await allThresholds(db3), before3);
+  assert.equal(db3.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined);
+  assert.equal((await verifyCollectionChain(db3, OWNER, SHARED)).status, 'verified');
+});
+
+test('G2 apply checks current grant and principal outside the lock and never freezes caller objects', async t => {
+  const db = await openLocalDb(':memory:');
+  t.after(() => db.close());
+  const scenario = await prepareScenario(db);
+  const trust = { anchors: [scenario.signerFp], authorized_revokers: [scenario.signerFp] };
+  const before = await allThresholds(db);
+  const mutableOwner = { owner_id: OWNER, subject: 'owner-mutable', grants: { [SHARED]: ['memory:approve'] } };
+  const mutableDeclaration = JSON.parse(JSON.stringify(scenario.declaration));
+  let trustCalls = 0;
+  const mutatingProvider = async () => {
+    trustCalls++;
+    assert.equal(db.raw.isTransaction, false, 'provider callback not under lock');
+    if (trustCalls === 1) mutableOwner.grants[SHARED] = ['memory:read'];
+    return trust;
+  };
+  await assert.rejects(applySignedRevocationImport(db, mutableOwner, mutableDeclaration,
+    { now: 6000, trustProvider: mutatingProvider }), { code: 'SIGNED_REVOCATION_STATE_CHANGED' });
+  assert.equal(Object.isFrozen(mutableOwner), false);
+  assert.equal(Object.isFrozen(mutableDeclaration), false);
+  assert.equal(mutableOwner.grants[SHARED][0], 'memory:read');
+  assert.deepEqual(await allThresholds(db), before);
+  assert.equal(db.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined);
+
+  let getterCalls = 0;
+  const getterOwner = {
+    owner_id: OWNER, subject: 'owner-getter', collections: [SHARED], scopes: ['memory:approve'],
+    get grants() {
+      getterCalls++;
+      assert.equal(db.raw.isTransaction, false, 'caller getter is never evaluated under the SQLite lock');
+      return undefined;
+    }
+  };
+  let providerCalls = 0;
+  const provider = async () => {
+    providerCalls++;
+    assert.equal(db.raw.isTransaction, false, 'provider callback not under lock');
+    return trust;
+  };
+  const applied = await applySignedRevocationImport(db, getterOwner, scenario.declaration,
+    { now: 6000, trustProvider: provider });
+  assert.equal(applied.persisted, true);
+  assert.ok(getterCalls > 0);
+  assert.equal(providerCalls, 2);
+  assert.equal(Object.isFrozen(getterOwner), false);
+  assert.equal(Object.isFrozen(scenario.declaration), false);
+  assert.equal(Object.isFrozen(trust), false);
+});
+
+test('G2 memory fallback refuses an active caller transaction without nesting or rolling it back', async t => {
+  const db = await openLocalDb(':memory:');
+  t.after(() => db.close());
+  const scenario = await prepareScenario(db);
+  const before = await allThresholds(db);
+  const trust = { anchors: [scenario.signerFp], authorized_revokers: [scenario.signerFp] };
+  db.raw.exec('BEGIN IMMEDIATE');
+  db.raw.exec('CREATE TABLE caller_probe(v TEXT)');
+  db.raw.exec("INSERT INTO caller_probe VALUES ('memory-kept')");
+  await assert.rejects(applySignedRevocationImport(db, owner, scenario.declaration,
+    { now: 6000, trustProvider: async () => trust }), { code: 'SIGNED_REVOCATION_TRANSACTION_ACTIVE' });
+  assert.equal(db.raw.isTransaction, true);
+  assert.equal(db.raw.prepare('SELECT v FROM caller_probe').get().v, 'memory-kept');
+  assert.deepEqual(await allThresholds(db), before);
+  assert.equal(db.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined);
+  db.raw.exec('COMMIT');
+  assert.equal(db.raw.prepare('SELECT v FROM caller_probe').get().v, 'memory-kept');
+  const applied = await applySignedRevocationImport(db, owner, scenario.declaration,
+    { now: 6000, trustProvider: async () => trust });
+  assert.equal(applied.persisted, true);
+  assert.equal(db.raw.isTransaction, false);
+});
 
 test('G2 local import: two SQLite replicas, offline declaration, native persistence, reopen, backdated sync denial, reduced grants and third collection intact', async t => {
   const { open } = await tempSetup(t);
@@ -146,6 +409,8 @@ test('G2 local import: two SQLite replicas, offline declaration, native persiste
   const unauthorizedSigner = await evaluateSignedRevocationImport(target, owner, offlineDeclaration,
     { now, trustProvider: async () => ({ anchors: [signerFp], authorized_revokers: [] }) });
   assert.equal(unauthorizedSigner.reason_code, 'SIGNED_REVOCATION_SIGNER_NOT_AUTHORIZED');
+  assert.equal(target.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined, 'rejection does not create audit table');
 
   // Reduced grants: approve is required on the exact collection; read/write grants cannot import revocations.
   const reducedOwner = { owner_id: OWNER, subject: 'owner-reduced', grants: {
@@ -179,6 +444,8 @@ test('G2 local import: two SQLite replicas, offline declaration, native persiste
 
   // Decision is read-only and reports the stricter declaration cutoff that would be persisted.
   const evaluated = await evaluateSignedRevocationImport(target, owner, offlineDeclaration, { now, trustProvider });
+  assert.equal(target.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined, 'preview does not create audit table');
   assert.equal(evaluated.ok, true);
   assert.equal(evaluated.verified, true);
   assert.equal(evaluated.status, 'accepted');
@@ -200,8 +467,46 @@ test('G2 local import: two SQLite replicas, offline declaration, native persiste
     { now, trustProvider: changingProvider }), { code: 'SIGNED_REVOCATION_STATE_CHANGED' });
   assert.equal(await thresholdJson(target), JSON.stringify(thresholdsBefore));
 
+  target.raw.exec(`CREATE TABLE memory_signed_revocation_import_audit (
+    declaration_digest TEXT PRIMARY KEY, owner_id TEXT NOT NULL, collection_id TEXT NOT NULL,
+    revoked_key_id TEXT NOT NULL, signer_key_id TEXT NOT NULL, cutoff_seq INTEGER NOT NULL,
+    cutoff_hash TEXT NOT NULL, applied_at_ms INTEGER NOT NULL
+  )`);
+  target.raw.exec(`CREATE TRIGGER reject_revocation_audit BEFORE INSERT ON memory_signed_revocation_import_audit
+    BEGIN SELECT RAISE(ABORT, 'fictional audit failure'); END`);
+  await assert.rejects(applySignedRevocationImport(target, owner, offlineDeclaration, { now, trustProvider }),
+    /fictional audit failure/);
+  assert.deepEqual(await allThresholds(target), thresholdsBefore, 'audit insert error rolls back cutoff update');
+  assert.equal(target.raw.prepare('SELECT COUNT(*) AS n FROM memory_signed_revocation_import_audit').get().n, 0);
+  target.raw.exec('DROP TRIGGER reject_revocation_audit');
+  target.raw.exec(`CREATE TRIGGER ignore_revocation_audit BEFORE INSERT ON memory_signed_revocation_import_audit
+    BEGIN SELECT RAISE(IGNORE); END`);
+  await assert.rejects(applySignedRevocationImport(target, owner, offlineDeclaration, { now, trustProvider }),
+    { code: 'SIGNED_REVOCATION_STATE_CHANGED' });
+  assert.deepEqual(await allThresholds(target), thresholdsBefore, 'ignored audit insert rolls back cutoff update');
+  assert.equal(target.raw.prepare('SELECT COUNT(*) AS n FROM memory_signed_revocation_import_audit').get().n, 0);
+  target.raw.exec('DROP TRIGGER ignore_revocation_audit');
+  target.raw.exec('DROP TABLE memory_signed_revocation_import_audit');
+  assert.equal(target.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name='memory_signed_revocation_import_audit'`).get(), undefined, 'failed imports leave no lazily-created table');
+
   // Apply persists only the shared threshold, monotonically tightening 3 -> 2.
-  const applied = await applySignedRevocationImport(target, owner, offlineDeclaration, { now, trustProvider });
+  const originalDeclaration = JSON.parse(JSON.stringify(offlineDeclaration));
+  const expectedDeclarationDigest = await signedRevocationDigest(originalDeclaration);
+  let mutated = false;
+  const mutatingProvider = async () => {
+    if (!mutated) {
+      mutated = true;
+      offlineDeclaration.cutoff_seq = 1;
+      offlineDeclaration.cutoff_hash = chainHash(target, SHARED, 1);
+      offlineDeclaration.signature = 'eA';
+      await Promise.resolve();
+    }
+    return { anchors: [signerFp], authorized_revokers: [signerFp] };
+  };
+  const applied = await applySignedRevocationImport(target, owner, offlineDeclaration, { now, trustProvider: mutatingProvider });
+  Object.assign(offlineDeclaration, originalDeclaration);
+  assert.equal(mutated, true, 'provider mutated caller-owned declaration during its await');
   assert.equal(applied.ok, true);
   assert.equal(applied.status, 'accepted');
   assert.equal(applied.decision_only, false);
@@ -213,6 +518,11 @@ test('G2 local import: two SQLite replicas, offline declaration, native persiste
     { seq: 2, hash: tip2 });
   const thresholdsAfter = await allThresholds(target);
   const sharedRowAfter = rowFor(thresholdsAfter, SHARED);
+  const expectedAudit = {
+    declaration_digest: expectedDeclarationDigest, owner_id: OWNER, collection_id: SHARED,
+    revoked_key_id: revokedKey.key_id, signer_key_id: signerKey.key_id, cutoff_seq: 2, cutoff_hash: tip2, applied_at_ms: now
+  };
+  assert.deepEqual({ ...target.raw.prepare('SELECT * FROM memory_signed_revocation_import_audit').get() }, expectedAudit);
   assert.deepEqual({ ...sharedRowAfter }, { owner_id: OWNER, key_id: revokedKey.key_id, collection_id: SHARED,
     cutoff_seq: 2, cutoff_hash: tip2 });
   assert.deepEqual(rowFor(thresholdsAfter, OTHER), otherRowBefore, 'other collection threshold unchanged');
@@ -236,11 +546,14 @@ test('G2 local import: two SQLite replicas, offline declaration, native persiste
   assert.equal(replay.would_update, false);
   assert.equal(replay.idempotent, true);
   assert.equal(replay.action, 'none');
+  assert.equal(target.raw.prepare('SELECT COUNT(*) AS n FROM memory_signed_revocation_import_audit').get().n, 1);
   assert.deepEqual(rowFor(await allThresholds(target), SHARED), sharedRowAfter);
 
   // Reopen the SQLite file: the native threshold is still enforced and replay remains idempotent.
   target.close();
   target = await open(targetPath);
+  assert.deepEqual({ ...target.raw.prepare('SELECT * FROM memory_signed_revocation_import_audit').get() }, expectedAudit,
+    'audit survives database reopen');
   const reopenedThresholds = await allThresholds(target);
   assert.deepEqual(rowFor(reopenedThresholds, SHARED), sharedRowAfter);
   assert.deepEqual(rowFor(reopenedThresholds, OTHER), otherRowBefore);

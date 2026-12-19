@@ -26,6 +26,8 @@ const reviewer = { owner_id: OWNER, subject: 'owner-review', collections: [COL],
 const SECRET = 'fictional-encrypted-recovery-pass-9f3a';
 const WRONG = 'fictional-wrong-recovery-pass-0000';
 const OTHER = 'fictional-encrypted-recovery-pass-DIFF';
+const UNICODE_NEW = ' Jet-e\u0301!🔬x  ';
+const UNICODE_V1_SHORT = ' e\u0301🔬 ';
 const hasPython = (() => {
   if (process.platform === 'win32') return false;
   const probe = spawnSync('python3', ['-c', 'import pty; print("ok")'], { encoding: 'utf8' });
@@ -33,15 +35,21 @@ const hasPython = (() => {
 })();
 
 const PTY_SCRIPT = String.raw`
-import json, os, pty, select, subprocess, sys, time
+import json, os, pty, select, subprocess, sys, termios, time, unicodedata
 mode = sys.argv[1]
 args = sys.argv[2:]
 secret = b'fictional-encrypted-recovery-pass-9f3a'
 wrong = b'fictional-wrong-recovery-pass-0000'
 other = b'fictional-encrypted-recovery-pass-DIFF'
+unicode_new = ' Jet-e\u0301!\U0001f52cx  '.encode('utf-8')
+unicode_v1_short = ' e\u0301\U0001f52c '.encode('utf-8')
+astral = '\U0001f52c'.encode('utf-8')
 master, slave = pty.openpty()
-proc = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
-os.close(slave)
+redirected = mode.startswith('redirect_')
+stderr_pipe = mode == 'redirect_no_terminal'
+before = termios.tcgetattr(slave)
+proc = subprocess.Popen(args, stdin=slave, stdout=subprocess.PIPE if redirected else slave,
+                        stderr=subprocess.PIPE if stderr_pipe else slave, close_fds=True)
 out = b''
 def drain(wait=0.0):
     global out
@@ -67,6 +75,11 @@ def wait_for(needle, timeout=20):
             if not chunk: break
             out += chunk
     return needle in out
+def split_astral(value):
+    pre, post = value.split(astral, 1)
+    os.write(master, pre + astral[:1])
+    time.sleep(0.06)
+    os.write(master, astral[1:] + post)
 if mode == 'create':
     assert wait_for(b'New recovery passphrase'), out
     os.write(master, secret + b'\r')
@@ -83,12 +96,39 @@ elif mode == 'decrypt':
 elif mode == 'decrypt_wrong':
     assert wait_for(b'Recovery passphrase'), out
     os.write(master, wrong + b'\r')
-drain(0.5)
-try: status = proc.wait(timeout=30)
-except subprocess.TimeoutExpired:
-    proc.kill(); status = 'timeout'
-drain(0.3)
-print(json.dumps({'status': status, 'output': out.decode('utf-8', 'replace')}))
+elif mode in ('redirect_unicode', 'redirect_normalization_mismatch'):
+    assert wait_for(b'New recovery passphrase'), out
+    split_astral(unicode_new + astral + b'\x7f\r')
+    assert wait_for(b'Repeat recovery passphrase'), out
+    repeated = unicode_new if mode == 'redirect_unicode' else unicodedata.normalize('NFC', unicode_new.decode('utf-8')).encode('utf-8')
+    split_astral(repeated + b'\r')
+elif mode == 'redirect_v1':
+    assert wait_for(b'Recovery passphrase'), out
+    split_astral(unicode_v1_short + b'\r')
+elif mode in ('redirect_short', 'redirect_spaces'):
+    assert wait_for(b'New recovery passphrase'), out
+    os.write(master, (astral * 11 if mode == 'redirect_short' else ('\u2003 ' * 6).encode('utf-8')) + b'\r')
+elif mode in ('redirect_cancel', 'redirect_eof'):
+    assert wait_for(b'New recovery passphrase'), out
+    os.write(master, secret + (b'\x03' if mode == 'redirect_cancel' else b'\x04'))
+elif mode == 'redirect_invalid_utf8':
+    assert wait_for(b'New recovery passphrase'), out
+    os.write(master, secret + b'\xff\r')
+end = time.time() + 30
+while proc.poll() is None and time.time() < end:
+    drain(0.05)
+timed_out = proc.poll() is None
+if timed_out: proc.kill()
+stdout, stderr = proc.communicate()
+status = 'timeout' if timed_out else proc.returncode
+drain(0.1)
+restored = termios.tcgetattr(slave) == before
+os.close(slave)
+if redirected:
+    print(json.dumps({'status': status, 'output': out.decode('utf-8', 'replace'), 'stdout': stdout.decode('utf-8'),
+                      'stderr': (stderr or b'').decode('utf-8'), 'restored': restored}))
+else:
+    print(json.dumps({'status': status, 'output': out.decode('utf-8', 'replace')}))
 `;
 
 let dir;
@@ -359,6 +399,8 @@ test('encrypted backup CLI: confirmation mismatch, no overwrite, no symlink, TTY
   });
   assert.equal(noTty.status, 1);
   assert.equal(lastJson(noTty.stderr).error, 'RECOVERY_TTY_REQUIRED');
+  assert.equal(noTty.stdout, '');
+  assert.doesNotMatch(noTty.stderr, /New recovery passphrase|Repeat recovery passphrase/);
   assert.equal(JSON.stringify(noTty).includes(SECRET), false);
   await missing(newTarget);
 
@@ -390,4 +432,84 @@ test('encrypted backup CLI: confirmation mismatch, no overwrite, no symlink, TTY
   assert.equal(plain.status, 'verifiable_packed');
   assert.equal(plain.archive_encrypted, undefined);
   assert.equal(/FICTIONAL_ENCRYPTED_RECOVERY_TEXT/.test(await readFile(plainPath, 'utf8')), true);
+});
+
+test('new recovery passphrase preserves split UTF-8, code-point backspace and exact confirmation with stdout redirected', { skip: !hasPython }, async () => {
+  const sourcePath = join(dir, 'unicode-source.sqlite');
+  const source = await fresh(sourcePath);
+  try { await sample(source); } finally { source.close(); }
+  const archivePath = join(dir, 'unicode-new.smenc');
+  const args = [process.execPath, CLI, 'backup-verifiable-encrypted', '--database', sourcePath, '--owner', OWNER, '--collection', COL];
+  assert.equal([...UNICODE_NEW].length, 12, 'fixture is on the code-point threshold, not a byte or UTF-16 threshold');
+  const created = pty('redirect_unicode', [...args, '--output', archivePath]);
+  assert.equal(created.status, 0);
+  assert.equal(JSON.parse(created.stdout).status, 'verifiable_packed');
+  assert.equal(JSON.parse(created.stdout).encrypted_version, ENCRYPTED_RECOVERY_VERSION);
+  assert.match(created.output, /New recovery passphrase \(Use at least 12 Unicode code points/);
+  assert.match(created.output, /Repeat recovery passphrase/);
+  assert.doesNotMatch(created.output, /Jet-e|🔬/);
+  assert.equal(created.stderr, '');
+  assert.equal(created.restored, true);
+  const archive = await decryptVerifiableArchive(await readFile(archivePath), UNICODE_NEW);
+  assert.ok(archive.facts.some(fact => fact.id === 'doc.encrypted'));
+
+  const mismatchPath = join(dir, 'unicode-mismatch.smenc');
+  const mismatch = pty('redirect_normalization_mismatch', [...args, '--output', mismatchPath]);
+  assert.equal(mismatch.status, 1);
+  assert.equal(mismatch.stdout, '');
+  assert.equal(lastJson(mismatch.output).error, 'RECOVERY_PASSPHRASE_MISMATCH');
+  assert.doesNotMatch(mismatch.output, /Jet-e|🔬/);
+  assert.equal(mismatch.restored, true);
+  await missing(mismatchPath);
+});
+
+test('recovery prompt rejects short, whitespace-only and unsafe terminal input and restores terminal state', { skip: !hasPython }, async () => {
+  const sourcePath = join(dir, 'prompt-source.sqlite');
+  const source = await fresh(sourcePath);
+  try { await sample(source); } finally { source.close(); }
+  for (const [mode, code] of [
+    ['redirect_short', 'RECOVERY_PASSPHRASE_POLICY'], ['redirect_spaces', 'RECOVERY_PASSPHRASE_POLICY'],
+    ['redirect_cancel', 'RECOVERY_PASSPHRASE_CANCELLED'], ['redirect_eof', 'RECOVERY_PASSPHRASE_CANCELLED'],
+    ['redirect_invalid_utf8', 'RECOVERY_INVALID_UTF8'], ['redirect_no_terminal', 'RECOVERY_TTY_REQUIRED'],
+    ['redirect_stream_end', 'RECOVERY_PASSPHRASE_CANCELLED'], ['redirect_stream_error', 'RECOVERY_TERMINAL_IO']
+  ]) {
+    const path = join(dir, `${mode}.smenc`);
+    const nodeArgs = [];
+    if (mode.startsWith('redirect_stream_')) {
+      // Deterministically exercise the Node stream events without losing the PTY
+      // itself (the parent still needs to inspect termios after the child exits).
+      const hook = mode.endsWith('_end') ? 'input.push(null)' : "input.emit('error', new Error('fictional injected read error'))";
+      const preload = `const input=process.stdin;const setRaw=input.setRawMode.bind(input);
+        input.setRawMode=enabled=>{const out=setRaw(enabled);if(enabled)setImmediate(()=>${hook});return out;};`;
+      nodeArgs.push('--import', `data:text/javascript,${encodeURIComponent(preload)}`);
+    }
+    const attempt = pty(mode, [process.execPath, ...nodeArgs, CLI, 'backup-verifiable-encrypted', '--database', sourcePath,
+      '--owner', OWNER, '--collection', COL, '--output', path]);
+    assert.equal(attempt.status, 1, mode);
+    assert.equal(attempt.stdout, '', mode);
+    const diagnostic = lastJson(attempt.stderr || attempt.output);
+    assert.equal(diagnostic.error, code, mode);
+    assert.equal(attempt.restored, true, mode);
+    assert.doesNotMatch(attempt.output + attempt.stderr, /fictional-encrypted-recovery-pass|🔬|fictional injected read error/);
+    assert.doesNotMatch(attempt.output, /Repeat recovery passphrase/);
+    if (code === 'RECOVERY_TTY_REQUIRED') assert.doesNotMatch(attempt.output + attempt.stderr, /New recovery passphrase/);
+    if (code === 'RECOVERY_PASSPHRASE_POLICY') assert.match(diagnostic.message, /at least 12 Unicode code points, not only whitespace/);
+    await missing(path);
+  }
+});
+
+test('existing v1 short Unicode passphrase still restores and verifies with JSON-only stdout', { skip: !hasPython }, async () => {
+  const archive = await archiveForTest();
+  const encryptedPath = join(dir, 'legacy-short.smenc');
+  await writeEncryptedFixture(archive, encryptedPath, UNICODE_V1_SHORT);
+  const target = join(dir, 'legacy-target');
+  for (const [verb, expected] of [['restore', 'verifiable_restored'], ['verify', 'verified']]) {
+    const result = pty('redirect_v1', [process.execPath, CLI, `${verb}-verifiable-encrypted`, '--archive', encryptedPath,
+      '--owner', OWNER, '--collection', COL, '--target', target]);
+    assert.equal(result.status, 0, verb);
+    assert.equal(JSON.parse(result.stdout).status, expected, verb);
+    assert.match(result.output, /Recovery passphrase/);
+    assert.doesNotMatch(result.output, /e\u0301|🔬|New recovery passphrase/);
+    assert.equal(result.restored, true, verb);
+  }
 });

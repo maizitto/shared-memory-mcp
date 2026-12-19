@@ -320,12 +320,13 @@ export async function signReceiptsForProposals(db, { owner_id = LOCAL_OWNER, col
   return out;
 }
 
-export async function verifyLocalDatabase(db, { collections, owner = LOCAL_OWNER } = {}) {
+export async function verifyLocalDatabase(db, { collections, owner = LOCAL_OWNER, rowLimit } = {}) {
   const cols = collections ?? [];
   const results = [];
-  for (const collection of cols) results.push({ collection, ...await verifyCollectionChain(db, owner, collection) });
+  const rowBudget = rowLimit === undefined ? undefined : { remaining: rowLimit };
+  for (const collection of cols) results.push({ collection, ...await verifyCollectionChain(db, owner, collection, { rowBudget }) });
   const tampered = results.some(r => r.status === 'tampered');
-  const verified = results.reduce((n, r) => n + (Number(r.verified_count) || 0) + (Number(r.purged_count) || 0), 0);
+  const verified = results.reduce((n, r) => n + r.verified_count + r.purged_count + r.verified_purge_count, 0);
   const unsigned = results.reduce((n, r) => n + (Number(r.unsigned_count) || 0), 0);
   const status = tampered ? 'tampered'
     : verified > 0 && unsigned > 0 ? 'partial'

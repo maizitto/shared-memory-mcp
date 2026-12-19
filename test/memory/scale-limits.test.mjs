@@ -13,8 +13,10 @@ import { diagnoseCollection } from '../../src/memory/living.mjs';
 import { runDoctor, doctorText } from '../../local/living.mjs';
 import { listFactsAsOf } from '../../src/memory/bitemporal.mjs';
 import { normalizeCommand } from '../../src/memory/ledger.mjs';
-import { overviewModel, OVERVIEW_VERIFY_FACT_LIMIT } from '../../local/studio/read-model.mjs';
+import { overviewModel, OVERVIEW_VERIFY_HISTORY_LIMIT } from '../../local/studio/read-model.mjs';
 import { studio } from './studio-testkit.mjs';
+import { createLocalKey, verifyLocalDatabase } from '../../local/keys.mjs';
+import { saveFactDirect } from '../../local/studio/actions.mjs';
 import * as overviewPage from '../../local/studio/pages/overview.mjs';
 import * as healthPage from '../../local/studio/pages/health.mjs';
 
@@ -206,38 +208,36 @@ test('M13: listFactsAsOf applies validity/deletion/LIMIT in SQL instead of mater
   assert.ok(calls[0].rows <= 3, `expected at most limit+1 rows, got ${calls[0].rows}`);
 });
 
-test('M13: overview defers full chain verification above its per-request fact limit', async () => {
-  assert.equal(OVERVIEW_VERIFY_FACT_LIMIT, 2000);
+test('Overview preflight defers deep history with one current fact, without reading chains or unsigned history', async () => {
+  assert.equal(OVERVIEW_VERIFY_HISTORY_LIMIT, 2000);
+  const s = await studio({ pages: [overviewPage] });
   const owner = ownerPrincipal({ collections: ['shared'] });
-  await setFactDirect(db, { collection: 'shared', fact_id: 'limit.a', content: 'Fictional limit fact A.' }, owner);
-  await setFactDirect(db, { collection: 'shared', fact_id: 'limit.b', content: 'Fictional limit fact B.' }, owner);
-  const calls = [];
-  const wrapped = {
-    prepare(sql) {
-      calls.push(sql);
-      const stmt = db.prepare(sql);
-      const make = args => ({
-        bind: (...values) => { const bound = stmt.bind(...values); return {
-          first: async () => { calls.push(sql); return bound.first(); },
-          all: async () => { calls.push(sql); return bound.all(); },
-          run: async () => { calls.push(sql); return bound.run(); }
-        }; },
-        first: async () => { calls.push(sql); return stmt.first(...args); },
-        all: async () => { calls.push(sql); return stmt.all(...args); },
-        run: async () => { calls.push(sql); return stmt.run(...args); }
-      });
-      return make([]);
-    },
-    batch: statements => db.batch(statements),
-    path: db.path
-  };
-  const deferred = await overviewModel(wrapped, owner, { verifyLimit: 1 });
-  assert.equal(deferred.trust.status, 'deferred');
-  assert.equal(deferred.trust.reason, 'OVERVIEW_FACT_LIMIT');
-  assert.equal(deferred.trust.limit, 1);
-  assert.equal(deferred.trust.total_facts, 2);
-  assert.equal(calls.some(sql => /FROM memory_receipt_attestations/.test(sql)), false, 'bounded overview must skip full chain verification');
-  const full = await overviewModel(db, owner, { verifyLimit: 2 });
-  assert.notEqual(full.trust.status, 'deferred');
-  assert.ok(Array.isArray(full.trust.collections));
+  try {
+    const keysDir = join(s.dir, 'keys');
+    await createLocalKey(s.db, { keysDir, label: 'fictional history budget' });
+    for (let n = 0; n < 12; n++) {
+      await saveFactDirect(s.db, owner, { collection: 'shared', fact_id: 'limit.deep', content: `Fictional revision ${n}.`, expected_version: n }, { keysDir });
+    }
+    const calls = [];
+    const wrapped = new Proxy(s.db, { get(target, prop) {
+      if (prop === 'prepare') return sql => { calls.push(sql); return target.prepare(sql); };
+      if (prop === 'batch') return () => assert.fail('deferred Overview must not start a full-chain batch');
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+    const deferred = await overviewModel(wrapped, owner, { verifyLimit: 16, attestationMode: 'strict' });
+    assert.equal(deferred.totals.facts, 1);
+    assert.equal(deferred.trust.status, 'deferred');
+    assert.equal(deferred.trust.reason, 'OVERVIEW_HISTORY_LIMIT');
+    assert.equal(deferred.trust.limit, 16);
+    assert.equal(deferred.strictRecentUnavailable, true);
+    assert.deepEqual(deferred.recent, []);
+    assert.ok(calls.some(sql => /COUNT\(\*\).*SELECT 1 FROM memory_versions/s.test(sql) && sql.includes('LIMIT ?')));
+    assert.equal(calls.some(sql => /SELECT (?:\*|r\.request_id).*FROM memory_receipts/s.test(sql)), false);
+    await assert.rejects(() => verifyLocalDatabase(s.db, { collections: ['shared'], rowLimit: 16 }),
+      { code: 'VERIFY_HISTORY_LIMIT' }, 'the actual verifier must also refuse a stale preflight budget');
+    const full = await overviewModel(s.db, owner, { verifyLimit: 64, attestationMode: 'strict' });
+    assert.equal(full.trust.status, 'verified');
+    assert.equal(full.recent[0].version, 12);
+  } finally { await s.cleanup(); }
 });

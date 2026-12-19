@@ -457,8 +457,20 @@ async function checkPurgeLink(att, purgeRow, key, prevChain, publicKeyCache, rev
   return codes;
 }
 
-export async function verifyCollectionChain(db, owner, collection) {
+export async function verifyCollectionChain(db, owner, collection, { rowBudget } = {}) {
   identifier(owner); identifier(collection);
+  const charge = count => {
+    if (!rowBudget) return;
+    if (!Number.isSafeInteger(rowBudget.remaining) || rowBudget.remaining < 0) fail('VERIFY_HISTORY_LIMIT');
+    rowBudget.remaining -= count;
+    if (rowBudget.remaining < 0) fail('VERIFY_HISTORY_LIMIT');
+  };
+  // Bounded local callers preflight first. Keep a second bound on the actual
+  // read in case the database changes between that preflight and verification.
+  const bounded = sql => rowBudget
+    ? `${sql.split(' ORDER BY ')[0]} LIMIT ${rowBudget.remaining + 1}`
+    : sql;
+  charge(1); // also bound the number of (possibly empty) collection scans
   const reads = (withPurges) => [
     ['SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? ORDER BY committed_at_ms,request_id', 1],
     ['SELECT * FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? ORDER BY seq', 1],
@@ -466,23 +478,27 @@ export async function verifyCollectionChain(db, owner, collection) {
     ['SELECT id,version,deleted FROM memory_facts WHERE owner_id=? AND collection_id=?', 1],
     ['SELECT * FROM memory_attestation_keys WHERE owner_id=?', 0],
     ...(withPurges ? [['SELECT * FROM memory_purges WHERE owner_id=? AND collection_id=?', 1], ['SELECT * FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? ORDER BY seq', 1]] : []),
-  ].map(([sql, withCollection]) => withCollection ? db.prepare(sql).bind(owner, collection) : db.prepare(sql).bind(owner));
+  ].map(([sql, withCollection]) => withCollection ? db.prepare(bounded(sql)).bind(owner, collection) : db.prepare(bounded(sql)).bind(owner));
   // One atomic batch = one snapshot. Older schemas without the purge tables fall back to a batch without them.
   let snapshot;
   try { snapshot = await db.batch(reads(true)); }
   catch (error) { if (!missingTable(error)) throw error; snapshot = await db.batch(reads(false)); }
   const [receipts, atts, versions, facts, keys, purges = [], purgeAtts = []] = snapshot.map(r => r?.results ?? []);
+  charge(receipts.length + atts.length + versions.length + facts.length + keys.length + purges.length + purgeAtts.length);
   const byReq = new Map(receipts.map(r => [r.request_id, r])), vMap = new Map(versions.map(v => [fv(v.fact_id, v.version), v]));
   const purgeRows = new Map(purges.map(p => [p.fact_id, p])), purgedFacts = new Set(purges.map(p => p.fact_id));
   const keyMap = new Map(keys.map(k => [k.key_id, k])), cache = new Map();
-  const revocations = (await db.prepare('SELECT * FROM memory_attestation_key_revocations WHERE owner_id=?').bind(owner).all().catch(noRevocationTable)).results ?? [];
-  const thresholds = (await db.prepare('SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? AND collection_id=?').bind(owner, collection).all().catch(noRevocationTable)).results ?? [];
+  const revocations = (await db.prepare(bounded('SELECT * FROM memory_attestation_key_revocations WHERE owner_id=?')).bind(owner).all().catch(noRevocationTable)).results ?? [];
+  charge(revocations.length);
+  const thresholds = (await db.prepare(bounded('SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? AND collection_id=?')).bind(owner, collection).all().catch(noRevocationTable)).results ?? [];
+  charge(thresholds.length);
   const revocationMap = new Map(revocations.map(r => [r.key_id, r])), thresholdMap = new Map(thresholds.map(t => [t.key_id, t]));
   const issues = [], links = [], attested = new Set(), okFV = new Set(), purgeAttested = new Set();
   const issue = (code, extra = {}) => issues.push({ code, ...extra });
   const ring = [...atts.map(a => ({ kind: 'receipt', att: a })), ...purgeAtts.map(a => ({ kind: 'purge', att: a }))].sort((a, b) => a.att.seq - b.att.seq);
-  let expectedSeq = 1, prevChain = GENESIS_HASH, verified = 0, purgedCount = 0, tipSeq = 0, tipHash = GENESIS_HASH, seenSeq = null;
+  let expectedSeq = 1, prevChain = GENESIS_HASH, verified = 0, purgedCount = 0, verifiedPurgeCount = 0, tipSeq = 0, tipHash = GENESIS_HASH, seenSeq = null;
   for (const { kind, att } of ring) {
+    const sequenceMatches = att.seq !== seenSeq && att.seq === expectedSeq;
     if (att.seq === seenSeq) issue('CHAIN_GAP', { seq: att.seq, expected_seq: expectedSeq, reason: 'DUPLICATE_SEQ' });
     else if (att.seq !== expectedSeq) issue('CHAIN_GAP', { seq: att.seq, expected_seq: expectedSeq });
     seenSeq = att.seq;
@@ -491,7 +507,9 @@ export async function verifyCollectionChain(db, owner, collection) {
       const codes = await checkPurgeLink(att, purgeRows.get(att.fact_id) ?? null, keyMap.get(att.key_id), prevChain, cache,
         revocationMap.get(att.key_id) ?? null, thresholdMap.get(att.key_id) ?? null);
       for (const code of codes) issue(code, { seq: att.seq, fact_id: att.fact_id });
-      links.push({ seq: att.seq, kind: 'purge', request_id: null, fact_id: att.fact_id, version: att.last_version, status: codes.length ? 'tampered' : 'purge_event' });
+      const verifiedPurge = !codes.length && sequenceMatches;
+      if (verifiedPurge) verifiedPurgeCount++;
+      links.push({ seq: att.seq, kind: 'purge', request_id: null, fact_id: att.fact_id, version: att.last_version, status: verifiedPurge ? 'purge_event' : 'tampered' });
     } else {
       const receipt = byReq.get(att.request_id) ?? null;
       attested.add(att.request_id);
@@ -529,8 +547,9 @@ export async function verifyCollectionChain(db, owner, collection) {
   for (const v of versions) if (!receiptFV.has(fv(v.fact_id, v.version))) issue('ORPHAN_VERSION', { fact_id: v.fact_id, version: v.version });
   const tampered = issues.some(i => CRITICAL.has(i.code));
   const unsignedCount = unsigned.length + unsignedPurges.length;
-  const status = tampered ? 'tampered' : unsignedCount ? (verified + purgedCount ? 'partial' : 'unsigned') : 'verified';
-  return { ok: status === 'verified', status, verified_count: verified, unsigned_count: unsignedCount, purged_count: purgedCount, tip_seq: tipSeq, tip_hash: tipHash, links, issues };
+  const status = tampered ? 'tampered' : unsignedCount ? (verified + purgedCount + verifiedPurgeCount ? 'partial' : 'unsigned') : 'verified';
+  return { ok: status === 'verified', status, verified_count: verified, unsigned_count: unsignedCount,
+    purged_count: purgedCount, verified_purge_count: verifiedPurgeCount, tip_seq: tipSeq, tip_hash: tipHash, links, issues };
 }
 
 export async function verifyFactAttestation(db, owner, collection, factId, version, { requireLatestHead = true, includePayload = false } = {}) {
@@ -593,6 +612,10 @@ export async function verifyReceiptSnapshot({
   }
   if (codes.length) return { status: 'tampered', reason: codes[0], reasons: codes, ...base };
   const late_attestation = isLateAttestation(receipt, att);
-  if (includePayload === true) return { status: 'verified', ...base, late_attestation, verified_payload: JSON.parse(vrow.payload_json), verified_meta: { actor: vrow.actor, recorded_at_utc: new Date(vrow.recorded_at_ms).toISOString() } };
-  return { status: 'verified', ...base, late_attestation };
+  // Historical authenticity and present trust are distinct. Legacy time revocation
+  // can still verify an older signature, but a pin cannot restore current trust.
+  const legacyRevoked = keyRevocationMode(key, revocation) === 'legacy_time';
+  const currentTrust = legacyRevoked ? { current_key_trusted: false, key_trust_reason: 'LEGACY_TIME_REVOKED' } : {};
+  if (includePayload === true) return { status: 'verified', ...base, ...currentTrust, late_attestation, verified_payload: JSON.parse(vrow.payload_json), verified_meta: { actor: vrow.actor, recorded_at_utc: new Date(vrow.recorded_at_ms).toISOString() } };
+  return { status: 'verified', ...base, ...currentTrust, late_attestation };
 }

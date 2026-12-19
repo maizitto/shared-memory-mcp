@@ -10,6 +10,16 @@ export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import
 const shellQuote = value => /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 const tomlString = value => JSON.stringify(value);
 
+/** Manual one-shot stdio client for the disposable Studio demo, never a personal client setup. */
+export function fictionalDemoProposal(database, keysDir) {
+  const request = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'propose_fact',
+    arguments: { collection: DEFAULT_COLLECTION, operation: 'put', fact_id: 'onboarding.preference', expected_version: 0,
+      content: 'In the fictional demo, I prefer morning training.', source: 'fictional getting-started example' } } });
+  const args = [stableNodePath(), BIN_PATH, 'serve', '--client', 'fictional-demo', '--db', database, '--keys-dir', keysDir,
+    '--collection', DEFAULT_COLLECTION, '--attestation', 'off', '--no-anchors', '--ollama', ''];
+  return `test -f ${shellQuote(database)} && printf '%s\\n' ${shellQuote(request)} | ${args.map(shellQuote).join(' ')}`;
+}
+
 /**
  * Package managers install Node in a versioned folder (Homebrew: .../Cellar/node@22/22.22.2/bin/node) that
  * disappears on upgrade. Prefer the stable entry on PATH when it is the same Node.

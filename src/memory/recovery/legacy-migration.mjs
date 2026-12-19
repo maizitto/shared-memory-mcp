@@ -17,6 +17,7 @@ import {
 
 export const LEGACY_MIGRATION_FORMAT='shared-memory-legacy-migration-v1';
 export const LEGACY_MIGRATION_REVIEW_FORMAT='shared-memory-legacy-migration-review-v1';
+export const LEGACY_REVOCATION_MANIFEST_FORMAT='shared-memory-legacy-revocation-snapshot-v1';
 export const LEGACY_PROVENANCE=Object.freeze({HASH_ONLY:'legacy_hash_only',COMPACT_V2:'legacy_v2_compact',CURRENT_V2:'current_v2',UNSIGNED:'unsigned'});
 const fail=code=>{throw new MemoryError(code);};
 const HEX64=/^[0-9a-f]{64}$/;
@@ -25,6 +26,32 @@ const int=(v,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min
 const strictArchive=(args,allowed,required)=>{try{strict(args,allowed,required);}catch{fail('INVALID_LEGACY_ARCHIVE');}};
 const payloadDigest=(owner,payloadJson)=>hash(JSON.stringify({owner_id:owner,...JSON.parse(payloadJson)}));
 const logicalFor=data=>({format:EXPORT_FORMAT,format_version:1,exported_at_utc:data.exported_at_utc,owner_id:data.owner_id,collection:data.collection,facts:data.facts,purged:data.purged,sha256:data.canonical_sha256});
+
+/** Signed by an independent authority after verifying the complete revocation snapshot. */
+export function canonicalLegacyRevocationManifest(manifest){
+ const fields=['format','format_version','owner_id','collection','archive_sha256','scope','signer_key_id','signer_fingerprint','signature'];
+ if(!isObj(manifest)||Object.keys(manifest).length!==fields.length||fields.some(k=>!Object.hasOwn(manifest,k))
+  ||manifest.format!==LEGACY_REVOCATION_MANIFEST_FORMAT||manifest.format_version!==1||manifest.scope!=='complete_revocation_snapshot'
+  ||typeof manifest.owner_id!=='string'||typeof manifest.collection!=='string'
+  ||!HEX64.test(manifest.archive_sha256)||!HEX64.test(manifest.signer_fingerprint)
+  ||typeof manifest.signer_key_id!=='string'||typeof manifest.signature!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(manifest.signature)) fail('INVALID_REVOCATION_MANIFEST');
+ return JSON.stringify({domain:LEGACY_REVOCATION_MANIFEST_FORMAT,format:manifest.format,format_version:manifest.format_version,
+  owner_id:manifest.owner_id,collection:manifest.collection,archive_sha256:manifest.archive_sha256,scope:manifest.scope,
+  signer_key_id:manifest.signer_key_id,signer_fingerprint:manifest.signer_fingerprint});
+}
+
+async function revocationEvidence(data,{revocationManifest,revocationTrustedKey,revocationFingerprint}){
+ const supplied=[revocationManifest,revocationTrustedKey,revocationFingerprint].map(v=>v!==undefined);
+ if(!supplied.some(Boolean)) return {status:'legacy_unverified',authenticated:false};
+ if(!supplied.every(Boolean)) fail('INVALID_REVOCATION_MANIFEST');
+ const input=canonicalLegacyRevocationManifest(revocationManifest);
+ const authority=await trustedLegacyKey(revocationTrustedKey,revocationFingerprint);
+ if(authority.revoked_at_ms!==null) fail('REVOCATION_AUTHORITY_REVOKED');
+ if(revocationManifest.owner_id!==data.owner_id||revocationManifest.collection!==data.collection||revocationManifest.archive_sha256!==data.sha256
+  ||revocationManifest.signer_key_id!==authority.key_id||revocationManifest.signer_fingerprint!==authority.fingerprint) fail('REVOCATION_MANIFEST_MISMATCH');
+ if(!await verifyChainHashSignature(authority.public_jwk,await hash(input),revocationManifest.signature)) fail('REVOCATION_MANIFEST_SIGNATURE_INVALID');
+ return {status:'authenticated_snapshot',authenticated:true,signer_key_id:authority.key_id,signer_fingerprint:authority.fingerprint,manifest_digest:await hash(JSON.stringify(revocationManifest))};
+}
 
 function compactReceiptEnvelope(att){
  return JSON.stringify({v:2,kind:'receipt',chain_hash:att.chain_hash,seq:att.seq,key_id:att.key_id,alg:att.alg,signed_at_ms:att.signed_at_ms});
@@ -61,7 +88,9 @@ async function classifyReceiptSignature(trusted,att,receipt,revocation=null,thre
  * Pure verification of a legacy verifiable-export archive before any target write.
  * Returns distinct provenance per receipt and lists unsigned/uncovered records without promoting them.
  */
-export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,expectedFingerprint}={}){
+export async function verifyLegacyArchiveProvenance(principal,data,options={}){
+ data=structuredClone(data); options=structuredClone(options);
+ const {trustedKey,expectedFingerprint,revocationManifest,revocationTrustedKey,revocationFingerprint}=options;
  if(!isObj(data)) fail('INVALID_LEGACY_ARCHIVE');
  if(typeof data.collection!=='string'||typeof data.owner_id!=='string') fail('INVALID_LEGACY_ARCHIVE');
  const logical=logicalFor(data);
@@ -76,6 +105,7 @@ export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,e
  if(data.sha256!==await hash(canonicalVerifiable(data))) fail('INVALID_LEGACY_ARCHIVE');
  if(data.capacity<logicalSummary.active) fail('INVALID_LEGACY_ARCHIVE');
  const trusted=await trustedLegacyKey(trustedKey,expectedFingerprint);
+ const evidence=await revocationEvidence(data,{revocationManifest,revocationTrustedKey,revocationFingerprint});
 
  // Archive keys may exist only as public metadata and must agree with the external trusted key.
  const archiveKeys=new Map();
@@ -84,6 +114,7 @@ export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,e
   if(!isObj(key.public_jwk)) fail('INVALID_LEGACY_ARCHIVE');
   strictArchive(key.public_jwk,['kty','crv','x','y'],['kty','crv','x','y']);
   if(key.alg!==ATTESTATION_ALG) fail('INVALID_LEGACY_ARCHIVE');
+  if(archiveKeys.has(key.key_id)) fail('INVALID_LEGACY_ARCHIVE');
   archiveKeys.set(key.key_id,key);
  }
  const hasAttestations=data.receipt_attestations.length>0||data.purge_attestations.length>0;
@@ -93,24 +124,31 @@ export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,e
   if(!archiveTrustedKey) fail('TRUSTED_KEY_NOT_IN_ARCHIVE');
   const archivedFp=await publicKeyFingerprint(archiveTrustedKey.public_jwk);
   if(archivedFp!==trusted.fingerprint) fail('TRUSTED_KEY_MISMATCH');
-  if(data.key_revocations!==undefined){
-   if(!Array.isArray(data.key_revocations)) fail('INVALID_LEGACY_ARCHIVE');
-   for(const rev of data.key_revocations){
+ }
+ const revocations=new Map();
+   if(data.key_revocations!==undefined){
+    if(!Array.isArray(data.key_revocations)) fail('INVALID_LEGACY_ARCHIVE');
+    for(const rev of data.key_revocations){
     strictArchive(rev,['key_id','revoked_at_ms','seq_revocation'],['key_id','revoked_at_ms','seq_revocation']);
-    if(typeof rev.key_id!=='string'||!archiveKeys.has(rev.key_id)||!int(rev.revoked_at_ms)||![0,1].includes(rev.seq_revocation)) fail('INVALID_LEGACY_ARCHIVE');
+     if(typeof rev.key_id!=='string'||!archiveKeys.has(rev.key_id)||!int(rev.revoked_at_ms)||![0,1].includes(rev.seq_revocation)) fail('INVALID_LEGACY_ARCHIVE');
+     if(revocations.has(rev.key_id)||archiveKeys.get(rev.key_id).revoked_at_ms!==rev.revoked_at_ms) fail('INVALID_LEGACY_ARCHIVE');
+     revocations.set(rev.key_id,rev);
     if(rev.key_id===trusted.key_id) archiveRevocation=rev;
    }
   }
   if(data.revocation_thresholds!==undefined){
    if(!Array.isArray(data.revocation_thresholds)) fail('INVALID_LEGACY_ARCHIVE');
-   for(const threshold of data.revocation_thresholds){
+    const seenThresholds=new Set();
+    for(const threshold of data.revocation_thresholds){
     strictArchive(threshold,['key_id','collection_id','cutoff_seq','cutoff_hash'],['key_id','collection_id','cutoff_seq','cutoff_hash']);
     if(typeof threshold.key_id!=='string'||!archiveKeys.has(threshold.key_id)||threshold.collection_id!==logicalSummary.collection
-     ||!int(threshold.cutoff_seq)||typeof threshold.cutoff_hash!=='string'||!HEX64.test(threshold.cutoff_hash)) fail('INVALID_LEGACY_ARCHIVE');
-    if(threshold.key_id===trusted.key_id){if(archiveRevocation?.seq_revocation!==1) fail('INVALID_LEGACY_ARCHIVE');archiveThreshold=threshold;}
+      ||!int(threshold.cutoff_seq)||typeof threshold.cutoff_hash!=='string'||!HEX64.test(threshold.cutoff_hash)) fail('INVALID_LEGACY_ARCHIVE');
+     if(seenThresholds.has(threshold.key_id)) fail('INVALID_LEGACY_ARCHIVE');
+     seenThresholds.add(threshold.key_id);
+     if(revocations.get(threshold.key_id)?.seq_revocation!==1) fail('INVALID_LEGACY_ARCHIVE');
+     if(threshold.key_id===trusted.key_id) archiveThreshold=threshold;
    }
   }
- }
 
  const owner=logicalSummary.owner,collection=logicalSummary.collection;
  const factsById=new Map(data.facts.map(f=>[f.id,f]));
@@ -166,7 +204,7 @@ export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,e
   if(att.seq===seen||att.seq!==expectedSeq) fail('INVALID_LEGACY_ARCHIVE');
   seen=att.seq;
   if(att.key_id!==trusted.key_id) fail('LEGACY_KEY_UNKNOWN');
-  if(!keyUsableForAttestation(trusted,archiveRevocation,archiveThreshold,att)) fail('LEGACY_KEY_REVOKED');
+   if(!keyUsableForAttestation(trusted,null,null,att)||!keyUsableForAttestation(archiveKeys.get(trusted.key_id),archiveRevocation,archiveThreshold,att)) fail('LEGACY_KEY_REVOKED');
   if(att.prev_hash!==prevChain) fail('INVALID_LEGACY_ARCHIVE');
   if(kind==='receipt'){
    const receipt=receipts.get(att.request_id),redacted=receipt.digest==='purged';
@@ -174,15 +212,20 @@ export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,e
    if(!redacted&&await computeChainHash(full,att.prev_hash)!==att.chain_hash) fail('INVALID_LEGACY_ARCHIVE');
    const fullAtt={chain_hash:att.chain_hash,prev_hash:att.prev_hash,seq:att.seq,key_id:att.key_id,alg:att.alg,signed_at_ms:att.signed_at_ms,signature_b64:att.signature_b64};
    const provenanceType=await classifyReceiptSignature(trusted,fullAtt,full,archiveRevocation,archiveThreshold);
-   provenance.push({kind:'receipt',request_id:att.request_id,fact_id:receipt.fact_id,version:receipt.version,seq:att.seq,provenance:provenanceType,verified:true,key_id:att.key_id,fingerprint:trusted.fingerprint});
+    provenance.push({kind:'receipt',request_id:att.request_id,fact_id:receipt.fact_id,version:receipt.version,seq:att.seq,provenance:provenanceType,signature_verified:true,verified:evidence.authenticated,key_id:att.key_id,fingerprint:trusted.fingerprint});
   }else{
    const purge=purgedById.get(att.fact_id);
    const purgeRow={owner_id:owner,collection_id:collection,fact_id:purge.fact_id,last_version:purge.last_version,purged_by:purge.purged_by,purged_at_ms:purge.purged_at_ms};
    if(await computePurgeChainHash(purgeRow,att.prev_hash)!==att.chain_hash) fail('INVALID_LEGACY_ARCHIVE');
    if(!await verifyEnvelope(trusted.public_jwk,purgeEnvelope({chain_hash:att.chain_hash,seq:att.seq,key_id:att.key_id,alg:att.alg,signed_at_ms:att.signed_at_ms}),att.signature_b64)) fail('LEGACY_SIGNATURE_INVALID');
-   provenance.push({kind:'purge',fact_id:att.fact_id,seq:att.seq,provenance:LEGACY_PROVENANCE.CURRENT_V2,verified:true,key_id:att.key_id,fingerprint:trusted.fingerprint});
+    provenance.push({kind:'purge',fact_id:att.fact_id,seq:att.seq,provenance:LEGACY_PROVENANCE.CURRENT_V2,signature_verified:true,verified:evidence.authenticated,key_id:att.key_id,fingerprint:trusted.fingerprint});
   }
   expectedSeq=att.seq+1;prevChain=att.chain_hash;
+ }
+ const chainBySeq=new Map(ring.map(({att})=>[att.seq,att.chain_hash]));
+ for(const threshold of data.revocation_thresholds??[]){
+  const cutoffHash=threshold.cutoff_seq===0?GENESIS_HASH:chainBySeq.get(threshold.cutoff_seq);
+  if(cutoffHash!==threshold.cutoff_hash) fail('INVALID_LEGACY_ARCHIVE');
  }
  // Unsigned and uncovered records are explicitly not verified/promoted.
  const unsignedReceipts=[...receipts.values()].filter(r=>!receiptAtts.has(r.request_id)).map(r=>({request_id:r.request_id,fact_id:r.fact_id,version:r.version,provenance:LEGACY_PROVENANCE.UNSIGNED,verified:false}));
@@ -198,11 +241,11 @@ export async function verifyLegacyArchiveProvenance(principal,data,{trustedKey,e
   legacy_hash_only:counts[LEGACY_PROVENANCE.HASH_ONLY],legacy_v2_compact:counts[LEGACY_PROVENANCE.COMPACT_V2],current_v2:counts[LEGACY_PROVENANCE.CURRENT_V2],
   unsigned_receipts:unsignedReceipts.length,unsigned_purges:unsignedPurges.length,unsigned_versions:unsignedVersions.length,
   tip_seq:seen??0,tip_hash:prevChain,trusted_key:{key_id:trusted.key_id,fingerprint:trusted.fingerprint}};
- return {summary,trusted_key:{key_id:trusted.key_id,fingerprint:trusted.fingerprint,revoked_at_ms:trusted.revoked_at_ms},provenance,unsigned_receipts:unsignedReceipts,unsigned_purges:unsignedPurges,unsigned_versions:unsignedVersions,
+ return {summary,revocation_evidence:evidence,trusted_key:{key_id:trusted.key_id,fingerprint:trusted.fingerprint,revoked_at_ms:trusted.revoked_at_ms},provenance,unsigned_receipts:unsignedReceipts,unsigned_purges:unsignedPurges,unsigned_versions:unsignedVersions,
   provenance_by_request:new Map(provenance.filter(p=>p.kind==='receipt').map(p=>[p.request_id,p]))};
 }
 
-async function reviewCore(archive,verification){
+async function reviewCore(archive,verification,allowUnverifiedRevocations){
  const provenanceByRequest=verification.provenance_by_request;
  const entries=[];
  for(const fact of archive.facts) for(const version of fact.versions){
@@ -218,7 +261,7 @@ async function reviewCore(archive,verification){
    ...(payload.witnesses!==undefined&&{witnesses:payload.witnesses}),
    command:payload,
    proposal_digest:await hash(JSON.stringify({owner_id:archive.owner_id,...payload})),
-   old_provenance:old?.provenance??LEGACY_PROVENANCE.UNSIGNED,old_verified:!!old?.verified,old_seq:old?.seq??null,
+    old_provenance:old?.provenance??LEGACY_PROVENANCE.UNSIGNED,old_signature_verified:!!old?.signature_verified,old_verified:!!old?.verified,old_seq:old?.seq??null,
    requires_new_owner_approval:true
   });
  }
@@ -226,24 +269,33 @@ async function reviewCore(archive,verification){
   format:LEGACY_MIGRATION_REVIEW_FORMAT,format_version:1,owner_id:archive.owner_id,collection:archive.collection,
   source:{canonical_sha256:archive.canonical_sha256,archive_sha256:archive.sha256,exported_at_utc:archive.exported_at_utc},
   trusted_key:{key_id:verification.trusted_key.key_id,fingerprint:verification.trusted_key.fingerprint,revoked_at_ms:verification.trusted_key.revoked_at_ms??null},
+  revocation_evidence:verification.revocation_evidence,allow_unverified_revocations:allowUnverifiedRevocations,
   source_provenance:{legacy_hash_only:verification.summary.legacy_hash_only,legacy_v2_compact:verification.summary.legacy_v2_compact,current_v2:verification.summary.current_v2,
    unsigned_receipts:verification.summary.unsigned_receipts,unsigned_purges:verification.summary.unsigned_purges,unsigned_versions:verification.summary.unsigned_versions,
    unsigned_receipt_list:verification.unsigned_receipts,unsigned_purge_list:verification.unsigned_purges,unsigned_version_list:verification.unsigned_versions},
   entries,
   purged_preserved:archive.purged.map(p=>({fact_id:p.fact_id,last_version:p.last_version,purged_by:p.purged_by,purged_at_ms:p.purged_at_ms})),
   notes:['Every listed version, including unsigned/legacy records, requires a new explicit owner approval; weak provenance is never promoted.',
+   'Recovery without authenticated revocation evidence is new approval of the content, never authentication of legacy provenance.',
    'review_digest binds these exact contents, provenance, proposal digests, source hashes and trusted key fingerprint.',
    'Replacing the archive after review changes review_digest and is refused until a new preview is reviewed.']
  };
 }
 
-/** Stateless offline preview: verifies provenance/integrity and returns exact contents + review_digest. No writes. */
-export async function previewLegacyMigration(principal,archive,{trustedKey,expectedFingerprint}={}){
+/**
+ * Stateless offline preview: verifies source signatures and integrity and returns
+ * exact contents + review_digest. No writes. Source key trust does not authenticate
+ * revocation metadata; the detached evidence state and recovery choice are digest-bound.
+ */
+export async function previewLegacyMigration(principal,archive,options={}){
+ archive=structuredClone(archive); options=structuredClone(options);
+ const {allowUnverifiedRevocations=false}=options;
+ if(typeof allowUnverifiedRevocations!=='boolean') fail('INVALID_LEGACY_MIGRATION_OPTION');
  if(!isObj(archive)) fail('INVALID_LEGACY_ARCHIVE');
  if(typeof archive.collection!=='string') fail('INVALID_LEGACY_ARCHIVE');
  const [owner,collection]=authorize(principal,archive.collection,'memory:read');
- const verification=await verifyLegacyArchiveProvenance({owner_id:owner,subject:principal.subject,collections:[collection],scopes:['memory:restore']},archive,{trustedKey,expectedFingerprint});
- const core=await reviewCore(archive,verification);
+  const verification=await verifyLegacyArchiveProvenance({owner_id:owner,subject:principal.subject,collections:[collection],scopes:['memory:restore']},archive,options);
+  const core=await reviewCore(archive,verification,allowUnverifiedRevocations);
  return {...core,review_digest:await hash(JSON.stringify(core))};
 }
 
@@ -290,16 +342,19 @@ function transactionalDb(db){
  * invalid signature, commit error, tampered chain, ...) rolls the transaction back and rethrows the
  * original error, so the destination database is identical to before the call and can be retried.
  */
-export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expectedFingerprint,signer,reviewDigest,now=Date.now()}={}){
+export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expectedFingerprint,revocationManifest,revocationTrustedKey,revocationFingerprint,allowUnverifiedRevocations=false,signer,reviewDigest,now=Date.now()}={}){
+ archive=structuredClone(archive);
+ const options=structuredClone({trustedKey,expectedFingerprint,revocationManifest,revocationTrustedKey,revocationFingerprint,allowUnverifiedRevocations});
  if(!isObj(archive)) fail('INVALID_LEGACY_ARCHIVE');
  const [owner,collection]=authorize(principal,archive.collection,'memory:write');
  authorize(principal,collection,'memory:approve');
  if(typeof reviewDigest!=='string'||!HEX64.test(reviewDigest)) fail('OWNER_APPROVAL_REQUIRED');
  if(!signer||typeof signer.key_id!=='string'||typeof signer.sign!=='function') fail('INVALID_SIGNER');
  if(archive.owner_id!==owner||archive.collection!==collection) fail('INVALID_LEGACY_ARCHIVE');
- const reviewed=await previewLegacyMigration(principal,archive,{trustedKey,expectedFingerprint});
+ const reviewed=await previewLegacyMigration(principal,archive,options);
  if(reviewed.review_digest!==reviewDigest) fail('REVIEW_DIGEST_MISMATCH');
- const verification=await verifyLegacyArchiveProvenance({owner_id:owner,subject:principal.subject,collections:[collection],scopes:['memory:restore']},archive,{trustedKey,expectedFingerprint});
+ if(!reviewed.revocation_evidence.authenticated&&!allowUnverifiedRevocations) fail('LEGACY_REVOCATION_PROOF_REQUIRED');
+ const verification=await verifyLegacyArchiveProvenance({owner_id:owner,subject:principal.subject,collections:[collection],scopes:['memory:restore']},archive,options);
  if(await collectionOccupied(db,owner,collection)) fail('COLLECTION_NOT_EMPTY');
  // Ensure target signer key is registered before touching data.
  const signerKey=await db.prepare('SELECT key_id,revoked_at_ms,created_at_ms FROM memory_attestation_keys WHERE owner_id=? AND key_id=?').bind(owner,signer.key_id).first();
@@ -329,7 +384,7 @@ export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expe
     const att=await attachReceiptAttestation(tx,{owner_id:owner,collection_id:collection,request_id:payload.request_id,key_id:signer.key_id,signer:signer.sign,signed_at_ms:++clock});
     const old=provenanceByRequest.get(payload.request_id);
     const oldProvenance=old?.provenance??LEGACY_PROVENANCE.UNSIGNED;
-    const entry={request_id:payload.request_id,fact_id:fact.id,version:version.version,operation:version.operation,old_provenance:oldProvenance,old_verified:!!old?.verified,
+     const entry={request_id:payload.request_id,fact_id:fact.id,version:version.version,operation:version.operation,old_provenance:oldProvenance,old_signature_verified:!!old?.signature_verified,old_verified:!!old?.verified,
      new_owner_approval:true,new_approval_id:approved.approval_id,new_seq:att.seq,new_chain_hash:att.chain_hash,new_key_id:att.key_id,new_provenance:LEGACY_PROVENANCE.CURRENT_V2,
      approved_by:principal.subject,committed_status:committed.status};
     coverage.push(entry); newReceipts.push({request_id:payload.request_id,seq:att.seq,chain_hash:att.chain_hash,key_id:att.key_id});
@@ -340,7 +395,8 @@ export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expe
   const manifest={
    format:LEGACY_MIGRATION_FORMAT,format_version:1,created_at_utc:new Date(now).toISOString(),owner_id:owner,collection,
    source:{canonical_sha256:archive.canonical_sha256,archive_sha256:archive.sha256,exported_at_utc:archive.exported_at_utc},
-   trusted_key:{key_id:verification.trusted_key.key_id,fingerprint:verification.trusted_key.fingerprint,revoked_at_ms:verification.trusted_key.revoked_at_ms??null},
+    trusted_key:{key_id:verification.trusted_key.key_id,fingerprint:verification.trusted_key.fingerprint,revoked_at_ms:verification.trusted_key.revoked_at_ms??null},
+    revocation_evidence:verification.revocation_evidence,allow_unverified_revocations:allowUnverifiedRevocations,
    source_provenance:{legacy_hash_only:verification.summary.legacy_hash_only,legacy_v2_compact:verification.summary.legacy_v2_compact,current_v2:verification.summary.current_v2,
     unsigned_receipts:verification.summary.unsigned_receipts,unsigned_purges:verification.summary.unsigned_purges,unsigned_versions:verification.summary.unsigned_versions,
     unsigned_receipt_list:verification.unsigned_receipts,unsigned_purge_list:verification.unsigned_purges,unsigned_version_list:verification.unsigned_versions},
@@ -350,7 +406,7 @@ export async function migrateLegacyArchive(db,principal,{archive,trustedKey,expe
    coverage,
    purged_preserved:archive.purged.map(p=>({fact_id:p.fact_id,last_version:p.last_version,purged_by:p.purged_by,purged_at_ms:p.purged_at_ms,note:'content unavailable; preserved in source archive only'})),
    target:{key_id:signer.key_id,proposals:coverage.length,receipts:newReceipts.length,new_chain:{status:chain.status,tip_seq:chain.tip_seq,tip_hash:chain.tip_hash,verified_count:chain.verified_count,unsigned_count:chain.unsigned_count}},
-   limits:['original archive is preserved untouched and remains the evidence of legacy provenance','legacy signatures are not accepted as current v2 fallback','purged text is absent from source and is not recreated','new approvals create a new current-v2 chain in a fresh collection; original request ids are re-approved by the owner']
+    limits:['original archive is preserved untouched and remains the evidence of legacy provenance','legacy signatures are not accepted as current v2 fallback','purged text is absent from source and is not recreated','new approvals create a new current-v2 chain in a fresh collection; original request ids are re-approved by the owner','recovery without authenticated revocation evidence is new approval of content, never authentication of legacy provenance']
   };
   db.raw.exec('COMMIT');
   inTx=false;

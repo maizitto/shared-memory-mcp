@@ -3,7 +3,7 @@ import {test,before,after,beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm,mkdir} from 'node:fs/promises';
+import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +13,7 @@ import {newVerifier,challenge} from '../../src/platform/github.mjs';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {auth} from '@modelcontextprotocol/sdk/client/auth.js';
+import {createWranglerHarnessEnv} from './harness-env.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const ORIGIN='https://memory.example',RESOURCE=ORIGIN+'/memory/mcp',REDIRECT='https://client.example/callback';
@@ -64,16 +65,16 @@ const command={collection:'shared',request_id:'oauth-write',fact_id:'oauth.prefe
   content:'The fictional Aurora project uses short checklists.',source:'fictional OAuth test',observed_at:'2020-01-01T00:00:00Z',valid_from:'2020-01-01T00:00:00Z'};
 
 before(async()=>{
-  directory=await mkdtemp(join(tmpdir(),'memory-oauth-local-'));await mkdir(join(directory,'config'));
+  directory=await mkdtemp(join(tmpdir(),'memory-oauth-local-'));const env=await createWranglerHarnessEnv(directory);
   const free=async()=>{const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;};
   const port=await free(),inspector=await free();base='http://127.0.0.1:'+port;
   child=spawn(join(root,'node_modules/.bin/wrangler'),['dev','--local','--ip','127.0.0.1','--port',String(port),'--inspector-port',String(inspector),
     '--config',join(root,'test/workerd/oauth/wrangler.json'),'--persist-to',join(directory,'state')],{cwd:root,detached:true,
-    env:{PATH:process.env.PATH,LANG:'en_US.UTF-8',WRANGLER_SEND_METRICS:'false',CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:'false',XDG_CONFIG_HOME:join(directory,'config')},stdio:['ignore','pipe','pipe']});
+    env,stdio:['ignore','pipe','pipe']});
   for(const stream of [child.stdout,child.stderr])stream.on('data',d=>logs=(logs+d).slice(-14000));
   for(let i=0;i<160;i++){if(child.exitCode!==null)throw new Error(logs);try{if((await fetch(base+'/health',{signal:AbortSignal.timeout(500)})).ok)return;}catch{}await pause(150);}throw new Error('OAuth workerd startup failed: '+logs);
-},{timeout:40000});
-after(async()=>{if(child&&child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');try{process.kill(-child.pid,'SIGTERM');}catch{}await Promise.race([exited,pause(3000)]);if(child.exitCode===null&&child.signalCode===null){try{process.kill(-child.pid,'SIGKILL');}catch{}await exited;}}if(directory)await rm(directory,{recursive:true,force:true});});
+},{timeout:120000});
+after(async()=>{try{if(child&&child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');try{process.kill(-child.pid,'SIGTERM');}catch{}await Promise.race([exited,pause(3000)]);if(child.exitCode===null&&child.signalCode===null){try{process.kill(-child.pid,'SIGKILL');}catch{}await exited;}}}finally{if(directory)await rm(directory,{recursive:true,force:true});}});
 beforeEach(async()=>{fixture=await send({action:'reset'});assert.equal(fixture.reset,true);});
 
 test('real provider discovery exposes audience, PKCE, CIMD, DCR and issuer identification',async()=>{

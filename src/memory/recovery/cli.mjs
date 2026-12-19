@@ -13,7 +13,7 @@ import {verifyCollectionChain} from '../attestation.mjs';
 import {RecoverySqlite} from './sqlite.mjs';
 import {packBundle,readBundle,readRegular,recoveryPrincipal} from './bundle.mjs';
 import {VERIFIABLE_EXPORT_FORMAT,exportVerifiableCollection,restoreVerifiableCollection,validateVerifiableExport} from './verifiable.mjs';
-import {ENCRYPTED_RECOVERY_FORMAT,ENCRYPTED_RECOVERY_VERSION,SCRYPT_PROFILE,AES_GCM_PROFILE,encryptVerifiableArchive,decryptVerifiableArchive,readEncryptedContainer,writeEncryptedContainer,validateEncryptedContainer,readNewPassphrase,readPassphrase} from '../../../local/recovery-encrypted.mjs';
+import {ENCRYPTED_RECOVERY_FORMAT,ENCRYPTED_RECOVERY_VERSION,SCRYPT_PROFILE,AES_GCM_PROFILE,NEW_RECOVERY_PASSPHRASE_POLICY,encryptVerifiableArchive,decryptVerifiableArchive,readEncryptedContainer,writeEncryptedContainer,validateEncryptedContainer,readNewPassphrase,readPassphrase} from '../../../local/recovery-encrypted.mjs';
 const allowed={pack:['export','output'],backup:['database','owner','collection','output'],inspect:['bundle'],restore:['bundle','owner','collection','target'],verify:['bundle','owner','collection','target'],'rebuild-lexical':['owner','collection','target'],
  'backup-verifiable':['database','owner','collection','output'],'restore-verifiable':['archive','owner','collection','target'],'verify-verifiable':['archive','owner','collection','target'],
  'backup-verifiable-encrypted':['database','owner','collection','output'],'restore-verifiable-encrypted':['archive','owner','collection','target'],'verify-verifiable-encrypted':['archive','owner','collection','target']};
@@ -162,5 +162,5 @@ export async function runCli(argv){
  }finally{db.close();}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{console.log(JSON.stringify(await runCli(process.argv.slice(2))));}catch(error){const code=error instanceof MemoryError?error.code:['EEXIST','ENOENT','ELOOP'].includes(error?.code)?error.code:'RECOVERY_FAILED';console.error(JSON.stringify({error:code}));process.exitCode=1;}
+ try{console.log(JSON.stringify(await runCli(process.argv.slice(2))));}catch(error){const code=error instanceof MemoryError?error.code:['EEXIST','ENOENT','ELOOP'].includes(error?.code)?error.code:'RECOVERY_FAILED';console.error(JSON.stringify({error:code,...(code==='RECOVERY_PASSPHRASE_POLICY'&&{message:NEW_RECOVERY_PASSPHRASE_POLICY})}));process.exitCode=1;}
 }

@@ -1,8 +1,8 @@
 /** Hardening Sprint Track B regressions (H4, H7, H8, H9, M05, M06, M11, L1, L3, L4, L5). Fictional data only. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalDb, openLocalDb, discoverCollections, discoverReceiptCollections } from '../../local/db.mjs';
@@ -25,6 +25,11 @@ import * as settings from '../../local/studio/pages/settings.mjs';
 
 const OWNER = ownerPrincipal({ collections: ['shared'] });
 const error = code => e => e?.code === code;
+// Byte-for-byte snapshot of `git show v0.8.0:migrations/0001_bootstrap.sql`
+// from the project's v0.8.0 tag, kept as a test-only fixture so the real legacy
+// schema upgrade check runs even without Git metadata, tags or history.
+const LEGACY_V080_DDL_URL = new URL('../fixtures/legacy/0001_bootstrap-v0.8.0.sql', import.meta.url);
+const LEGACY_V080_DDL_SHA256 = 'b1279a71884ece20af3a45d74613f6b4385cf0bf46aad3376b626d91ca3265ab';
 
 async function rpc(context, method, params = {}, id = 1) {
   const raw = await handleLine(JSON.stringify({ jsonrpc: '2.0', id, method, params }), context);
@@ -38,8 +43,10 @@ const callTool = async (context, name, args) => {
 test('H9: real 0.8.0 DDL gets the dynamic commit guard on open; facts 201 and 202 save at capacity 350', async () => {
   const db = new LocalDb(':memory:');
   try {
-    const oldDdl = execFileSync('git', ['show', 'v0.8.0:migrations/0001_bootstrap.sql'], { encoding: 'utf8' });
-    db.raw.exec(oldDdl);
+    const oldDdl = await readFile(LEGACY_V080_DDL_URL);
+    assert.equal(createHash('sha256').update(oldDdl).digest('hex'), LEGACY_V080_DDL_SHA256,
+      'v0.8.0 DDL fixture must match the real tag content');
+    db.raw.exec(oldDdl.toString('utf8'));
     const before = db.raw.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='memory_commit_guard'").get();
     assert.doesNotMatch(before.sql, /memory_collection_settings/);
     await db.init();

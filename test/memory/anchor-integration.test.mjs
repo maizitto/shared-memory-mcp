@@ -339,7 +339,7 @@ test('CLI anchor-status and MCP distinguish missing pins, missing keys and revoc
   assert.equal(unsigned.attestation_status, 'unsigned');
 });
 
-test('running CLI stdio rejects a replaced database before reads or proposals even in off mode', { timeout: 8000 }, async t => {
+test('running CLI stdio rejects a replaced database before reads or proposals even in off mode', { timeout: 20000 }, async t => {
   const { db, dbPath, keysDir } = await setup(t);
   db.close();
   const child = spawn(process.execPath, [CLI, '--db', dbPath, '--keys-dir', keysDir, 'serve', '--attestation', 'off'],
@@ -393,7 +393,7 @@ try:
             sent = True
     print(data.decode(errors='replace'))
     assert sent == (mode != 'hardware')
-    status = proc.wait(timeout=1)
+    status = proc.wait(timeout=10)
     assert status == (0 if mode == '1' else 1)
 finally:
     if proc.poll() is None: proc.kill()

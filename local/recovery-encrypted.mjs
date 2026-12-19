@@ -7,7 +7,7 @@
  * This module is Node-only and never imported by the Worker or public bundle.
  */
 import {createCipheriv,createDecipheriv,randomBytes,scrypt} from 'node:crypto';
-import {constants} from 'node:fs';
+import {constants,writeSync} from 'node:fs';
 import {open,unlink} from 'node:fs/promises';
 import {MemoryError} from '../src/memory/ledger.mjs';
 
@@ -186,46 +186,75 @@ export async function writeEncryptedContainer(path,container){
 }
 
 export function requireTty(){
- if(!process.stdin.isTTY||!process.stdout.isTTY)fail('RECOVERY_TTY_REQUIRED');
+ if(!process.stdin.isTTY||!process.stderr.isTTY)fail('RECOVERY_TTY_REQUIRED');
 }
 
-/** Hidden terminal prompt: raw/no-echo mode is enabled before the prompt is printed. */
+export const NEW_RECOVERY_PASSPHRASE_POLICY='Use at least 12 Unicode code points, not only whitespace. Choose a long, unique passphrase.';
+
+/** Recovery owns stdin while prompting. Only a terminal stderr receives prompt text. */
 export function promptHidden(question){
- requireTty();
- return new Promise((resolve,reject)=>{
-  const stdin=process.stdin;
-  const wasRaw=stdin.isRaw;
-  let value='',escape=false,finished=false;
-  const finish=cancelled=>{
-   if(finished)return;
-   finished=true;
-   stdin.removeListener('data',onData);
-   try{stdin.setRawMode(!!wasRaw);}catch{/* terminal closed */}
-   stdin.pause();
-   process.stdout.write('\n');
-   resolve(cancelled?null:value);
-  };
-  const onData=chunk=>{
-   for(const ch of String(chunk)){
-    if(escape){escape=false;continue;}
-    if(ch==='\u001b'){escape=true;continue;}
-    if(ch==='\r'||ch==='\n')return finish(false);
-    if(ch==='\u0003')return finish(true);
-    if(ch==='\u007f'||ch==='\b'){value=value.slice(0,-1);continue;}
-    if(ch>=' ')value+=ch;
-   }
-  };
-  try{stdin.setRawMode(true);}catch{reject(new MemoryError('RECOVERY_TTY_REQUIRED'));return;}
-  stdin.resume();
-  stdin.on('data',onData);
-  process.stdout.write(question);
- });
+  requireTty();
+  return new Promise((resolve,reject)=>{
+   // Enter raw mode from its own event-loop turn. On macOS Node 22, entering
+   // raw mode from the microtask immediately following an async libuv/WebCrypto
+   // completion can restore the terminal with lflag PENDIN set on immediate EOF.
+   setImmediate(()=>{
+    const stdin=process.stdin;
+    const wasRaw=stdin.isRaw;
+    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+    const value=[];
+    const signals=['SIGINT','SIGTERM','SIGHUP'];
+    let escape=false,finished=false,prompted=false;
+    const finish=(cancelled,error)=>{
+     if(finished)return;
+     finished=true;
+     stdin.removeListener('data',onData);
+     stdin.removeListener('end',onCancel);
+     stdin.removeListener('close',onCancel);
+     stdin.removeListener('error',onError);
+     for(const signal of signals)process.removeListener(signal,onCancel);
+     try{stdin.setRawMode(!!wasRaw);}catch{/* terminal may already be gone */}
+     stdin.pause();
+     if(prompted)try{writeSync(process.stderr.fd,'\n');}catch{/* terminal may already be gone */}
+     const result=cancelled||error?null:value.join('');
+     value.length=0;
+     if(error)reject(new MemoryError(error));else resolve(result);
+    };
+    const onCancel=()=>finish(true);
+    const onError=()=>finish(true,'RECOVERY_TERMINAL_IO');
+    const onData=chunk=>{
+     let decoded;
+     try{decoded=decoder.decode(chunk,{stream:true});}catch{return finish(true,'RECOVERY_INVALID_UTF8');}
+     for(const ch of decoded){
+      if(escape){escape=false;continue;}
+      if(ch==='\u001b'){escape=true;continue;}
+      if(ch==='\r'||ch==='\n')return finish(false);
+      if(ch==='\u0003'||ch==='\u0004')return onCancel();
+      if(ch==='\u007f'||ch==='\b'){value.pop();continue;}
+      if(ch>=' ')value.push(ch);
+     }
+    };
+    if(stdin.readableEnded||stdin.destroyed){finish(true);return;}
+    // Node's TTY stream can close its native handle in its own 'end'
+    // listener. Restore termios before that listener runs, and register
+    // cancellation/error listeners before enabling raw mode.
+    stdin.prependOnceListener('end',onCancel);
+    stdin.once('close',onCancel);
+    stdin.once('error',onError);
+    for(const signal of signals)process.once(signal,onCancel);
+    try{stdin.setRawMode(true);}catch{finish(true,'RECOVERY_TTY_REQUIRED');return;}
+    try{writeSync(process.stderr.fd,question);prompted=true;}catch{onError();return;}
+    stdin.on('data',onData);
+    stdin.resume();
+   });
+  });
 }
 
 export async function readNewPassphrase(){
- const first=await promptHidden('New recovery passphrase > ');
+ const first=await promptHidden(`New recovery passphrase (${NEW_RECOVERY_PASSPHRASE_POLICY}) > `);
  if(first===null)fail('RECOVERY_PASSPHRASE_CANCELLED');
  if(!first)fail('RECOVERY_PASSPHRASE_REQUIRED');
+ if([...first].length<12||!/[^\p{White_Space}\uFEFF]/u.test(first))fail('RECOVERY_PASSPHRASE_POLICY');
  const repeated=await promptHidden('Repeat recovery passphrase > ');
  if(repeated===null)fail('RECOVERY_PASSPHRASE_CANCELLED');
  if(repeated!==first)fail('RECOVERY_PASSPHRASE_MISMATCH');

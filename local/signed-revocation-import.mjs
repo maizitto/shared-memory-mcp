@@ -2,11 +2,19 @@
  * Local opt-in application of verified cross-device signed key-revocation declarations (0.9.2 G2).
  * No Worker/public sync protocol change, no CLI provisioning, no anchor-store integration here:
  * the trusted anchor/authorization state is injected by a trusted local provider contract.
- * Decision (read-only verification) is separate from persistence (locked recheck + native threshold update).
+ * Decision (read-only verification) is separate from persistence (synchronous recheck + native threshold update).
+ *
+ * R4: no await, external callback, WebCrypto or third-party getter is executed while the SQLite write
+ * transaction is held. Preparation and verification happen first on the caller's existing authorized native
+ * handle (file and :memory: alike; nothing is reopened by path). Persistence uses one synchronous critical
+ * section guarded by a SQLite fence (main.data_version, total_changes(), schema_version) and only plain
+ * internal values; the caller's own transaction is detected and never joined, nested or rolled back.
  */
 import { MemoryError, authorize, identifier, strict } from '../src/memory/ledger.mjs';
 import { ATTESTATION_ALG, GENESIS_HASH, keyRevocationMode, verifyCollectionChain } from '../src/memory/attestation.mjs';
-import { verifySignedRevocation } from '../src/memory/signed-revocation.mjs';
+import {
+  verifySignedRevocation, signedRevocationDigest, validateSignedRevocationDeclaration, canonicalSignedRevocationInput
+} from '../src/memory/signed-revocation.mjs';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const fail = code => { throw new MemoryError(code); };
@@ -14,48 +22,69 @@ const isObj = value => value !== null && typeof value === 'object' && !Array.isA
 const safeInt = value => Number.isSafeInteger(value) && value >= 0;
 
 function assertDatabase(db) {
-  if (!db || typeof db.prepare !== 'function' || typeof db.batch !== 'function') fail('SIGNED_REVOCATION_UNSUPPORTED_DATABASE');
+  if (!db || typeof db.prepare !== 'function' || typeof db.batch !== 'function'
+    || !db.raw || typeof db.raw.prepare !== 'function' || typeof db.raw.exec !== 'function'
+    || typeof db.raw.isTransaction !== 'boolean') fail('SIGNED_REVOCATION_UNSUPPORTED_DATABASE');
 }
 
-async function rows(db, sql, ...args) {
-  try { return (await db.prepare(sql).bind(...args).all()).results ?? []; }
-  catch (error) {
-    if (/no such table/i.test(String(error?.message ?? error))) fail('SIGNED_REVOCATION_UNSUPPORTED_DATABASE');
-    throw error;
-  }
+/** A transaction already open on the caller's handle is never joined, nested or rolled back. */
+function assertNoCallerTransaction(raw) {
+  if (raw.isTransaction === true) fail('SIGNED_REVOCATION_TRANSACTION_ACTIVE');
 }
 
-async function resolveNow(now) {
+function scalarSync(raw, sql) {
+  const row = raw.prepare(sql).get();
+  if (!row) fail('SIGNED_REVOCATION_LOCAL_STATE_INVALID');
+  const values = Object.values(row);
+  if (values.length !== 1 || !Number.isSafeInteger(values[0])) fail('SIGNED_REVOCATION_LOCAL_STATE_INVALID');
+  return values[0];
+}
+
+/** SQLite state fence on this exact handle: other connections' commits, own row changes and schema changes. */
+function readFenceSync(raw) {
+  return JSON.stringify([
+    scalarSync(raw, 'PRAGMA main.data_version'),
+    scalarSync(raw, 'SELECT total_changes() AS n'),
+    scalarSync(raw, 'PRAGMA main.schema_version')
+  ]);
+}
+
+function resolveNow(now) {
   const value = typeof now === 'function' ? now() : (now ?? Date.now());
   if (!safeInt(value)) fail('SIGNED_REVOCATION_IMPORT_CLOCK_INVALID');
   return value;
 }
 
-function authorizeRequest(principal, declaration, options) {
+/** Plain authorization view captured outside the lock; no caller object is frozen. */
+function captureAuthorization(principal, collection, finalCheck = false) {
+  try {
+    if (typeof collection !== 'string' || !collection) fail('INVALID_IDENTIFIER');
+    const [owner, col] = authorize(principal, collection, 'memory:approve');
+    identifier(col);
+    const key = JSON.stringify({
+      owner_id: principal.owner_id,
+      subject: principal.subject,
+      grants: principal.grants === undefined ? null : principal.grants,
+      scopes: principal.scopes === undefined ? null : principal.scopes,
+      collections: principal.collections === undefined ? null : principal.collections
+    });
+    if (typeof key !== 'string') fail('SIGNED_REVOCATION_LOCAL_STATE_INVALID');
+    return { owner, collection: col, key };
+  } catch (error) {
+    if (finalCheck) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    throw error;
+  }
+}
+
+function targetCollectionOption(options, declaration) {
   const collection = options.collection !== undefined ? options.collection
     : (isObj(declaration) ? declaration.collection_id : undefined);
   if (typeof collection !== 'string' || !collection) fail('INVALID_IDENTIFIER');
-  const [owner, col] = authorize(principal, collection, 'memory:approve');
-  identifier(col);
-  return { owner, collection: col };
+  return collection;
 }
 
-/**
- * Explicit trusted-provider contract: only { anchors, authorized_revokers } full SHA-256 fingerprints.
- * It is supplied by the local caller (never by the declaration/bundle) and scoped by the context argument.
- */
-async function loadTrustProvider(provider, context) {
-  if (!provider) fail('SIGNED_REVOCATION_TRUST_PROVIDER_REQUIRED');
-  let trust;
-  try {
-    if (typeof provider === 'function') trust = await provider(Object.freeze({ ...context }));
-    else if (typeof provider.getTrustedRevocationState === 'function') trust = await provider.getTrustedRevocationState(Object.freeze({ ...context }));
-    else if (typeof provider.getTrust === 'function') trust = await provider.getTrust(Object.freeze({ ...context }));
-    else fail('SIGNED_REVOCATION_TRUST_PROVIDER_REQUIRED');
-  } catch (error) {
-    if (error instanceof MemoryError && error.code === 'SIGNED_REVOCATION_TRUST_PROVIDER_REQUIRED') throw error;
-    fail('SIGNED_REVOCATION_TRUST_PROVIDER_FAILED');
-  }
+/** Explicit trusted-provider contract: only { anchors, authorized_revokers } full SHA-256 fingerprints. */
+function normalizeTrust(trust) {
   if (!isObj(trust)) fail('SIGNED_REVOCATION_TRUST_PROVIDER_FAILED');
   if (Object.keys(trust).some(key => !['anchors', 'authorized_revokers'].includes(key))) fail('SIGNED_REVOCATION_TRUST_PROVIDER_FAILED');
   const normalize = value => {
@@ -71,19 +100,58 @@ async function loadTrustProvider(provider, context) {
   return { anchors: normalize(trust.anchors), authorized_revokers: normalize(trust.authorized_revokers) };
 }
 
-/** Read all local state that chain verification and native revocation enforcement depend on, in fixed order. */
-async function readRawSnapshot(db, owner, collection) {
-  const receiptRows = await rows(db, 'SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? ORDER BY committed_at_ms,request_id', owner, collection);
-  const receiptAtts = await rows(db, 'SELECT * FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? ORDER BY seq', owner, collection);
-  const versions = await rows(db, 'SELECT fact_id,version,operation,actor,recorded_at_ms,payload_json FROM memory_versions WHERE owner_id=? AND collection_id=? ORDER BY fact_id,version', owner, collection);
-  const facts = await rows(db, 'SELECT id,version,deleted FROM memory_facts WHERE owner_id=? AND collection_id=? ORDER BY id', owner, collection);
-  const keys = await rows(db, 'SELECT * FROM memory_attestation_keys WHERE owner_id=? ORDER BY key_id', owner);
-  const purges = await rows(db, 'SELECT * FROM memory_purges WHERE owner_id=? AND collection_id=? ORDER BY fact_id', owner, collection);
-  const purgeAtts = await rows(db, 'SELECT * FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? ORDER BY seq', owner, collection);
-  const revocations = await rows(db, 'SELECT * FROM memory_attestation_key_revocations WHERE owner_id=? ORDER BY key_id', owner);
-  const thresholds = await rows(db, 'SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? ORDER BY key_id,collection_id', owner);
-  return { receiptRows, receiptAtts, versions, facts, keys, purges, purgeAtts, revocations, thresholds,
-    snapshot: JSON.stringify({ receiptRows, receiptAtts, versions, facts, keys, purges, purgeAtts, revocations, thresholds }) };
+/** Provider callbacks are awaited only outside any import transaction; the context is a fresh plain object. */
+async function loadTrustProvider(provider, context) {
+  if (!provider) fail('SIGNED_REVOCATION_TRUST_PROVIDER_REQUIRED');
+  let trust;
+  try {
+    if (typeof provider === 'function') trust = await provider({ ...context });
+    else if (typeof provider.getTrustedRevocationState === 'function') trust = await provider.getTrustedRevocationState({ ...context });
+    else if (typeof provider.getTrust === 'function') trust = await provider.getTrust({ ...context });
+    else fail('SIGNED_REVOCATION_TRUST_PROVIDER_REQUIRED');
+  } catch (error) {
+    if (error instanceof MemoryError && error.code === 'SIGNED_REVOCATION_TRUST_PROVIDER_REQUIRED') throw error;
+    fail('SIGNED_REVOCATION_TRUST_PROVIDER_FAILED');
+  }
+  return normalizeTrust(trust);
+}
+
+/**
+ * Read all local state that chain verification and native revocation enforcement depend on, in one
+ * short synchronous read transaction with no awaits. The caller must not have an active transaction.
+ */
+function readRawSnapshotSync(raw, owner, collection) {
+  assertNoCallerTransaction(raw);
+  const reads = [
+    ['receiptRows', 'SELECT * FROM memory_receipts WHERE owner_id=? AND collection_id=? ORDER BY committed_at_ms,request_id', [owner, collection]],
+    ['receiptAtts', 'SELECT * FROM memory_receipt_attestations WHERE owner_id=? AND collection_id=? ORDER BY seq', [owner, collection]],
+    ['versions', 'SELECT fact_id,version,operation,actor,recorded_at_ms,payload_json FROM memory_versions WHERE owner_id=? AND collection_id=? ORDER BY fact_id,version', [owner, collection]],
+    ['facts', 'SELECT id,version,deleted FROM memory_facts WHERE owner_id=? AND collection_id=? ORDER BY id', [owner, collection]],
+    ['keys', 'SELECT * FROM memory_attestation_keys WHERE owner_id=? ORDER BY key_id', [owner]],
+    ['purges', 'SELECT * FROM memory_purges WHERE owner_id=? AND collection_id=? ORDER BY fact_id', [owner, collection]],
+    ['purgeAtts', 'SELECT * FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? ORDER BY seq', [owner, collection]],
+    ['revocations', 'SELECT * FROM memory_attestation_key_revocations WHERE owner_id=? ORDER BY key_id', [owner]],
+    ['thresholds', 'SELECT * FROM memory_attestation_revocation_thresholds WHERE owner_id=? ORDER BY key_id,collection_id', [owner]]
+  ];
+  let started = false;
+  try {
+    raw.exec('BEGIN');
+    started = true;
+    const out = {};
+    for (const [key, sql, args] of reads) {
+      try { out[key] = raw.prepare(sql).all(...args); }
+      catch (error) {
+        if (/no such table/i.test(String(error?.message ?? error))) fail('SIGNED_REVOCATION_UNSUPPORTED_DATABASE');
+        throw error;
+      }
+    }
+    raw.exec('COMMIT');
+    started = false;
+    return out;
+  } catch (error) {
+    if (started) { try { raw.exec('ROLLBACK'); } catch { /* own read transaction */ } }
+    throw error;
+  }
 }
 
 function buildTrustedState(raw, { owner, collection, now, trust }) {
@@ -123,23 +191,24 @@ function buildTrustedState(raw, { owner, collection, now, trust }) {
   return { owner_id: owner, collection_id: collection, now, keys, anchors: trust.anchors, authorized_revokers: trust.authorized_revokers, chain_prefix };
 }
 
-/** Verify the local collection chain prefix is canonical/integral and build the verifier trusted state. */
-async function loadVerifiedLocalState(db, { owner, collection, now, provider }) {
-  assertDatabase(db);
-  const before = await readRawSnapshot(db, owner, collection);
-  let chain;
-  try { chain = await verifyCollectionChain(db, owner, collection); }
-  catch (error) {
-    if (error instanceof MemoryError) throw error;
-    fail('SIGNED_REVOCATION_LOCAL_CHAIN_INVALID');
-  }
-  if (!chain || chain.status === 'tampered') fail('SIGNED_REVOCATION_LOCAL_CHAIN_INVALID');
-  // The provider await is covered by the after-snapshot comparison: if local rows changed meanwhile, fail closed.
-  const trust = await loadTrustProvider(provider, { owner_id: owner, collection_id: collection, now });
-  const after = await readRawSnapshot(db, owner, collection);
-  if (before.snapshot !== after.snapshot) fail('SIGNED_REVOCATION_STATE_CHANGED');
-  const trustedState = buildTrustedState(after, { owner, collection, now, trust });
-  return { trustedState, rawSnapshot: after.snapshot, trustSnapshot: JSON.stringify(trust) };
+/**
+ * Guard the existing LocalDb only during read-only chain verification: an asynchronous caller transaction
+ * started during an await makes the next prepare/batch fail closed before touching it.
+ */
+function guardedReadDatabase(db, raw) {
+  const guard = () => assertNoCallerTransaction(raw);
+  const wrap = holder => ({
+    bind(...args) { guard(); return wrap(holder.bind(...args)); },
+    first() { guard(); return holder.first(); },
+    all() { guard(); return holder.all(); },
+    run() { guard(); return holder.run(); },
+    // Used only by LocalDb.batch after its own guarded entry check: the active transaction is then ours.
+    direct() { return holder.direct(); }
+  });
+  return {
+    prepare(sql) { guard(); return wrap(db.prepare(sql)); },
+    batch(statements) { guard(); return db.batch(statements); }
+  };
 }
 
 function summarizeImport({ decision, declaration, trustedState, owner, collection }) {
@@ -193,11 +262,39 @@ function summarizeImport({ decision, declaration, trustedState, owner, collectio
     reason_code: null, action: 'none' };
 }
 
-async function evaluateInternal(db, { owner, collection, now, declaration, options }) {
-  const loaded = await loadVerifiedLocalState(db, { owner, collection, now, provider: options.trustProvider });
-  const decision = await verifySignedRevocation(declaration, loaded.trustedState);
-  const result = summarizeImport({ decision, declaration, trustedState: loaded.trustedState, owner, collection });
-  return { result, trustedState: loaded.trustedState, rawSnapshot: loaded.rawSnapshot, trustSnapshot: loaded.trustSnapshot };
+/**
+ * Preparation and verification outside any import transaction. The fence is captured before reading and
+ * verified again before returning; no callback or WebCrypto runs under a write lock.
+ */
+async function evaluateInternal(db, { owner, collection, now, declaration, trustProvider, principal, auth0, targetCollection }) {
+  const raw = db.raw;
+  assertNoCallerTransaction(raw);
+  const fence = readFenceSync(raw);
+  const snapshot = readRawSnapshotSync(raw, owner, collection);
+  let chain;
+  try { chain = await verifyCollectionChain(guardedReadDatabase(db, raw), owner, collection); }
+  catch (error) {
+    if (error instanceof MemoryError) throw error;
+    fail('SIGNED_REVOCATION_LOCAL_CHAIN_INVALID');
+  }
+  assertNoCallerTransaction(raw);
+  if (!chain || chain.status === 'tampered') fail('SIGNED_REVOCATION_LOCAL_CHAIN_INVALID');
+  const trust = await loadTrustProvider(trustProvider, { owner_id: owner, collection_id: collection, now });
+  assertNoCallerTransaction(raw);
+  const trustedState = buildTrustedState(snapshot, { owner, collection, now, trust });
+  const decision = await verifySignedRevocation(declaration, trustedState);
+  assertNoCallerTransaction(raw);
+  const auth1 = captureAuthorization(principal, targetCollection, true);
+  assertNoCallerTransaction(raw);
+  if (auth1.owner !== auth0.owner || auth1.collection !== auth0.collection || auth1.key !== auth0.key) {
+    fail('SIGNED_REVOCATION_STATE_CHANGED');
+  }
+  if (readFenceSync(raw) !== fence) fail('SIGNED_REVOCATION_STATE_CHANGED');
+  const result = summarizeImport({ decision, declaration, trustedState, owner, collection });
+  return {
+    result, decision, trustedState, trust, trustKey: JSON.stringify(trust), fence,
+    declaration
+  };
 }
 
 /**
@@ -207,63 +304,143 @@ async function evaluateInternal(db, { owner, collection, now, declaration, optio
 export async function evaluateSignedRevocationImport(db, principal, declaration, options = {}) {
   strict(options, ['collection', 'now', 'trustProvider'], []);
   assertDatabase(db);
-  const { owner, collection } = authorizeRequest(principal, declaration, options);
-  const now = await resolveNow(options.now);
-  const { result } = await evaluateInternal(db, { owner, collection, now, declaration, options });
+  assertNoCallerTransaction(db.raw);
+  const collectionOption = options.collection, nowOption = options.now, trustProvider = options.trustProvider;
+  const targetCollection = targetCollectionOption({ collection: collectionOption }, declaration);
+  const auth0 = captureAuthorization(principal, targetCollection, false);
+  const now = resolveNow(nowOption);
+  const { result } = await evaluateInternal(db, {
+    owner: auth0.owner, collection: auth0.collection, now, declaration, trustProvider, principal, auth0, targetCollection
+  });
   return { ...result, decision_only: true };
+}
+
+/**
+ * Synchronous final check and persistence on the same already-authorized native SQLite handle (file or
+ * :memory:). No await, external callback, WebCrypto or third-party getter runs inside BEGIN IMMEDIATE.
+ * The SQLite fence replaces a full history scan under the lock; all preparation used the same handle and
+ * the caller connection had no active transaction before this section.
+ */
+function commitPreparedSync(raw, plan) {
+  assertNoCallerTransaction(raw);
+  let started = false;
+  try {
+    raw.exec('BEGIN IMMEDIATE');
+    started = true;
+    if (readFenceSync(raw) !== plan.fence) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    // Final checks use only plain internal copies captured before this synchronous section.
+    if (plan.grantKeyFinal !== plan.grantKeyInitial) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    if (plan.trustFinalKey !== plan.trustKey) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    if (JSON.stringify(normalizeTrust(plan.trustFinal)) !== plan.trustKey) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    if (!safeInt(plan.now)) fail('SIGNED_REVOCATION_IMPORT_CLOCK_INVALID');
+    let checked;
+    try {
+      checked = validateSignedRevocationDeclaration(plan.declaration);
+      if (canonicalSignedRevocationInput(plan.declaration) !== plan.canonicalInput) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    } catch (error) {
+      if (error instanceof MemoryError && error.code === 'SIGNED_REVOCATION_STATE_CHANGED') throw error;
+      fail('SIGNED_REVOCATION_STATE_CHANGED');
+    }
+    if (checked.owner_id !== plan.owner || checked.collection_id !== plan.collection
+      || checked.revoked_key_id !== plan.revokedKeyId || checked.signer_key_id !== plan.signerKeyId) {
+      fail('SIGNED_REVOCATION_STATE_CHANGED');
+    }
+    const effective = plan.effective;
+    if (!effective || !Number.isSafeInteger(effective.cutoff_seq) || !HEX64.test(String(effective.cutoff_hash ?? ''))) {
+      fail('SIGNED_REVOCATION_STATE_CHANGED');
+    }
+    if (typeof plan.digest !== 'string' || !HEX64.test(plan.digest)) fail('SIGNED_REVOCATION_LOCAL_STATE_INVALID');
+    const summaryNow = summarizeImport({
+      decision: plan.decision, declaration: plan.declaration, trustedState: plan.trustedState,
+      owner: plan.owner, collection: plan.collection
+    });
+    if (!summaryNow.would_update || summaryNow.reason_code !== null || summaryNow.ok !== true
+      || summaryNow.effective?.cutoff_seq !== effective.cutoff_seq
+      || summaryNow.effective?.cutoff_hash !== effective.cutoff_hash) {
+      fail('SIGNED_REVOCATION_STATE_CHANGED');
+    }
+    // Monotonic conditional update: only a strictly lower cutoff_seq (stricter) can be written for this
+    // owner/key/collection row. No key row, revocation row, other collection or other key is touched.
+    const updated = raw.prepare(`UPDATE memory_attestation_revocation_thresholds
+      SET cutoff_seq=?, cutoff_hash=?
+      WHERE owner_id=? AND key_id=? AND collection_id=? AND cutoff_seq>?`).run(
+      effective.cutoff_seq, effective.cutoff_hash, plan.owner, plan.revokedKeyId, plan.collection, effective.cutoff_seq);
+    if (Number(updated?.changes ?? 0) !== 1) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    raw.exec(`CREATE TABLE IF NOT EXISTS memory_signed_revocation_import_audit (
+      declaration_digest TEXT PRIMARY KEY CHECK(length(declaration_digest)=64),
+      owner_id TEXT NOT NULL, collection_id TEXT NOT NULL, revoked_key_id TEXT NOT NULL,
+      signer_key_id TEXT NOT NULL, cutoff_seq INTEGER NOT NULL, cutoff_hash TEXT NOT NULL,
+      applied_at_ms INTEGER NOT NULL
+    )`);
+    const inserted = raw.prepare(`INSERT INTO memory_signed_revocation_import_audit
+      (declaration_digest,owner_id,collection_id,revoked_key_id,signer_key_id,cutoff_seq,cutoff_hash,applied_at_ms)
+      VALUES(?,?,?,?,?,?,?,?)`).run(plan.digest, plan.owner, plan.collection, plan.revokedKeyId,
+      plan.signerKeyId, effective.cutoff_seq, effective.cutoff_hash, plan.now);
+    if (Number(inserted?.changes ?? 0) !== 1) fail('SIGNED_REVOCATION_STATE_CHANGED');
+    raw.exec('COMMIT');
+    started = false;
+  } catch (error) {
+    if (started) { try { raw.exec('ROLLBACK'); } catch { /* own transaction already rolled back */ } }
+    throw error;
+  }
 }
 
 /**
  * Apply an authorized declaration with native-state persistence when safely representable:
  * only an already sequence-revoked key with a threshold for this collection can be tightened (lower cutoff_seq).
  * Legacy-time, per-collection-unrepresentable/none, self-revocation, conflicts, unreconciled or rejected
- * declarations write nothing. The decision is rechecked under a local SQLite write lock against the complete
- * state snapshot and injected trust provider after awaits before a conditional monotonic threshold update.
+ * declarations write nothing.
+ *
+ * Uses the caller's existing authorized SQLite handle synchronously in the final critical section: no
+ * connection is reopened by path, no transaction is nested and no caller transaction is rolled back.
+ * Preparation/verification and provider calls happen first; inside BEGIN IMMEDIATE only the SQLite fence,
+ * plain snapshots of grant/trust/validity captured outside the lock, and atomic UPDATE + audit execute.
  */
 export async function applySignedRevocationImport(db, principal, declaration, options = {}) {
   strict(options, ['collection', 'now', 'trustProvider'], []);
   assertDatabase(db);
-  if (typeof db.raw?.exec !== 'function' || typeof db.raw?.prepare !== 'function') fail('SIGNED_REVOCATION_UNSUPPORTED_DATABASE');
-  const { owner, collection } = authorizeRequest(principal, declaration, options);
-  const now = await resolveNow(options.now);
-  const evaluation = await evaluateInternal(db, { owner, collection, now, declaration, options });
+  assertNoCallerTransaction(db.raw);
+  let declarationSnapshot;
+  try { declarationSnapshot = structuredClone(declaration); } catch { fail('SIGNED_REVOCATION_LOCAL_STATE_INVALID'); }
+  const collectionOption = options.collection, nowOption = options.now, trustProvider = options.trustProvider;
+  const targetCollection = targetCollectionOption({ collection: collectionOption }, declarationSnapshot);
+  const auth0 = captureAuthorization(principal, targetCollection, false);
+  const now = resolveNow(nowOption);
+  const evaluation = await evaluateInternal(db, {
+    owner: auth0.owner, collection: auth0.collection, now, declaration: declarationSnapshot,
+    trustProvider, principal, auth0, targetCollection
+  });
   const baseResult = { ...evaluation.result, decision_only: false };
   if (!evaluation.result.would_update) return baseResult;
-  let inTransaction = false;
-  try {
-    db.raw.exec('BEGIN IMMEDIATE');
-    inTransaction = true;
-    // Recheck the injected trusted state and complete local snapshot under the write lock after every await.
-    const trustNow = await loadTrustProvider(options.trustProvider, { owner_id: owner, collection_id: collection, now });
-    if (JSON.stringify(trustNow) !== evaluation.trustSnapshot) fail('SIGNED_REVOCATION_STATE_CHANGED');
-    const rawNow = await readRawSnapshot(db, owner, collection);
-    if (rawNow.snapshot !== evaluation.rawSnapshot) fail('SIGNED_REVOCATION_STATE_CHANGED');
-    // Re-evaluate the revocation declaration against the locked snapshot before touching the native table.
-    const trustedNow = buildTrustedState(rawNow, { owner, collection, now, trust: trustNow });
-    const decisionNow = await verifySignedRevocation(declaration, trustedNow);
-    // Verification awaits WebCrypto; recheck the complete snapshot after it before the monotonic update.
-    const rawAfterDecision = await readRawSnapshot(db, owner, collection);
-    if (rawAfterDecision.snapshot !== rawNow.snapshot) fail('SIGNED_REVOCATION_STATE_CHANGED');
-    const summaryNow = summarizeImport({ decision: decisionNow, declaration, trustedState: trustedNow, owner, collection });
-    const effective = evaluation.result.effective;
-    if (!summaryNow.would_update || !effective || summaryNow.effective?.cutoff_seq !== effective.cutoff_seq
-      || summaryNow.effective?.cutoff_hash !== effective.cutoff_hash
-      || !Number.isSafeInteger(effective.cutoff_seq) || !HEX64.test(String(effective.cutoff_hash ?? ''))) {
-      fail('SIGNED_REVOCATION_STATE_CHANGED');
-    }
-    // Monotonic conditional update: only a strictly lower cutoff_seq (stricter) can be written for this
-    // owner/key/collection row. No key row, revocation row, other collection or other key is touched.
-    const updated = await db.prepare(`UPDATE memory_attestation_revocation_thresholds
-      SET cutoff_seq=?, cutoff_hash=?
-      WHERE owner_id=? AND key_id=? AND collection_id=? AND cutoff_seq>?`).bind(
-      effective.cutoff_seq, effective.cutoff_hash, owner, evaluation.result.revoked_key_id, collection, effective.cutoff_seq).run();
-    if ((updated?.meta?.changes ?? 0) !== 1) fail('SIGNED_REVOCATION_STATE_CHANGED');
-    db.raw.exec('COMMIT');
-    inTransaction = false;
-    return { ...baseResult, applied: true, persisted: true, would_update: true, action: 'update_threshold',
-      ok: true, reason_code: null, idempotent: false };
-  } catch (error) {
-    if (inTransaction) { try { db.raw.exec('ROLLBACK'); } catch { /* already rolled back */ } }
-    throw error;
+  const declarationDigest = await signedRevocationDigest(declarationSnapshot);
+  assertNoCallerTransaction(db.raw);
+  if (typeof declarationDigest !== 'string' || !HEX64.test(declarationDigest)) fail('SIGNED_REVOCATION_LOCAL_STATE_INVALID');
+  // Resample trust and current principal outside any transaction, then enter the sync section with no await.
+  const trustFinal = await loadTrustProvider(trustProvider, { owner_id: auth0.owner, collection_id: auth0.collection, now });
+  assertNoCallerTransaction(db.raw);
+  const trustFinalKey = JSON.stringify(trustFinal);
+  if (trustFinalKey !== evaluation.trustKey) fail('SIGNED_REVOCATION_STATE_CHANGED');
+  const authFinal = captureAuthorization(principal, targetCollection, true);
+  assertNoCallerTransaction(db.raw);
+  if (authFinal.owner !== auth0.owner || authFinal.collection !== auth0.collection || authFinal.key !== auth0.key) {
+    fail('SIGNED_REVOCATION_STATE_CHANGED');
   }
+  let canonicalInput;
+  try { canonicalInput = canonicalSignedRevocationInput(declarationSnapshot); }
+  catch { fail('SIGNED_REVOCATION_STATE_CHANGED'); }
+  const effective = evaluation.result.effective;
+  if (!effective || !Number.isSafeInteger(effective.cutoff_seq) || !HEX64.test(String(effective.cutoff_hash ?? ''))) {
+    fail('SIGNED_REVOCATION_STATE_CHANGED');
+  }
+  commitPreparedSync(db.raw, {
+    owner: auth0.owner, collection: auth0.collection, now,
+    declaration: declarationSnapshot, canonicalInput,
+    decision: evaluation.decision, trustedState: evaluation.trustedState,
+    effective, revokedKeyId: evaluation.result.revoked_key_id, signerKeyId: evaluation.result.signer_key_id,
+    digest: declarationDigest, fence: evaluation.fence,
+    trustKey: evaluation.trustKey, trustFinalKey, trustFinal,
+    grantKeyInitial: auth0.key, grantKeyFinal: authFinal.key
+  });
+  return { ...baseResult, applied: true, persisted: true, would_update: true, action: 'update_threshold',
+    ok: true, reason_code: null, idempotent: false };
 }

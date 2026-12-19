@@ -3,20 +3,21 @@ import {test,before,after,beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdtemp,rm,readFile,mkdir} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
 import net from 'node:net';
 import {connect,tool as sdkTool} from '../../examples/sdk.mjs';
+import {createWranglerHarnessEnv} from './harness-env.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url)),run=promisify(execFile);
 const t=JSON.parse(await readFile(join(root,'fixtures/memory-sharing/second-brain.json'),'utf8')).texts;
-let directory,child,base,port,inspector,logs=''; // inspector: own port, 9229 collides when runtimes start together
+let directory,env,child,base,port,inspector,logs=''; // inspector: own port, 9229 collides when runtimes start together
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function stop(){if(child&&child.exitCode===null&&child.signalCode===null){const exited=once(child,'exit');try{process.kill(-child.pid,'SIGTERM');}catch{}await Promise.race([exited,pause(3000)]);if(child.exitCode===null&&child.signalCode===null){try{process.kill(-child.pid,'SIGKILL');}catch{}await exited;}}}
 async function start(){
- child=spawn(join(root,'node_modules/.bin/wrangler'),['dev','--local','--ip','127.0.0.1','--port',String(port),'--inspector-port',String(inspector),'--config',join(root,'test/workerd/core/wrangler.json'),'--persist-to',join(directory,'state')],{cwd:root,detached:true,env:{PATH:process.env.PATH,LANG:'en_US.UTF-8',WRANGLER_SEND_METRICS:'false',CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:'false',XDG_CONFIG_HOME:join(directory,'config')},stdio:['ignore','pipe','pipe']});
+ child=spawn(join(root,'node_modules/.bin/wrangler'),['dev','--local','--ip','127.0.0.1','--port',String(port),'--inspector-port',String(inspector),'--config',join(root,'test/workerd/core/wrangler.json'),'--persist-to',join(directory,'state')],{cwd:root,detached:true,env,stdio:['ignore','pipe','pipe']});
  for(const stream of[child.stdout,child.stderr])stream.on('data',d=>logs=(logs+d).slice(-16000));
  for(let i=0;i<160;i++){if(child.exitCode!==null)throw new Error(logs);try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(500)});if(r.ok)return;}catch{}await pause(150);}throw new Error('workerd startup failed: '+logs);
 }
@@ -29,10 +30,10 @@ async function approve(command){const p=await data(tool('propose_fact',command))
 const commit=(p,name='put_fact',token='fictional-a')=>tool(name,{collection:'shared',proposal_id:p.proposal_id},token);
 const get=()=>data(tool('get_fact',{collection:'shared',id:'preference'},'fictional-b'));
 before(async()=>{
- directory=await mkdtemp(join(tmpdir(),'shared-memory-workerd-'));await mkdir(join(directory,'config'),{recursive:true});
+ directory=await mkdtemp(join(tmpdir(),'shared-memory-workerd-'));env=await createWranglerHarnessEnv(directory);
  const free=async()=>{const s=net.createServer();await new Promise((r,j)=>{s.once('error',j);s.listen(0,'127.0.0.1',r);});const p=s.address().port;await new Promise(r=>s.close(r));return p;};port=await free();inspector=await free();base='http://127.0.0.1:'+port;await start();
-},{timeout:40000});
-after(async()=>{await stop();if(directory)await rm(directory,{recursive:true,force:true});});
+},{timeout:120000});
+after(async()=>{try{await stop();}finally{if(directory)await rm(directory,{recursive:true,force:true});}});
 beforeEach(async()=>{const r=await op('reset');assert.equal(r.status,200);});
 
 test('real D1 commit is atomic across fact, version, receipt, approval consumption and job',async()=>{

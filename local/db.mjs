@@ -120,6 +120,22 @@ export async function discoverReceiptCollections(db, owner = LOCAL_OWNER, now = 
   return sortCollections(rows);
 }
 
+/** Owner audit discovery only. Seek to each next distinct collection using the
+ * (owner_id, collection_id, …) primary keys rather than reading all history. */
+export async function discoverStudioHistoryCollections(db, owner = LOCAL_OWNER) {
+  const found = new Set();
+  for (const table of ['memory_facts', 'memory_receipts', 'memory_purges']) {
+    const { results = [] } = await db.prepare(`WITH RECURSIVE names(collection_id) AS (
+      SELECT MIN(collection_id) FROM ${table} WHERE owner_id=?1
+      UNION ALL
+      SELECT (SELECT MIN(collection_id) FROM ${table} WHERE owner_id=?1 AND collection_id>names.collection_id)
+        FROM names WHERE collection_id IS NOT NULL
+    ) SELECT collection_id FROM names WHERE collection_id IS NOT NULL`).bind(owner).all();
+    for (const { collection_id } of results) found.add(collection_id);
+  }
+  return [...found];
+}
+
 export function defaultDatabasePath(env = process.env) {
   if (env.SHARED_MEMORY_DB) return env.SHARED_MEMORY_DB;
   return join(env.SHARED_MEMORY_HOME ?? join(homedir(), '.shared-memory-mcp'), 'memory.db');

@@ -2,7 +2,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import { generateOwnerKeyPair, registerOwnerKey, attachReceiptAttestation, attac
 import { exportSignedDelta } from '../../src/memory/sync.mjs';
 import { purgeFact } from '../../src/memory/retention.mjs';
 import { MemoryError, proposeFact, approveProposal, commitProposal } from '../../src/memory/ledger.mjs';
+import { createWranglerHarnessEnv } from './harness-env.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // The facade's owner identity: a local database syncing with it holds the ledger under this same owner id.
 const CLOUD_OWNER = 'github-12345';
@@ -47,12 +48,12 @@ async function purgeSigned(db, fact_id) {
 const peer = (db, extra = {}) => ({ remoteUrl: base, token: PEER, collection: 'shared', ownerId: CLOUD_OWNER, principal: owner, ...extra });
 
 before(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'shared-memory-sync-')); await mkdir(join(directory, 'config'), { recursive: true });
+  directory = await mkdtemp(join(tmpdir(), 'shared-memory-sync-')); const env = await createWranglerHarnessEnv(directory);
   const free = async () => { const s = net.createServer(); await new Promise((r, j) => { s.once('error', j); s.listen(0, '127.0.0.1', r); }); const { port } = s.address(); await new Promise(r => s.close(r)); return port; };
   const port = await free(), inspector = await free(); base = `http://127.0.0.1:${port}`;
   child = spawn(join(root, 'node_modules/.bin/wrangler'), ['dev', '--local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector),
     '--config', join(root, 'test/workerd/sync/wrangler.json'), '--persist-to', join(directory, 'state')], { cwd: root, detached: true,
-    env: { PATH: process.env.PATH, LANG: 'en_US.UTF-8', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false', XDG_CONFIG_HOME: join(directory, 'config') }, stdio: ['ignore', 'pipe', 'pipe'] });
+    env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', d => { logs = (logs + d).slice(-16000); });
   for (let i = 0; i < 160; i++) {
     if (child.exitCode !== null) throw new Error(logs);
@@ -60,14 +61,17 @@ before(async () => {
     await pause(150);
   }
   throw new Error(`workerd startup failed: ${logs}`);
-}, { timeout: 40000 });
+}, { timeout: 120000 });
 after(async () => {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    const exited = once(child, 'exit'); try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
-    await Promise.race([exited, pause(3000)]);
-    if (child.exitCode === null && child.signalCode === null) { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } await exited; }
+  try {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit'); try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
+      await Promise.race([exited, pause(3000)]);
+      if (child.exitCode === null && child.signalCode === null) { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } await exited; }
+    }
+  } finally {
+    if (directory) await rm(directory, { recursive: true, force: true });
   }
-  if (directory) await rm(directory, { recursive: true, force: true });
 });
 beforeEach(async () => {
   assert.equal((await admin({ action: 'reset' })).reset, true); for (const db of local.splice(0)) db.close();

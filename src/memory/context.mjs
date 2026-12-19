@@ -66,7 +66,7 @@ async function withDependencies(ctx, collection, facts) {
  * ctx: { db, principal, ...search options }. Without a budget the result is exactly the legacy prompt text.
  * With one, duplicates are removed and facts are added in relevance order while the whole text stays within the estimate.
  */
-export async function buildMemoryContext(ctx, { collection, topic = '', budget }) {
+export async function buildMemoryContext(ctx, { collection, topic = '', budget }, { observeFact } = {}) {
   const query = String(topic ?? '').trim();
   if (query.length === 1) throw new MemoryError('INVALID_QUERY');
   const result = query ? await searchFacts(ctx.db, ctx.principal, { collection, query, limit: 10 }, ctx) : await listFacts(ctx.db, ctx.principal, { collection, limit: 50 });
@@ -76,6 +76,9 @@ export async function buildMemoryContext(ctx, { collection, topic = '', budget }
   const rows = closure?.rows ?? (await currentRows(ctx.db, owner, col)).filter(r => isCurrent(r));
   // Project the same canonical snapshot that was read; never per-fact queries.
   const facts = await projectReadFacts(ctx.db, owner, col, closure ? closure.facts : found, { rows });
+  // Internal publication fence only; omitted/deduplicated facts can still affect
+  // the compiler metadata. Do not change the prompt or expose expiry fields.
+  if (observeFact) for (const fact of facts) observeFact(fact);
   const summary = query
     ? (found.length ? 'Up to 10 search candidates. Verify relevant facts with get_fact.' : 'No matches for this topic. Other approved facts may exist.')
     : (result.has_more ? 'Showing the first 50 approved facts. Search by topic for others.' : found.length ? 'Current approved facts.' : 'No approved facts yet.');

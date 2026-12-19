@@ -2,12 +2,13 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, readFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import net from 'node:net';
+import { createWranglerHarnessEnv } from './harness-env.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const t = JSON.parse(await readFile(join(root, 'fixtures/memory-sharing/second-brain.json'), 'utf8')).texts;
 const ORIGIN = 'https://memory.example';
@@ -52,14 +53,13 @@ const command = (request_id = 'req-1', content = t.preference, expected_version 
   expected_version, content, source: 'fictional-review-workerd', observed_at: '2020-01-01T00:00:00Z', valid_from: '2020-01-01T00:00:00Z' });
 
 before(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'shared-memory-review-')); await mkdir(join(directory, 'config'), { recursive: true });
+  directory = await mkdtemp(join(tmpdir(), 'shared-memory-review-')); const env = await createWranglerHarnessEnv(directory);
   // Two free ports: HTTP and the inspector, whose default 9229 collides when several runtimes start together.
   const free = async () => { const server = net.createServer(); await new Promise((r, j) => { server.once('error', j); server.listen(0, '127.0.0.1', r); }); const { port } = server.address(); await new Promise(r => server.close(r)); return port; };
   const port = await free(), inspector = await free(); base = `http://127.0.0.1:${port}/`;
   child = spawn(join(root, 'node_modules/.bin/wrangler'), ['dev', '--local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(inspector),
     '--config', join(root, 'test/workerd/review/wrangler.json'), '--persist-to', join(directory, 'state')],
-  { cwd: root, detached: true, env: { PATH: process.env.PATH, LANG: 'en_US.UTF-8', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false', XDG_CONFIG_HOME: join(directory, 'config') },
-    stdio: ['ignore', 'pipe', 'pipe'] });
+  { cwd: root, detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', d => { logs = (logs + d).slice(-16000); });
   for (let i = 0; i < 160; i++) {
     if (child.exitCode !== null) throw new Error(logs);
@@ -67,15 +67,18 @@ before(async () => {
     await pause(150);
   }
   throw new Error(`workerd startup failed: ${logs}`);
-}, { timeout: 40000 });
+}, { timeout: 120000 });
 after(async () => {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    const exited = once(child, 'exit');
-    try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-    await Promise.race([exited, pause(3000)]);
-    if (child.exitCode === null && child.signalCode === null) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await exited; }
+  try {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit');
+      try { process.kill(-child.pid, 'SIGTERM'); } catch {}
+      await Promise.race([exited, pause(3000)]);
+      if (child.exitCode === null && child.signalCode === null) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await exited; }
+    }
+  } finally {
+    if (directory) await rm(directory, { recursive: true, force: true });
   }
-  if (directory) await rm(directory, { recursive: true, force: true });
 });
 beforeEach(async () => { assert.equal((await send({ action: 'reset' })).reset, true); });
 

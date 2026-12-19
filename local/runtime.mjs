@@ -75,9 +75,10 @@ function buildLocalContext(db, options) {
       model: options.ollamaModel,
       host: options.ollamaHost,
       allowRemote: options.allowRemoteOllama,
-      fetchImpl: options.fetchImpl
+      fetchImpl: options.fetchImpl,
+      refreshBeforeEmbed: options.refreshVectorsOnQuery === false
     });
-    const vectors = options.vectors ?? sqliteVectorStore(db, { embedding });
+    const vectors = options.vectors ?? sqliteVectorStore(db, { embedding, refreshOnQuery: options.refreshVectorsOnQuery !== false });
     return {
       db,
       principal: assistantPrincipal({ client: options.client, collections: cols }),
@@ -157,8 +158,11 @@ export function matchesVerifiedPayload(expected, verifiedPayload, { cleaned = fa
   return true;
 }
 
-/** One JSON-RPC message in, at most one out. Notifications (no id) produce no output. */
-export async function handleLine(line, context) {
+/**
+ * One JSON-RPC message in, at most one out. Notifications (no id) produce no output.
+ * `recordUsage: false` is for read-only inspection surfaces that must not touch local usage counters.
+ */
+export async function handleLine(line, context, { recordUsage = true } = {}) {
   const instanceFailure = () => {
     const id = requestIdOf(line);
     return id === undefined ? null : strictFailureResponse(id, 'READ_SNAPSHOT_CHANGED');
@@ -192,9 +196,9 @@ export async function handleLine(line, context) {
   }
   if (!instanceIsCurrent()) return instanceFailure();
   // Local usage telemetry is best effort: it must never make a read fail.
-  const telemetry = recordUsageFromResponse(line, text, context).catch(() => {});
+  const telemetry = recordUsage ? recordUsageFromResponse(line, text, context).catch(() => {}) : null;
   // Do not add a telemetry await after the final anchored-read snapshot fence.
-  if (!context.anchorVerifier || mode === 'off') await telemetry;
+  if (recordUsage && (!context.anchorVerifier || mode === 'off')) await telemetry;
   return text;
 }
 
@@ -242,8 +246,34 @@ function readEpoch(context) {
   // data_version detects other connections; total_changes detects writes via
   // this handle. Compare on the same connection, never across DB handles.
   const db = context.db.raw;
-  return JSON.stringify([db.prepare('PRAGMA main.data_version').get().data_version,
-    db.prepare('SELECT total_changes() AS changes').get().changes, context.principal]);
+  return JSON.stringify([db.prepare('SELECT total_changes() AS changes').get().changes,
+    db.prepare('PRAGMA main.data_version').get().data_version, context.principal]);
+}
+
+/**
+ * Publication fence for local, read-only Studio models spanning multiple awaits.
+ * No transaction, retries or anchor provider: two constant-size SQLite probes at
+ * each boundary, plus the earliest expiry of the facts used by the response.
+ * Any write (including unrelated work or telemetry) may cause a safe refusal.
+ */
+export function captureLocalReadFence(db, principal) {
+  const context = { db, principal };
+  let epoch = null, expiresBy = Infinity;
+  try { epoch = readEpoch(context); } catch { /* Cannot prove the snapshot: fail closed. */ }
+  return {
+    observe(fact) {
+      if (fact.expires_at == null) return;
+      const expiry = Date.parse(fact.expires_at);
+      expiresBy = Math.min(expiresBy, Number.isFinite(expiry) ? expiry : -Infinity);
+    },
+    isCurrent() {
+      if (epoch === null) return false;
+      try { if (epoch === readEpoch(context) && Date.now() < expiresBy) return true; }
+      catch { /* A failed publication check cannot be retried on this snapshot. */ }
+      epoch = null;
+      return false;
+    }
+  };
 }
 
 /** Check every fact served on every MCP surface. Strict never passes unverified or purged-tombstone text on. */
@@ -361,7 +391,7 @@ export async function applyAttestation(text, line, context, mode, initialEpoch) 
     }
   };
   const signalOf = a => signals.get(a) ?? ANCHOR_NOT_CHECKED;
-  const view = a => ({ status: a.status, ...(a.key_id ? { key_id: a.key_id } : {}), ...(a.key_fingerprint ? { key_fingerprint: a.key_fingerprint } : {}), ...(typeof a.late_attestation === 'boolean' ? { late_attestation: a.late_attestation } : {}), ...(a.reason ? { reason: a.reason } : {}), ...(a.purged_tombstone ? { purged_tombstone: true } : {}), ...(verifier && signalOf(a)) });
+  const view = a => ({ status: a.status, ...(a.key_id ? { key_id: a.key_id } : {}), ...(a.key_fingerprint ? { key_fingerprint: a.key_fingerprint } : {}), ...(typeof a.late_attestation === 'boolean' ? { late_attestation: a.late_attestation } : {}), ...(a.current_key_trusted === false ? { current_key_trusted: false, key_trust_reason: a.key_trust_reason } : {}), ...(a.reason ? { reason: a.reason } : {}), ...(a.purged_tombstone ? { purged_tombstone: true } : {}), ...(verifier && signalOf(a)) });
   const updateTrust = (fact, a) => {
     if (!fact || typeof fact !== 'object' || !fact.trust) return fact;
     const trust = applySignatureToTrust(fact.trust, a);
@@ -372,11 +402,12 @@ export async function applyAttestation(text, line, context, mode, initialEpoch) 
     }
     return { ...fact, trust };
   };
-  const blocked = a => a.status !== 'verified' || a.purged_tombstone === true;
+  const blocked = a => a.status !== 'verified' || a.purged_tombstone === true || a.current_key_trusted === false;
   const withhold = a => (mode === 'strict' && blocked(a)) || (verifier &&
     (['READ_SNAPSHOT_CHANGED', 'PAYLOAD_SNAPSHOT_MISMATCH', 'HEAD_VERSION_ROLLBACK'].includes(a.reason) || a.purged_tombstone === true));
   const statusOf = a => (a.purged_tombstone && a.status === 'verified' ? 'purged_tombstone' : a.status);
-  const reasonOf = a => (a.purged_tombstone ? (a.reason ?? 'PURGED_TOMBSTONE') : (a.reason ?? a.status));
+  const reasonOf = a => (a.purged_tombstone ? (a.reason ?? 'PURGED_TOMBSTONE')
+    : (a.reason ?? a.key_trust_reason ?? a.status));
   const rpcError = (code, messageText, data) => JSON.stringify({ jsonrpc: '2.0', id: body.id, error: { code, message: messageText, ...(data ? { data } : {}) } });
   const tamperedError = a => rpcError(-32001, 'TAMPERED_RECORD', { error: 'TAMPERED_RECORD', reason: reasonOf(a), attestation_status: statusOf(a) });
 

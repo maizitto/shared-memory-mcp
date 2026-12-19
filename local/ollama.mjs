@@ -55,7 +55,7 @@ export function cosineSimilarity(a, b) {
  * Build an embedding provider compatible with src/memory/indexer.mjs and src/memory/search.mjs.
  * Calls POST /api/embed first and falls back to POST /api/embeddings if /api/embed returns 404.
  */
-export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, allowRemote = false, fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
+export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, allowRemote = false, fetchImpl = fetch, timeoutMs = 10_000, refreshBeforeEmbed = false } = {}) {
   const cleanModel = String(model ?? '').trim();
   if (!cleanModel || cleanModel.length > 80 || /\s/.test(cleanModel)) {
     throw new Error('Invalid Ollama model name');
@@ -138,12 +138,18 @@ export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, all
     refreshModel,
     get dimensions() { return dims; },
     embedMany,
-    async embed(text) { return (await embedMany([text]))[0]; }
+    async embed(text) {
+      // Read-only search skips syncLocalEmbeddings, which ordinarily resolves
+      // the model fingerprint. Resolve it before embedding instead, so query
+      // vectors are matched only against stored vectors from that model tag.
+      if (refreshBeforeEmbed) await refreshModel();
+      return (await embedMany([text]))[0];
+    }
   };
 }
 
 /** SQLite-backed vector index matching the Vectorize surface used by indexer.mjs and search.mjs. */
-export function sqliteVectorStore(db, { embedding } = {}) {
+export function sqliteVectorStore(db, { embedding, refreshOnQuery = true } = {}) {
   return {
     async upsert(items) {
       if (!Array.isArray(items) || !items.length) return;
@@ -180,7 +186,7 @@ export function sqliteVectorStore(db, { embedding } = {}) {
     async query(values, { namespace, topK = 50, filter = {} } = {}) {
       // Only searchFacts reaches this point, after authorization, argument
       // validation and exact ID lookup. Never pre-index unrelated collections.
-      if (embedding) {
+      if (embedding && refreshOnQuery) {
         const result = await syncLocalEmbeddings(db, {
           embedding, owner_id: identifier(filter.owner_id),
           collections: [identifier(filter.collection_id)], dimensions: values.length

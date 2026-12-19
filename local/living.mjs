@@ -21,7 +21,7 @@ export function resolveSince(text, now = Date.now()) {
  * Unsigned items are split into observed post-commit signing failures (durable local trace), intentional
  * --unsigned (approval/purge metadata) and legacy/unknown (including a crash before a trace could be written).
  */
-async function attestationCounts(db, owner, collection) {
+export async function attestationCounts(db, owner, collection) {
   try {
     const receiptTotal = Number((await db.prepare('SELECT COUNT(*) AS n FROM memory_receipts WHERE owner_id=? AND collection_id=?')
       .bind(owner, collection).first())?.n ?? 0);

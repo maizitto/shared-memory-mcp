@@ -159,7 +159,7 @@ function normalizeKeyRecords(trustedState) {
   return keys;
 }
 
-async function keyMaterial(record, trustedState, collection) {
+async function keyMaterial(record, trustedState, collection, requireCollectionThreshold) {
   const publicJwk = { kty: record.public_jwk.kty, crv: record.public_jwk.crv, x: record.public_jwk.x, y: record.public_jwk.y };
   if (Object.keys(record.public_jwk).some(key => !['kty', 'crv', 'x', 'y'].includes(key))) fail('SIGNED_REVOCATION_TRUSTED_STATE_INVALID');
   try { await importPublicKey(publicJwk); } catch { fail('SIGNED_REVOCATION_TRUSTED_STATE_INVALID'); }
@@ -197,9 +197,9 @@ async function keyMaterial(record, trustedState, collection) {
   } else if (seqMarker === 1 || threshold) derivedMode = 'sequence';
   else if (revTimeRaw !== null) derivedMode = 'legacy_time';
   else derivedMode = 'none';
-  // A locally sequence-revoked key without a threshold for this collection is already fail-closed locally:
-  // a remote declaration must never supply/replace that missing local threshold or make the key usable again.
-  if (derivedMode === 'sequence' && !threshold) fail('SIGNED_REVOCATION_TRUSTED_STATE_INVALID');
+  // Referenced sequence-revoked keys remain fail-closed without a local collection threshold.
+  // Unrelated keys still undergo all other identity and state validation.
+  if (requireCollectionThreshold && derivedMode === 'sequence' && !threshold) fail('SIGNED_REVOCATION_TRUSTED_STATE_INVALID');
   if (derivedMode === 'legacy_time' && revTimeRaw === null) fail('SIGNED_REVOCATION_TRUSTED_STATE_INVALID');
   if (derivedMode === 'none' && (revTimeRaw !== null || seqMarker === 1 || threshold !== null)) fail('SIGNED_REVOCATION_TRUSTED_STATE_INVALID');
   const legacyTime = derivedMode === 'legacy_time' ? revTimeRaw : null;
@@ -273,7 +273,10 @@ export async function verifySignedRevocation(declaration, trustedState) {
     try {
       keys = normalizeKeyRecords(trustedState);
       materials = new Map();
-      for (const [id, record] of keys) materials.set(id, await keyMaterial(record, trustedState, collection_id));
+      for (const [id, record] of keys) {
+        const referenced = id === checked.revoked_key_id || id === checked.signer_key_id;
+        materials.set(id, await keyMaterial(record, trustedState, collection_id, referenced));
+      }
     } catch { return rejected(base, 'SIGNED_REVOCATION_TRUSTED_STATE_INVALID'); }
     const revokedMaterial = materials.get(checked.revoked_key_id);
     if (!revokedMaterial) return rejected(base, 'SIGNED_REVOCATION_REVOKED_KEY_UNKNOWN');

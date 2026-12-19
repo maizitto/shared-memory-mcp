@@ -11,11 +11,13 @@ import { proposeFact, approveProposal, commitProposal, hash, MemoryError } from 
 import { purgeFact } from '../../src/memory/retention.mjs';
 import {
   generateOwnerKeyPair, registerOwnerKey, attachReceiptAttestation, attachPurgeAttestation, signChainHash,
-  verifyCollectionChain, publicKeyFingerprint, verifyEnvelope, receiptEnvelope
+  verifyCollectionChain, publicKeyFingerprint, verifyEnvelope, receiptEnvelope, revokeOwnerKey
 } from '../../src/memory/attestation.mjs';
 import { exportVerifiableCollection, canonicalVerifiable } from '../../src/memory/recovery/verifiable.mjs';
 import { canonicalExport } from '../../src/memory/recovery/archive.mjs';
-import { verifyLegacyArchiveProvenance, previewLegacyMigration, migrateLegacyArchive, LEGACY_MIGRATION_FORMAT, LEGACY_MIGRATION_REVIEW_FORMAT, LEGACY_PROVENANCE } from '../../src/memory/recovery/legacy-migration.mjs';
+import { verifyLegacyArchiveProvenance, previewLegacyMigration as previewRaw, migrateLegacyArchive as migrateRaw, canonicalLegacyRevocationManifest, LEGACY_REVOCATION_MANIFEST_FORMAT, LEGACY_MIGRATION_FORMAT, LEGACY_MIGRATION_REVIEW_FORMAT, LEGACY_PROVENANCE } from '../../src/memory/recovery/legacy-migration.mjs';
+const previewLegacyMigration = (principal, archive, options) => previewRaw(principal, archive, {allowUnverifiedRevocations:true,...options});
+const migrateLegacyArchive = (db, principal, options) => migrateRaw(db, principal, {allowUnverifiedRevocations:true,...options});
 
 const CLI = fileURLToPath(new URL('../../bin/shared-memory.mjs', import.meta.url));
 const OWNER = 'owner-demo', COL = 'shared';
@@ -36,7 +38,7 @@ async function writeFact(db, request_id, fact_id, content, expected_version = 0)
 }
 const compactEnvelope = att => JSON.stringify({ v: 2, kind: 'receipt', chain_hash: att.chain_hash, seq: att.seq, key_id: att.key_id, alg: att.alg, signed_at_ms: att.signed_at_ms });
 
-async function legacySourceArchive() {
+async function legacySourceArchive({ withArchivedRevocation = false } = {}) {
   const db = await openLocalDb(':memory:');
   const kp = await generateOwnerKeyPair();
   let signedAt = 100;
@@ -52,6 +54,7 @@ async function legacySourceArchive() {
   await writeFact(db, 'purge-4', 'fact.gone', 'FICTIONAL_GONE_TEXT'); await sign('purge-4');
   await purgeFact(db, reviewer, { collection: COL, fact_id: 'fact.gone' }, 500);
   await attachPurgeAttestation(db, { owner_id: OWNER, collection_id: COL, fact_id: 'fact.gone', key_id: kp.key_id, private_jwk: kp.private_jwk, signed_at_ms: ++signedAt });
+  if (withArchivedRevocation) await revokeOwnerKey(db, reviewer, { key_id: kp.key_id }, 750);
   const archive = await exportVerifiableCollection(db, reviewer, { collection: COL }, 1000);
   db.close();
   for (const att of archive.receipt_attestations) {
@@ -319,7 +322,9 @@ test('N5: invalid signature and tampered final chain roll back the destination e
 });
 
 test('N5: offline CLI preview is write-free and exact; migration requires reviewed digest, refuses post-review archive replacement, and preserves source', async () => {
-  const { archive, trustedKey, fingerprint } = await legacySourceArchive();
+  const { archive, trustedKey, fingerprint } = await legacySourceArchive({ withArchivedRevocation: true });
+  assert.equal(archive.key_revocations.length, 1);
+  assert.equal(archive.revocation_thresholds.length, 1);
   const archivePath = join(dir, 'legacy-archive.json'), trustedPath = join(dir, 'trusted-key.json');
   const archiveText = JSON.stringify(archive, null, 2) + '\n';
   await writeFile(archivePath, archiveText);
@@ -328,10 +333,17 @@ test('N5: offline CLI preview is write-free and exact; migration requires review
   const run = args => spawnSync(process.execPath, ['--experimental-sqlite', CLI, 'migrate-legacy', ...args], {
     encoding: 'utf8', env: { ...process.env, SHARED_MEMORY_HOME: join(dir, 'home'), SHARED_MEMORY_KEY_PASSPHRASE: '' }
   });
-  const base = ['--in', archivePath, '--owner-id', OWNER, '--collection', COL, '--trusted-key', trustedPath, '--fingerprint', fingerprint];
+  const base = ['--in', archivePath, '--owner-id', OWNER, '--collection', COL, '--trusted-key', trustedPath, '--fingerprint', fingerprint, '--allow-unverified-revocations'];
   const preview = run([...base, '--preview', '--json']);
   assert.equal(preview.status, 0, preview.stderr);
+  const warning = /trusting the source key does not establish the provenance or authenticity of revocation metadata in the archive/;
+  assert.match(preview.stderr, warning);
+  assert.doesNotMatch(preview.stdout, warning, 'the presentation warning is outside the JSON and its digest');
   const pv = JSON.parse(preview.stdout);
+  const apiPreview = await previewLegacyMigration(migrationPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
+  assert.deepEqual(pv, apiPreview);
+  const { review_digest: digest, ...digestCore } = apiPreview;
+  assert.equal(digest, await hash(JSON.stringify(digestCore)));
   assert.equal(pv.format, LEGACY_MIGRATION_REVIEW_FORMAT);
   assert.match(pv.review_digest, /^[0-9a-f]{64}$/);
   assert.equal(pv.entries.find(e => e.request_id === 'unsigned-3').content, 'Fictional gamma unsigned content.');
@@ -341,6 +353,7 @@ test('N5: offline CLI preview is write-free and exact; migration requires review
   await assert.rejects(stat(keysDir), error => error.code === 'ENOENT');
   const previewText = run([...base, '--preview']);
   assert.equal(previewText.status, 0, previewText.stderr);
+  assert.match(previewText.stdout, warning);
   assert.match(previewText.stdout, /Fictional gamma unsigned content\./);
   assert.match(previewText.stdout, /Fictional beta legacy content\./);
   assert.match(previewText.stdout, new RegExp(pv.review_digest));
@@ -364,7 +377,7 @@ test('N5: offline CLI preview is write-free and exact; migration requires review
   const substitutedPath = join(dir, 'legacy-archive-substituted.json');
   const substitutedText = JSON.stringify(substituted, null, 2) + '\n';
   await writeFile(substitutedPath, substitutedText);
-  const stale = run(['--in', substitutedPath, '--owner-id', OWNER, '--collection', COL, '--trusted-key', trustedPath, '--fingerprint', fingerprint, '--target', target, '--keys-dir', keysDir, '--review-digest', pv.review_digest, '--json']);
+  const stale = run(['--in', substitutedPath, '--owner-id', OWNER, '--collection', COL, '--trusted-key', trustedPath, '--fingerprint', fingerprint, '--allow-unverified-revocations', '--target', target, '--keys-dir', keysDir, '--review-digest', pv.review_digest, '--json']);
   assert.equal(stale.status, 1);
   assert.match(stale.stderr, /REVIEW_DIGEST_MISMATCH/);
   await assert.rejects(stat(target), error => error.code === 'ENOENT');
@@ -388,4 +401,107 @@ test('N5: offline CLI preview is write-free and exact; migration requires review
   assert.equal(manifestData.review.review_digest, pv.review_digest);
   const db = await openLocalDb(target);
   try { assert.equal((await verifyCollectionChain(db, OWNER, COL)).status, 'verified'); } finally { db.close(); }
+});
+
+test('R8: independently authorized detached snapshot, fail-closed downgrade and digest-bound recovery', async () => {
+  const { archive, trustedKey, fingerprint } = await legacySourceArchive({withArchivedRevocation:true});
+  const authority = await generateOwnerKeyPair();
+  const authorityFingerprint = await publicKeyFingerprint(authority.public_jwk);
+  const manifest = {format:LEGACY_REVOCATION_MANIFEST_FORMAT,format_version:1,owner_id:OWNER,collection:COL,
+    archive_sha256:archive.sha256,scope:'complete_revocation_snapshot',signer_key_id:authority.key_id,
+    signer_fingerprint:authorityFingerprint,signature:'A'};
+  manifest.signature = await signChainHash(authority.private_jwk, await hash(canonicalLegacyRevocationManifest(manifest)));
+  const base = {trustedKey,expectedFingerprint:fingerprint};
+  const proof = {revocationManifest:manifest,revocationTrustedKey:{public_jwk:authority.public_jwk},revocationFingerprint:authorityFingerprint};
+  const noProof = await previewRaw(migrationPrincipal, archive, base);
+  assert.equal(noProof.revocation_evidence.status,'legacy_unverified');
+  assert.equal(noProof.entries.find(e=>e.request_id==='legacy-1').old_signature_verified,true);
+  assert.equal(noProof.entries.find(e=>e.request_id==='legacy-1').old_verified,false);
+  const reviewed = await previewRaw(migrationPrincipal, archive, {...base,...proof});
+  assert.equal(reviewed.revocation_evidence.status,'authenticated_snapshot');
+  assert.equal(reviewed.entries.find(e=>e.request_id==='legacy-1').old_verified,true);
+  const override = await previewRaw(migrationPrincipal, archive, {...base,allowUnverifiedRevocations:true});
+  assert.notEqual(override.review_digest,noProof.review_digest);
+  assert.notEqual(override.review_digest,reviewed.review_digest);
+  const {db,signer} = await freshTarget();
+  try {
+    const before = await tableCounts(db);
+    await assert.rejects(migrateRaw(db,migrationPrincipal,{archive,...base,signer,reviewDigest:noProof.review_digest}),error('LEGACY_REVOCATION_PROOF_REQUIRED'));
+    await assert.rejects(migrateRaw(db,migrationPrincipal,{archive,...base,allowUnverifiedRevocations:true,signer,reviewDigest:noProof.review_digest}),error('REVIEW_DIGEST_MISMATCH'));
+    await assert.rejects(migrateRaw(db,migrationPrincipal,{archive,...base,allowUnverifiedRevocations:true,signer,reviewDigest:reviewed.review_digest}),error('REVIEW_DIGEST_MISMATCH'));
+    assert.deepEqual(await tableCounts(db),before);
+    const bads = [
+      {...proof,revocationManifest:{...manifest,owner_id:'other'}},
+      {...proof,revocationManifest:{...manifest,collection:'other'}},
+      {...proof,revocationManifest:{...manifest,archive_sha256:'0'.repeat(64)}},
+      {...proof,revocationManifest:{...manifest,format_version:2}},
+      {...proof,revocationManifest:{...manifest,signature:'A'}},
+      {...proof,revocationFingerprint:'0'.repeat(64)},
+      {revocationManifest:manifest},
+      {...proof,revocationTrustedKey:{public_jwk:authority.public_jwk,revoked_at_ms:1}}
+    ];
+    for (const bad of bads) {
+      await assert.rejects(previewRaw(migrationPrincipal,archive,{...base,...bad,allowUnverifiedRevocations:true}));
+      await assert.rejects(migrateRaw(db,migrationPrincipal,{archive,...base,...bad,allowUnverifiedRevocations:true,signer,reviewDigest:override.review_digest}));
+    }
+    const changed = structuredClone(archive);
+    changed.key_revocations=[]; changed.revocation_thresholds=[]; changed.keys[0].revoked_at_ms=null;
+    changed.sha256=await hash(canonicalVerifiable(changed));
+    await assert.rejects(previewRaw(migrationPrincipal,changed,{...base,...proof,allowUnverifiedRevocations:true}),error('REVOCATION_MANIFEST_MISMATCH'));
+    const duplicate=structuredClone(archive);
+    duplicate.key_revocations.push(structuredClone(duplicate.key_revocations[0]));
+    duplicate.sha256=await hash(canonicalVerifiable(duplicate));
+    await assert.rejects(previewRaw(migrationPrincipal,duplicate,{...base,allowUnverifiedRevocations:true}),error('INVALID_LEGACY_ARCHIVE'));
+    await assert.rejects(previewRaw(migrationPrincipal,archive,{...base,...proof,trustedKey:{...trustedKey,revoked_at_ms:1}}),error('LEGACY_KEY_REVOKED'));
+    assert.deepEqual(await tableCounts(db),before);
+    const result = await migrateRaw(db,migrationPrincipal,{archive,...base,...proof,signer,reviewDigest:reviewed.review_digest,now:5000});
+    assert.equal(result.revocation_evidence.authenticated,true);
+  } finally { db.close(); }
+});
+
+test('R8: snapshot inputs before asynchronous verification and refuse CLI side effects without proof or choice', async () => {
+  const {archive,trustedKey,fingerprint}=await legacySourceArchive();
+  const options={trustedKey,expectedFingerprint:fingerprint,allowUnverifiedRevocations:true};
+  const expected=await previewRaw(migrationPrincipal,archive,options);
+  const mutable=structuredClone(archive);
+  const pending=previewRaw(migrationPrincipal,mutable,options);
+  mutable.facts[0].versions[0].payload.content='changed after call';
+  assert.deepEqual(await pending,expected);
+  const mutableArchive=structuredClone(archive), mutableKey=structuredClone(trustedKey);
+  const {db,signer}=await freshTarget();
+  try {
+    const applying=migrateRaw(db,migrationPrincipal,{archive:mutableArchive,trustedKey:mutableKey,expectedFingerprint:fingerprint,allowUnverifiedRevocations:true,signer,reviewDigest:expected.review_digest,now:5000});
+    mutableArchive.facts[0].versions[0].payload.content='changed after migration call';
+    mutableKey.public_jwk.x='altered';
+    const migrated=await applying;
+    assert.equal(migrated.review.review_digest,expected.review_digest);
+    assert.equal(migrated.revocation_evidence.status,'legacy_unverified');
+  } finally { db.close(); }
+  const archivePath=join(dir,'archive.json'), keyPath=join(dir,'key.json'), target=join(dir,'target.sqlite'), keysDir=join(dir,'keys');
+  await writeFile(archivePath,JSON.stringify(archive)); await writeFile(keyPath,JSON.stringify(trustedKey));
+  const args=['--in',archivePath,'--owner-id',OWNER,'--collection',COL,'--trusted-key',keyPath,'--fingerprint',fingerprint];
+  const run=a=>spawnSync(process.execPath,['--experimental-sqlite',CLI,'migrate-legacy',...a],{encoding:'utf8'});
+  const preview=run([...args,'--preview','--json']);
+  assert.equal(preview.status,0,preview.stderr);
+  const digest=JSON.parse(preview.stdout).review_digest;
+  const denied=run([...args,'--target',target,'--keys-dir',keysDir,'--review-digest',digest]);
+  assert.notEqual(denied.status,0); assert.match(denied.stderr,/LEGACY_REVOCATION_PROOF_REQUIRED/);
+  await assert.rejects(stat(target),e=>e.code==='ENOENT'); await assert.rejects(stat(keysDir),e=>e.code==='ENOENT');
+  const incomplete=run([...args,'--allow-unverified-revocations','--revocation-manifest',archivePath,'--target',target,'--keys-dir',keysDir,'--review-digest',digest]);
+  assert.notEqual(incomplete.status,0); assert.match(incomplete.stderr,/All revocation proof options are required/);
+  await assert.rejects(stat(target),e=>e.code==='ENOENT'); await assert.rejects(stat(keysDir),e=>e.code==='ENOENT');
+  const authority=await generateOwnerKeyPair(), authorityFingerprint=await publicKeyFingerprint(authority.public_jwk);
+  const proof={format:LEGACY_REVOCATION_MANIFEST_FORMAT,format_version:1,owner_id:OWNER,collection:COL,archive_sha256:archive.sha256,
+    scope:'complete_revocation_snapshot',signer_key_id:authority.key_id,signer_fingerprint:authorityFingerprint,signature:'A'};
+  proof.signature=await signChainHash(authority.private_jwk,await hash(canonicalLegacyRevocationManifest(proof)));
+  const proofPath=join(dir,'proof.json'), authorityPath=join(dir,'authority.json');
+  await writeFile(proofPath,JSON.stringify(proof)); await writeFile(authorityPath,JSON.stringify({public_jwk:authority.public_jwk}));
+  const proofArgs=['--revocation-manifest',proofPath,'--revocation-trusted-key',authorityPath,'--revocation-fingerprint',authorityFingerprint];
+  const proofPreview=run([...args,...proofArgs,'--preview','--json']);
+  assert.equal(proofPreview.status,0,proofPreview.stderr);
+  assert.equal(JSON.parse(proofPreview.stdout).revocation_evidence.status,'authenticated_snapshot');
+  await writeFile(proofPath,JSON.stringify({...proof,signature:'A'}));
+  const invalid=run([...args,...proofArgs,'--allow-unverified-revocations','--target',target,'--keys-dir',keysDir,'--review-digest',digest]);
+  assert.notEqual(invalid.status,0); assert.match(invalid.stderr,/REVOCATION_MANIFEST_SIGNATURE_INVALID/);
+  await assert.rejects(stat(target),e=>e.code==='ENOENT'); await assert.rejects(stat(keysDir),e=>e.code==='ENOENT');
 });
