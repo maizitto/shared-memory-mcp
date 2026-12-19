@@ -107,6 +107,6 @@
   "devDependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.4",
     "@modelcontextprotocol/sdk": "1.32.1",
-    "wrangler": "4.158.0"
+    "wrangler": "4.176.0"
   }
 }
