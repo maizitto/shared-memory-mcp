@@ -3,10 +3,115 @@
  * shared-memory: local runtime for the shared-memory MCP service.
  * Run "shared-memory --help" for the commands.
  */
+// Self-test result helpers and option-table command detection are intentionally built-in-only:
+// the diagnostic must work before application modules (and node:sqlite) are imported.
+const SELF_TEST_SCHEMA = 'shared-memory-local-self-test-v1';
+const SELF_TEST_SCOPE = 'local-runtime-in-memory-fixture';
+const SELF_TEST_CHECK_NAMES = Object.freeze(['node_runtime', 'sqlite_in_memory', 'local_mcp_init', 'required_tools', 'proposal_smoke']);
+const SELF_TEST_DOES_NOT_CHECK = Object.freeze(['user_memory_database', 'user_keystore', 'client_connections', 'cloud_deployment']);
+const SELF_TEST_SUGGESTIONS = Object.freeze({
+  NODE_UNSUPPORTED: 'Install Node.js 22.16 or newer (22.x), 23.11 or newer (23.x), or 24 or newer from nodejs.org, then run shared-memory self-test again.',
+  SQLITE_UNAVAILABLE: 'Node.js built-in SQLite could not be used in a temporary in-memory database. Update or reinstall Node.js to a supported version, then run shared-memory self-test again.',
+  MCP_INIT_FAILED: 'The local MCP server did not start in the temporary in-memory test. Reinstall the shared-memory package from its official source, then run shared-memory self-test again.',
+  REQUIRED_TOOLS_MISSING: 'Some required MCP tools were not available in the temporary test. Reinstall the shared-memory package from its official source so all tools are present, then run shared-memory self-test again.',
+  UNEXPECTED_APPROVAL_TOOL: 'The temporary MCP surface exposed an unexpected approval tool. Reinstall the shared-memory package from its official source, then run shared-memory self-test again.',
+  PROPOSAL_SMOKE_FAILED: 'The fictional test proposal was not kept pending as expected. Reinstall or update the package, then run shared-memory self-test again. No real memory was changed.',
+  SELF_TEST_FAILED: 'The local self-test could not finish. Run it again; if it keeps failing, reinstall the shared-memory package or update Node.js to a supported version.'
+});
+const selfTestCheck = (name, ok, code, skipped = false) => ({ name, ok: Boolean(ok), skipped, code });
+const selfTestSkipped = name => selfTestCheck(name, false, 'SKIPPED', true);
+function selfTestResult(checks, suggestions = []) {
+  const byName = new Map(checks.map(entry => [entry.name, entry]));
+  const ordered = SELF_TEST_CHECK_NAMES.map(name => byName.get(name) ?? selfTestSkipped(name));
+  const ok = ordered.every(entry => entry.ok && !entry.skipped);
+  const derived = ordered.filter(entry => !entry.ok && !entry.skipped).map(entry => SELF_TEST_SUGGESTIONS[entry.code]).filter(Boolean);
+  return {
+    schema: SELF_TEST_SCHEMA, scope: SELF_TEST_SCOPE, ok, checks: ordered,
+    suggestions: ok ? [] : [...new Set([...suggestions, ...derived])],
+    does_not_check: [...SELF_TEST_DOES_NOT_CHECK], wrote_files: false, used_network: false
+  };
+}
+function selfTestText(result) {
+  const lines = ['Local self-test (temporary in-memory fixture; no real memory was opened)'];
+  for (const entry of result.checks) {
+    const state = entry.ok ? 'ok' : entry.skipped ? `skipped (${entry.code})` : `FAILED (${entry.code})`;
+    lines.push(`${entry.name}: ${state}`);
+  }
+  lines.push(`Result: ${result.ok ? 'PASSED' : 'FAILED'}`);
+  if (result.suggestions.length) {
+    lines.push('', 'What to do:');
+    for (const suggestion of result.suggestions) lines.push(`- ${suggestion}`);
+  }
+  lines.push('', 'This does not check your memory database, keystore, client connections or cloud deployment.');
+  return lines.join('\n');
+}
+function selfTestFailureForImport(error) {
+  const code = String(error?.code ?? '');
+  const message = String(error?.message ?? '');
+  const sqliteMissing = (code === 'ERR_UNKNOWN_BUILTIN_MODULE' && /node:sqlite/i.test(message))
+    || /no such built-in module:\s*node:sqlite/i.test(message)
+    || (/node:sqlite/i.test(message) && /disabled/i.test(message));
+  return sqliteMissing
+    ? selfTestResult([
+      selfTestCheck('node_runtime', true, 'OK'),
+      selfTestCheck('sqlite_in_memory', false, 'SQLITE_UNAVAILABLE'),
+      ...SELF_TEST_CHECK_NAMES.slice(2).map(selfTestSkipped)
+    ])
+    : selfTestResult([
+      selfTestCheck('node_runtime', true, 'OK'),
+      selfTestSkipped('sqlite_in_memory'),
+      selfTestCheck('local_mcp_init', false, 'MCP_INIT_FAILED'),
+      ...SELF_TEST_CHECK_NAMES.slice(3).map(selfTestSkipped)
+    ]);
+}
+const CLI_OPTIONS = {
+  db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
+  source: { type: 'string' }, links: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
+  remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'owner-id': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
+  'public-key': { type: 'string' }, fingerprint: { type: 'string' }, checkpoint: { type: 'string' }, 'anchor-seq': { type: 'string' }, 'anchor-hash': { type: 'string' },
+  'trusted-key': { type: 'string' }, approve: { type: 'boolean' }, manifest: { type: 'string' }, target: { type: 'string' },
+  'revocation-manifest': { type: 'string' }, 'revocation-trusted-key': { type: 'string' }, 'revocation-fingerprint': { type: 'string' }, 'allow-unverified-revocations': { type: 'boolean' },
+  preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' }, demo: { type: 'boolean' },
+  'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
+  unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
+  all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }
+};
+const VALUE_OPTIONS = new Set(Object.entries(CLI_OPTIONS).filter(([, spec]) => spec.type === 'string').map(([name]) => name));
+const SHORT_OPTIONS = new Map(Object.entries(CLI_OPTIONS).filter(([, spec]) => spec.short).map(([name, spec]) => [spec.short, { name, ...spec }]));
+/** First positional command, skipping option values so "--db self-test" is never mistaken for the command. */
+function commandHint(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--') return argv[i + 1] ?? null;
+    if (arg.startsWith('--')) {
+      const eq = arg.indexOf('=');
+      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      if (eq === -1 && VALUE_OPTIONS.has(name)) i++;
+      continue;
+    }
+    if (arg.startsWith('-') && arg.length > 1) {
+      const spec = SHORT_OPTIONS.get(arg.slice(1));
+      if (spec?.type === 'string' && arg.length === 2) i++;
+      continue;
+    }
+    return arg;
+  }
+  return null;
+}
 // The SQLite adapter uses StatementSync.columns(). Say so plainly instead of crashing with a stack trace.
 {
   const [major, minor] = process.versions.node.split('.').map(Number);
   if (major < 22 || (major === 22 && minor < 16) || (major === 23 && minor < 11)) {
+    if (commandHint(process.argv.slice(2)) === 'self-test') {
+      const result = selfTestResult([
+        selfTestCheck('node_runtime', false, 'NODE_UNSUPPORTED'),
+        ...SELF_TEST_CHECK_NAMES.slice(1).map(selfTestSkipped)
+      ]);
+      const text = process.argv.slice(2).includes('--json') ? JSON.stringify(result, null, 2) + '\n' : selfTestText(result) + '\n';
+      const { writeSync } = await import('node:fs');
+      writeSync(1, text);
+      process.exit(1);
+    }
     console.error(`shared-memory needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ (this is ${process.versions.node}). Install a current Node from nodejs.org.`);
     process.exit(1);
   }
@@ -21,17 +126,80 @@ process.emitWarning = (warning, ...rest) => {
   return emitWarning.call(process, warning, ...rest);
 };
 
+// Built-in imports only: self-test must dispatch before application modules (and node:sqlite) load.
+const { createInterface } = await import('node:readline/promises');
+const { readFile, writeFile, mkdtemp, mkdir, rm } = await import('node:fs/promises');
+const { existsSync, writeSync } = await import('node:fs');
+const { createHash } = await import('node:crypto');
+const { basename, resolve, join } = await import('node:path');
+const { tmpdir } = await import('node:os');
+const { parseArgs } = await import('node:util');
+
+const SELF_TEST_USAGE = `Usage: shared-memory self-test [--json]
+
+Checks only the local runtime with a temporary in-memory fixture:
+  - supported Node.js version
+  - built-in SQLite usable in memory
+  - local MCP startup and required tools
+  - a fictional proposal stays pending and cannot be written without approval
+
+It never opens or creates your memory database or keystore, ignores personal
+settings, reads no configuration files and contacts no services. It does not
+check your database contents, client connections or cloud deployment.
+
+Options
+  --json    Print a stable machine-readable result
+  --help    Show this help
+
+Exit status: 0 when all checks pass, 1 when a check fails, 2 for refused overrides.
+`;
+
+let parsed, parseError = null;
+try {
+  parsed = parseArgs({ allowPositionals: true, options: CLI_OPTIONS });
+} catch (error) {
+  parseError = error;
+}
+const rawCommand = commandHint(process.argv.slice(2));
+if (parseError && rawCommand === 'self-test') {
+  console.error('Invalid self-test options. Use "shared-memory self-test --help" for the allowed options.');
+  process.exit(2);
+}
+if (!parseError && parsed.positionals[0] === 'self-test') {
+  const earlyValues = parsed.values;
+  const earlyRest = parsed.positionals.slice(1);
+  const allowed = new Set(['json', 'help']);
+  if (earlyRest.length || Object.keys(earlyValues).some(key => !allowed.has(key))) {
+    console.error('self-test accepts only --json (and --help); database, keystore, collection, network and other overrides are refused. It never opens your memory database or keystore.');
+    process.exit(2);
+  }
+  if (earlyValues.help) {
+    writeSync(1, SELF_TEST_USAGE + '\n');
+    process.exit(0);
+  }
+  let result;
+  let statusMod;
+  try {
+    statusMod = await import('../local/status.mjs');
+  } catch (error) {
+    result = selfTestFailureForImport(error);
+  }
+  if (!result) {
+    try {
+      result = await statusMod.runLocalSelfTest();
+    } catch {
+      result = selfTestResult(SELF_TEST_CHECK_NAMES.map(name => selfTestCheck(name, false, 'SELF_TEST_FAILED')));
+    }
+  }
+  writeSync(1, (earlyValues.json ? JSON.stringify(result, null, 2) : selfTestText(result)) + '\n');
+  process.exit(result.ok === true ? 0 : 1);
+}
+
 // B3/D6: capture the deprecated passphrase once and remove it from process.env before any child process can
 // inherit it, even when it will be ignored (no --allow-env-passphrase). It is never forwarded or persisted.
 const ENV_KEY_PASSPHRASE = process.env.SHARED_MEMORY_KEY_PASSPHRASE;
 delete process.env.SHARED_MEMORY_KEY_PASSPHRASE;
 
-const { createInterface } = await import('node:readline/promises');
-const { readFile, writeFile } = await import('node:fs/promises');
-const { existsSync } = await import('node:fs');
-const { createHash } = await import('node:crypto');
-const { basename, resolve } = await import('node:path');
-const { parseArgs } = await import('node:util');
 const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, discoverCollections, discoverReceiptCollections } = await import('../local/db.mjs');
 const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
@@ -58,7 +226,7 @@ const { exportCollectionToGitLedger, diffGitLedgerWithDb, proposeGitLedgerSync, 
 const { pullSignedDelta, pullVerifiedToAnchor, pushSignedDelta, normalizeAnchor, SYNC_CHECKPOINT_FORMAT } = await import('../local/sync.mjs');
 const signNowMod = await import('../local/sign-now.mjs');
 
-const USAGE = `shared-memory: memory your assistants can read and propose to, and only you can approve.
+const usageText = () => `shared-memory: memory your assistants can read and propose to, and only you can approve.
 
 Commands
   serve                Run the MCP server on stdio (an assistant starts this)
@@ -75,6 +243,9 @@ Commands
   reindex              Build or refresh local vector embeddings via Ollama
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
+  self-test [--json]   Local preflight with a temporary in-memory fixture: Node version, SQLite, local MCP
+                       startup and required tools, and a fictional pending proposal. Never opens your
+                       database or keystore, never contacts services; does not check connections or cloud
   capacity [--set <n>] [--collection <name>] [--json]
                        Show or change the capacity (1..10000 live facts) of a collection
   doctor [--json] [--workspace <dir>] [--usage] [--unused-days <n>]
@@ -155,7 +326,12 @@ Options
   --label <text>       Label for "keys init"
   --links <json>       set: replace this fact's links with the JSON array ([] clears them, resolving an explicit conflict)
   --no-passphrase      "keys init": store the private key unencrypted (works without a terminal)
-  --attestation <mode> serve: off | advisory | strict (env SHARED_MEMORY_ATTESTATION). strict refuses tampered or unsigned facts
+  --attestation <mode> serve / ui: off | advisory | strict (env SHARED_MEMORY_ATTESTATION).
+                       serve strict refuses or withholds unsigned and tampered MCP reads.
+                       ui strict filters Inspector and Overview recent facts; standalone Context is disabled.
+                       Library, Activity, Health and exports are owner audit views, not strict-filtered MCP responses.
+  --demo               ui only: fresh temporary database and keystore, fictional unsigned demo, no Ollama;
+                       ignores inherited memory settings, prints the URL without opening a browser
   --no-anchors         serve: start without local trust anchors in any attestation mode (warns on stderr; trusted_anchored is never true)
   --strict             verify: treat unsigned or partial chains as failure; with serve, same as --attestation strict
   --unsigned           terminal review, set and purge only: intentionally save without a signature and record that in the receipt (never web/Studio/MCP)
@@ -164,30 +340,25 @@ Options
   --session-idle-minutes <n>  ui / review --web: lock the in-memory file signer after n minutes without an actual signature (1..60, default 10; absolute limit 60)
 `;
 
-let parsed;
-try {
-  parsed = parseArgs({ allowPositionals: true, options: {
-    db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
-    source: { type: 'string' }, links: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
-    remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'owner-id': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
-    'public-key': { type: 'string' }, fingerprint: { type: 'string' }, checkpoint: { type: 'string' }, 'anchor-seq': { type: 'string' }, 'anchor-hash': { type: 'string' },
-    'trusted-key': { type: 'string' }, approve: { type: 'boolean' }, manifest: { type: 'string' }, target: { type: 'string' },
-    preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' },
-    'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
-    unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
-    all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }
-  } });
-} catch (error) { console.error(error.message + '\n\n' + USAGE); process.exit(1); }
+if (parseError) {
+  console.error(parseError.message + '\n\n' + usageText());
+  process.exit(1);
+}
 const { values, positionals } = parsed;
 const [command, ...rest] = positionals;
-const databasePath = values.db ?? defaultDatabasePath();
+const demo = Boolean(values.demo);
+if (demo && (command !== 'ui' || rest.length || Object.keys(values).some(key => !['demo', 'no-open', 'help'].includes(key)))) {
+  console.error('--demo is only accepted by ui with no database, keystore or other overrides (optional --no-open).');
+  process.exit(2);
+}
+const databasePath = demo ? null : values.db ?? defaultDatabasePath();
 const explicitCollections = values.collection ? parseCollections(values.collection) : null;
 const collections = explicitCollections ?? [DEFAULT_COLLECTION];
 const collection = collections[0];
-const ollamaModel = values.ollama ?? process.env.SHARED_MEMORY_OLLAMA_MODEL ?? null;
-const ollamaHost = values['ollama-host'] ?? process.env.SHARED_MEMORY_OLLAMA_HOST;
+const ollamaModel = demo ? null : values.ollama ?? process.env.SHARED_MEMORY_OLLAMA_MODEL ?? null;
+const ollamaHost = demo ? undefined : values['ollama-host'] ?? process.env.SHARED_MEMORY_OLLAMA_HOST;
 const allowRemoteOllama = Boolean(values['allow-remote-ollama']);
-const keysDir = values['keys-dir'] ?? process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir();
+const keysDir = demo ? null : values['keys-dir'] ?? process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir();
 let sessionIdleMinutes = 10;
 if (values['session-idle-minutes'] !== undefined) {
   if (!/^\d{1,2}$/.test(values['session-idle-minutes']) || Number(values['session-idle-minutes']) < 1 || Number(values['session-idle-minutes']) > 60) {
@@ -197,7 +368,8 @@ if (values['session-idle-minutes'] !== undefined) {
   sessionIdleMinutes = Number(values['session-idle-minutes']);
 }
 let attestationMode, attestationSource;
-if (values.strict && command === 'serve') { attestationMode = 'strict'; attestationSource = '--strict'; }
+if (demo) { attestationMode = 'off'; attestationSource = '--demo'; }
+else if (values.strict && command === 'serve') { attestationMode = 'strict'; attestationSource = '--strict'; }
 else if (values.attestation !== undefined) { attestationMode = values.attestation; attestationSource = '--attestation'; }
 else if (process.env.SHARED_MEMORY_ATTESTATION !== undefined) { attestationMode = process.env.SHARED_MEMORY_ATTESTATION; attestationSource = 'SHARED_MEMORY_ATTESTATION'; }
 else { attestationMode = undefined; attestationSource = 'default'; }
@@ -381,17 +553,24 @@ async function ui() {
     try { const { validateOllamaHost } = await import('../local/ollama.mjs'); validateOllamaHost(ollamaHost, { allowRemote: allowRemoteOllama }); }
     catch (error) { console.error(error.message); process.exit(2); }
   }
-  const db = await openLocalDb(databasePath);
+  const demoDir = demo ? await mkdtemp(join(tmpdir(), 'shared-memory-demo-')) : null;
   try {
-    const session = await sessionSigner(null, db);
-    const { startStudioServer } = await import('../local/studio-server.mjs');
-    const found = explicitCollections ?? await discoverCollections(db);
+    const uiPath = demo ? join(demoDir, 'memory.db') : databasePath;
+    const uiKeysDir = demo ? join(demoDir, 'keys') : keysDir;
+    if (demo) await mkdir(uiKeysDir, { mode: 0o700 });
+    const db = await openLocalDb(uiPath);
     try {
-      const server = await startStudioServer(db, { dbPath: databasePath, collections: found, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !values['no-open'], keysDir,
-        signer: session.signer ?? undefined, session: session.session ?? undefined, sessionNotice: sessionNoticeFor(session) });
-      await server.done;
-    } finally { session.session?.dispose?.(); }
-  } finally { db.close(); }
+      const session = demo ? { status: 'none' } : await sessionSigner(null, db);
+      const { startStudioServer } = await import('../local/studio-server.mjs');
+      const selected = demo ? [DEFAULT_COLLECTION] : explicitCollections;
+      const found = selected ?? await discoverCollections(db);
+      try {
+        const server = await startStudioServer(db, { demo, dbPath: uiPath, collections: found, explicitCollections: selected, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !demo && !values['no-open'], keysDir: uiKeysDir,
+          attestationMode, signer: session.signer ?? undefined, session: session.session ?? undefined, sessionNotice: sessionNoticeFor(session) });
+        await server.done;
+      } finally { session.session?.dispose?.(); }
+    } finally { db.close(); }
+  } finally { if (demoDir) await rm(demoDir, { recursive: true, force: true }); }
 }
 
 async function setDirect(id, parts) {
@@ -912,7 +1091,7 @@ async function keys(args) {
 }
 
 async function migrateLegacyCommand() {
-  const usage = 'Usage: shared-memory migrate-legacy --in <archive.json> --trusted-key <file> --fingerprint <sha256> --owner-id <id> --collection <name> (--preview [--json] | --target <new.sqlite> --review-digest <sha256> [--keys-dir <dir>] [--manifest <file>] [--json])';
+  const usage = 'Usage: shared-memory migrate-legacy --in <archive.json> --trusted-key <file> --fingerprint <sha256> --owner-id <id> --collection <name> [--revocation-manifest <file> --revocation-trusted-key <file> --revocation-fingerprint <sha256> | --allow-unverified-revocations] (--preview [--json] | --target <new.sqlite> --review-digest <sha256> [--keys-dir <dir>] [--manifest <file>] [--json])';
   if (!values.in || !values['trusted-key'] || !values.fingerprint) { console.error(usage); process.exit(2); }
   if (values.approve) { console.error('--approve is not accepted: run --preview, review exact contents/provenance, then pass --review-digest <sha256>.'); process.exit(2); }
   const col = singleCollection();
@@ -928,13 +1107,32 @@ async function migrateLegacyCommand() {
   const { previewLegacyMigration, migrateLegacyArchive } = await import('../src/memory/recovery/legacy-migration.mjs');
   const readPrincipal = { owner_id: ownerId, subject: 'offline-migration-owner', collections: [col], scopes: ['memory:read'] };
   const fingerprint = String(values.fingerprint).toLowerCase();
+  const evidenceOptions = { allowUnverifiedRevocations: values['allow-unverified-revocations'] === true };
+  const proofArgs = ['revocation-manifest', 'revocation-trusted-key', 'revocation-fingerprint'];
+  if (proofArgs.some(k => values[k] !== undefined)) {
+    if (!proofArgs.every(k => values[k])) { console.error('All revocation proof options are required.'); process.exit(2); }
+    try {
+      const readProof = async path => { const text = await readFile(path, 'utf8'); if (text.length > 1024 * 1024) throw new Error('too large'); return JSON.parse(text); };
+      evidenceOptions.revocationManifest = await readProof(values['revocation-manifest']);
+      evidenceOptions.revocationTrustedKey = await readProof(values['revocation-trusted-key']);
+      evidenceOptions.revocationFingerprint = String(values['revocation-fingerprint']).toLowerCase();
+    } catch { console.error('Cannot read valid revocation proof JSON files.'); process.exit(2); }
+  }
+  const previewOptions = { trustedKey, expectedFingerprint: fingerprint, ...evidenceOptions };
   if (values.preview) {
-    const preview = await previewLegacyMigration(readPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
-    if (values.json) console.log(JSON.stringify(preview, null, 2));
+    const preview = await previewLegacyMigration(readPrincipal, archive, previewOptions);
+    // Keep the existing preview envelope and digest unchanged; this is a display warning only.
+    const revocationWarning = 'Warning: trusting the source key does not establish the provenance or authenticity of revocation metadata in the archive. Confirm that metadata independently before relying on it.';
+    if (values.json) {
+      console.error(revocationWarning);
+      console.log(JSON.stringify(preview, null, 2));
+    }
     else {
       console.log(`PREVIEW owner ${sanitize(preview.owner_id)} collection ${sanitize(preview.collection)}`);
       console.log(`source canonical_sha256 ${preview.source.canonical_sha256} archive_sha256 ${preview.source.archive_sha256}`);
       console.log(`trusted key ${preview.trusted_key.key_id} fingerprint ${preview.trusted_key.fingerprint}`);
+      console.log(revocationWarning);
+      console.log(`revocation evidence ${preview.revocation_evidence.status}; explicit unverified recovery ${preview.allow_unverified_revocations}; this is new content approval, never legacy authentication`);
       console.log(`provenance legacy_hash_only=${preview.source_provenance.legacy_hash_only} legacy_v2_compact=${preview.source_provenance.legacy_v2_compact} current_v2=${preview.source_provenance.current_v2} unsigned_receipts=${preview.source_provenance.unsigned_receipts}`);
       for (const e of preview.entries) console.log(`--- ${e.fact_id} v${e.version} ${e.operation} request ${e.request_id}\nprovenance ${e.old_provenance} (verified=${e.old_verified}) requires_new_owner_approval=${e.requires_new_owner_approval}\nproposal_digest ${e.proposal_digest}\ncontent:\n${e.content === null ? '(delete: no content)' : sanitize(e.content)}`);
       for (const p of preview.purged_preserved) console.log(`purged preserved (content unavailable): ${p.fact_id} v${p.last_version}`);
@@ -948,18 +1146,19 @@ async function migrateLegacyCommand() {
   if (existsSync(targetPath)) { console.error('migrate-legacy target already exists.'); process.exit(2); }
   if (existsSync(manifestPath)) { console.error('migrate-legacy manifest already exists.'); process.exit(2); }
   // Verify the supplied review digest against a fresh preview BEFORE creating target files or keys.
-  const preview = await previewLegacyMigration(readPrincipal, archive, { trustedKey, expectedFingerprint: fingerprint });
+  const preview = await previewLegacyMigration(readPrincipal, archive, previewOptions);
   const reviewDigest = String(values['review-digest']).toLowerCase();
   if (reviewDigest !== preview.review_digest) { console.error('REVIEW_DIGEST_MISMATCH'); process.exit(1); }
+  if (!preview.revocation_evidence.authenticated && !preview.allow_unverified_revocations) { console.error('LEGACY_REVOCATION_PROOF_REQUIRED'); process.exit(1); }
   const db = await openLocalDb(targetPath);
   try {
     const migrationPrincipal = { owner_id: ownerId, subject: 'offline-migration-owner', scopes: ['memory:read', 'memory:write', 'memory:approve', 'memory:export', 'memory:purge'], collections: [col] };
     const key = await keysMod.createLocalKey(db, { keysDir, label: 'offline migration key', principal: migrationPrincipal });
     const signer = await keysMod.loadLocalSigner({ keysDir, keyId: key.key_id });
-    const manifest = await migrateLegacyArchive(db, migrationPrincipal, { archive, trustedKey, expectedFingerprint: fingerprint, signer, reviewDigest: preview.review_digest });
+    const manifest = await migrateLegacyArchive(db, migrationPrincipal, { archive, ...previewOptions, signer, reviewDigest: preview.review_digest });
     manifest.source.archive_file_sha256 = createHash('sha256').update(archiveText).digest('hex');
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-    const summary = { source_provenance: manifest.source_provenance, owner_approval: manifest.owner_approval, review: manifest.review, new_chain: manifest.target.new_chain };
+    const summary = { source_provenance: manifest.source_provenance, revocation_evidence: manifest.revocation_evidence, allow_unverified_revocations: manifest.allow_unverified_revocations, owner_approval: manifest.owner_approval, review: manifest.review, new_chain: manifest.target.new_chain };
     if (values.json) console.log(JSON.stringify({ status: 'migrated', target: targetPath, manifest: manifestPath, target_key_id: key.key_id, ...summary }, null, 2));
     else console.log(`migrated ${sanitize(col)} into ${targetPath}; ${manifest.coverage.length} version(s) re-approved by owner for review_digest ${manifest.review.review_digest}; chain ${manifest.target.new_chain.status}; manifest ${manifestPath}`);
   } finally { db.close(); }
@@ -1124,7 +1323,7 @@ async function showStatus() {
 }
 
 try {
-  if (values.help || !command) { console.log(USAGE); process.exit(command || values.help ? 0 : 1); }
+  if (values.help || !command) { console.log(usageText()); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
     case 'serve': await serveStdio({ databasePath, keysDir, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource, noAnchors: Boolean(values['no-anchors']) }); break;
     case 'config': {
@@ -1163,7 +1362,7 @@ try {
     case 'verify': await verify(); break;
     case 'migrate-legacy': await migrateLegacyCommand(); break;
     case 'sync': await syncCommand(); break;
-    default: console.error(`Unknown command: ${command}\n\n${USAGE}`); process.exit(1);
+    default: console.error(`Unknown command: ${command}\n\n${usageText()}`); process.exit(1);
   }
 } catch (error) {
   if (error?.saved) console.error(`${error?.code ?? 'SIGNING_FAILED'}: the change was saved, but its signature failed; the record is unsigned and is not a pending proposal.`);

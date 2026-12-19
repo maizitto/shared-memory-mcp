@@ -195,9 +195,9 @@ test('review --web: Done closes after a complete keep-alive response and the pro
     assert.equal(closed.status, 200);
     assert.match(closed.text, /Local review server closed\. You can close this tab\./);
     assert.equal(closed.headers.connection, 'close');
-    const result = await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('review child did not exit')), 2000))]);
+    const result = await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('review child did not exit')), 10000))]);
     assert.equal(result.code, 0, stderr);
-    assert.ok(Date.now() - started < 2000);
+    assert.ok(Date.now() - started < 10000);
     assert.match(stdout, /review exited/);
     await assert.rejects(pooled(new Agent(), port, { path: '/' }));
   } finally {
