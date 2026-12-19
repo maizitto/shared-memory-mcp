@@ -2,7 +2,7 @@
 
 **Una memoria che i tuoi assistenti AI possono leggere e a cui possono proporre. Solo tu puoi approvarla.**
 
-[Read in English](README.md) · Apache-2.0 · sperimentale 0.9.0 (0.9.1 non rilasciata) · 0 dipendenze npm a runtime
+[Read in English](README.md) · Apache-2.0 · pacchetto sperimentale 0.9.0 (0.9.1–0.9.6 non rilasciate) · 0 dipendenze npm a runtime
 
 Dici a Claude Code che il progetto gira su Workers, senza VPS. La settimana dopo Codex ti propone una VPS. Dici a
 ChatGPT che ti alleni al mattino; Cursor pianifica una seduta serale. Ogni assistente dimentica ciò che hai detto agli
@@ -89,10 +89,11 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `config <client>` | Configurazione per `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | Il blocco che insegna a un assistente quando proporre e cosa non salvare mai |
 | `review [--all \| --web]` | Approva, modifica (`$EDITOR` / multi-riga) o rifiuta le proposte dal terminale o da una pagina locale su `127.0.0.1` |
-| `ui` | [Memory Studio](docs/studio.it.md): app web locale su `127.0.0.1` (Overview, Library, Inbox, Health, Activity, Context, Settings; modalità chiara/scura) |
+| `ui` | [Memory Studio](docs/studio.it.md): app web locale su `127.0.0.1` (Start, Overview, Library, Inbox, Health, Activity, Context, Inspector, Trust, Settings; ogni pagina in inglese o italiano — inglese predefinito, scelta solo per sessione, testi runtime in inglese marcati `lang="en"`; modalità chiara/scura) |
 | `set <id> <text>` / `history <id>` | Salva direttamente un fatto approvato o leggi tutte le versioni salvate di un fatto |
 | `import file.md` | Da markdown a proposte (scadenza a 7 giorni in modalità locale) |
 | `facts`, `search`, `reindex`, `export`, `status` | Leggi, cerca (BM25 o ibrida con `--ollama <model>`), indicizza localmente, esporta e controlla cosa c'è |
+| `self-test [--json]` | Diagnostica locale con una fixture temporanea in memoria: Node.js supportato, SQLite integrato, avvio e strumenti MCP locali e una proposta fittizia che resta in attesa; non apre database o keystore, non controlla connessioni o cloud e non scrive nulla |
 | `doctor`, `changes`, `context` | [Memoria viva](docs/living-memory.md): controllo in sola lettura (duplicati, conflitti, fatti vecchi), cambiamenti incrementali, blocco di contesto entro un budget di token stimato |
 | `keys`, `verify` | [Registro firmato](docs/evolution-0.9.md): chiavi di firma ES256 con keystore locale, firma automatica all'approvazione e sugli eventi di purge, verifica della catena di ricevute ed eventi di purge (`--strict` fallisce se una ricevuta o un purge non è firmato) |
 | `keys anchor <key-id> --fingerprint <sha256>` / `keys anchor-status <key-id>` | [Ancore locali](docs/trust-anchors.md) (0.9.2, non rilasciata): fissa una chiave registrata con impronta verificata fuori banda e conferma del digest completo da terminale; consulta l'ancora separatamente dalla revoca |
@@ -100,6 +101,8 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 | `sync` | [Sync firmato](docs/evolution-0.9.md): pull/push di ricevute attestate ed eventi di purge firmati con un endpoint `/memory/sync` (scope dedicato `memory:sync`); token da variabile d'ambiente o file, mai stampato |
 | `purge <id>` | Cancella un fatto per sempre |
 | `sign-now <request-id>` | Attesta UNA ricevuta già committata e non attestata con chiave locale su file da terminale interattivo (nessuna nuova versione/ricevuta, niente batch/MCP/web/passphrase d'ambiente); mostra contenuto, provenienza e digest completi e chiede conferma del digest |
+
+`self-test` è distinto da `status` e `doctor`: non legge i fatti salvati né alcun file di database. Usa una fixture nuova in memoria per controllare la versione di Node.js, l'usabilità di SQLite, l'avvio MCP locale e gli strumenti necessari, e verifica che una proposta fittizia resti in attesa e non possa essere scritta senza approvazione. Non apre né crea mai il tuo database di memoria, il keystore o la configurazione personale e non contatta servizi. `--json` stampa un risultato stabile `shared-memory-local-self-test-v1`; il comando termina con 0 se ogni controllo passa, 1 se un controllo fallisce e 2 se viene passata un'opzione su database, keystore o altro non pertinente. In caso di errore stampa suggerimenti in linguaggio semplice e non include mai percorsi, valori d'ambiente, dati utente, stack trace o credenziali. Non dichiara lo stato del tuo database, delle connessioni dei client o del deployment cloud.
 
 ## Locale o cloud
 
@@ -136,6 +139,20 @@ L'interfaccia a riga di comando e i messaggi per gli assistenti sono in inglese.
 - La memoria per agenti è un tema già esplorato. L'angolo di questo progetto è un flusso di approvazione ispezionabile e
   misure oneste; vedi [progetti affini](docs/scope.md).
 
+## 0.9.4 — Trust Completeness (non rilasciata)
+
+Il working tree include hardening R4/R8/R9; non è un pacchetto rilasciato né evidenza di rilascio.
+L'importazione delle revoche firmate prepara e verifica gli input prima di una sezione critica
+sincrona sullo stesso handle. La migrazione legacy ora offre un'anteprima di uno snapshot
+indipendente e vincola l'applicazione all'esatto digest esaminato. L'autenticazione dello stato
+delle revoche legacy è distinta dalla nuova approvazione del proprietario per ogni versione
+migrata: autenticare non approva i fatti. Se i timestamp legacy non bastano a stabilire l'ordine
+delle revoche, l'importazione fallisce in modo prudenziale o richiede la scelta esplicita di
+procedere senza verifica; non può dedurre tempi affidabili. I test locali non sostituiscono la
+verifica con utenti del sistema separati, ancora richiesta prima della 1.0. Vedi
+[ripristino](docs/recovery.md), [revoca firmata](docs/signed-revocation.md) e
+[segnali di fiducia](docs/trust-signals.md).
+
 ## 0.9.1 — non rilasciata, in corso
 
 La prossima tornata 0.9.1 **non è ancora rilasciata** ed è ancora nel working tree. Aggiunge segnali di fiducia
@@ -146,7 +163,11 @@ rifiuta e Studio/`review --web` sbloccano una chiave cifrata con prompt nascosto
 sola lettura sicura se bloccata/senza TTY, mai non firmati), policy deprecata per la passphrase d'ambiente
 (`--allow-env-passphrase`; la variabile viene rimossa dall'ambiente dei processi figli), impronte complete delle
 chiavi nei segnali di fiducia e conteggio aggregato di non firmati/modalità in `doctor` e Studio Health, separato in
-errori osservati, `--unsigned` volontari e legacy/ignoti/crash. Il firmatario su file sbloccato ha una durata di
+errori osservati, `--unsigned` volontari e legacy/ignoti/crash.
+
+### 0.9.2 — lavoro sui confini di fiducia non rilasciato
+
+Il working tree contiene anche lavoro 0.9.2, non un pacchetto rilasciato. Il firmatario su file sbloccato ha una durata di
 sessione dedicata in `ui` e `review --web`: 10 minuti senza una firma effettiva (configurabile 1..60 con
 `--session-idle-minutes`), un limite assoluto fisso di 60 minuti dallo sblocco, un'azione esplicita "Block
 signing" protetta da CSRF in Studio e web review, e il rilascio del riferimento al firmatario alla chiusura del
@@ -171,7 +192,7 @@ disponibili; vedi [presence signer](docs/presence-signer.md), [segnali di fiduci
 [Studio](docs/studio.md). Note di rilascio e conteggi di verifica saranno registrati alla chiusura e revisione
 della tornata.
 
-### Anteprima 0.9.2: ancore locali delle chiavi
+#### Ancore locali delle chiavi
 
 Il server MCP locale `serve` espone `trust.anchored` e `trust.trusted_anchored`
 nelle letture verificate in modalità `advisory` e `strict`. Solo il comando
@@ -182,6 +203,15 @@ attaccante che opera con lo stesso account del sistema operativo. Vedi
 [ancore locali](docs/trust-anchors.md).
 Guide correlate: [ripristino cifrato di una collection](docs/encrypted-recovery.md)
 e [revoca firmata](docs/signed-revocation.md).
+
+### 0.9.3 — lavoro su Studio non rilasciato
+
+Il working tree aggiunge a Studio locale una guida Start, la dashboard Overview, Inspector e Trust Center, accanto
+a Library e Inbox. Inspector è una ricerca esplicita in sola lettura; il riepilogo Trust non verifica le firme
+finché non si richiede la verifica completa. Studio non rileva le connessioni dei client e non esegue backup.
+L'app macOS autonoma non installa una CLI o Node nel PATH dell'operatore; le azioni da terminale richiedono
+strumenti separati. Le modifiche restano in revisione: non sono un rilascio né un audit di sicurezza indipendente;
+vedi [Studio](docs/studio.it.md).
 
 ## Novità della 0.9.0
 
@@ -610,7 +640,10 @@ npm run demo:scenarios
 npm run eval -- --check
 npm run build
 npm run check
+npm run check:release-local
 ```
+
+`npm run check:release-local` esegue dieci controlli locali e stampa un report JSON; non installa, pubblica né esegue il deploy.
 
 Le prove workerd aprono soltanto porte loopback temporanee e includono un riavvio.
 Identità GitHub e backend vettoriale restano simulati. `build` usa `--dry-run`;
@@ -633,6 +666,8 @@ I dati sono leggibili dal servizio; non c'è cifratura end-to-end. I contenuti
 letti da un'app AI possono arrivare al suo fornitore di modelli. Sono disponibili
 versioni, cancellazione, purge ed export; il [recupero offline](docs/recovery.md)
 copre una collection e il suo lavoro di ricostruzione, con limiti espliciti.
+Aggiornamento e rollback locali sono descritti nella
+[checklist per l'operatore](docs/backup.md#upgrading-and-rolling-back-a-local-installation).
 Un fatto approvato può comunque portare prompt injection in un'app che lo legge.
 I test mostrano che il server non esegue mai il testo salvato e che solo il
 proprietario approva; non possono impedire a un'app di seguire istruzioni lette.

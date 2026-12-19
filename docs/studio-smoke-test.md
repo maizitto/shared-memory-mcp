@@ -1,5 +1,28 @@
 # Memory Studio 0.8 — dati fittizi per un test manuale
 
+## Smoke automatico del pacchetto estratto (0.9.5)
+
+`node --test test/memory/packaged-demo.test.mjs` crea un archivio con
+`npm pack --offline --ignore-scripts`, lo estrae senza installarlo e avvia
+`ui --demo --no-open` dalla CLI estratta in un PTY, con directory di lavoro
+esterna al repository, HOME temporaneo, dati fittizi e solo HTTP su loopback.
+Il test verifica che il link di sessione sia monouso. Valida eseguibile,
+argomenti e percorsi mostrati in Start, poi invia la richiesta JSON-RPC
+mostrata a `serve` via stdin, senza eseguire il comando HTML in una shell.
+
+La proposta deve comparire in Inbox ma non nei risultati o nel contesto di
+Inspector. Dopo il POST di approvazione in Inbox, la ricerca lessicale
+`morning training` deve restituire il candidato previsto e il contesto deve
+contenere esattamente il fatto approvato. Infine il test invia il POST di
+chiusura e verifica l’uscita normale, la rimozione del database e del keystore
+demo e l’assenza di residui in HOME e nella directory di lavoro. Link, cookie
+e token CSRF non vengono stampati.
+
+È uno smoke locale su SQLite nativo, non una prova di un pacchetto pubblicato,
+di un client MCP reale, di un browser o dell’accessibilità. Non installa
+dipendenze e non usa rete esterna. Il test viene saltato su Windows o se
+`python3` con supporto PTY non è disponibile.
+
 Questa guida prepara un database SQLite **dedicato e usa-e-getta** con soli dati fittizi per provare Memory Studio 0.8 senza toccare il database personale (`~/.shared-memory-mcp/memory.db`) e senza commit, push o deploy.
 
 ## 1. Generare i dati
@@ -204,13 +227,45 @@ Dopo l’avvio apri il link monouso stampato dal terminale.
 ### Tastiera e accessibilità
 
 - [ ] All’apertura, Tab mostra lo **skip link** e il focus è ben visibile su link, pulsanti, campi e menu.
-- [ ] `g` poi `o l i h a c s` naviga rispettivamente a Overview, Library, Inbox, Health, Activity, Context, Settings.
+- [ ] `g` poi `g o l i h a c n t s` naviga rispettivamente a Getting started, Overview, Library, Inbox, Health, Activity, Context, Inspector, Trust, Settings.
 - [ ] `/` porta il focus al campo di ricerca dove presente; `?` apre l’aiuto scorciatoie; `Esc` lo chiude.
 - [ ] Le scorciatoie sono ignorate mentre si scrive in un campo o con modificatori (Ctrl/Meta/Alt), e non esiste alcuna scorciatoia distruttiva (approva/elimina/cancella richiedono sempre un pulsante e un invio esplicito).
 - [ ] I messaggi di stato/notice sono annunciati (regioni live) e i moduli di errore mantengono il focus sui campi evidenziati.
 - [ ] I dialoghi e i dettagli (`<details>`) si aprono/chiudono da tastiera e il contrasto del focus resta visibile.
 
-## 5. Pulizia
+## 5. Compatibilità client: prova manuale isolata
+
+<a id="compatibilita-client-prova-manuale-isolata"></a>
+
+La [matrice di compatibilità client](studio.it.md#client-compatibility-matrix) ([English](studio.md#client-compatibility-matrix)) distingue snippet generato, test locale del server stdio e prove reali storiche di client/versioni. I test automatici non avviano né configurano client reali; questa è la prova manuale facoltativa su dati fittizi e database isolato.
+
+1. Genera solo il database smoke dedicato con `node scripts/studio-smoke.mjs` come sopra (non tocca `~/.shared-memory-mcp/memory.db`).
+2. Genera lo snippet per un formato supportato (`claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json`) e verifica che contenga **solo** il percorso del DB smoke e le collection richieste, senza credenziali o segreti:
+
+   ```sh
+   node bin/shared-memory.mjs config <client> --db .artifacts/studio-smoke/memory.db --collection shared,project,work
+   ```
+
+3. Se vuoi provare un client reale, incolla lo snippet solo in una configurazione usa-e-getta del client e usa esclusivamente dati fittizi; non modificare configurazioni personali e non incollare token o chiavi. Non è richiesto da questa guida.
+4. Per controllare direttamente il server stdio del repository, in un terminale separato e con un keystore isolato dentro la cartella smoke:
+
+   ```sh
+   mkdir -m 700 -p .artifacts/studio-smoke/keys
+   SHARED_MEMORY_KEYS_DIR=.artifacts/studio-smoke/keys node bin/shared-memory.mjs serve --db .artifacts/studio-smoke/memory.db --collection shared,project,work --client manual-smoke
+   ```
+
+   Invia poi una riga JSON-RPC alla volta (chiudi con EOF/Ctrl+D):
+
+   ```json
+   {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"manual-smoke","version":"0"}}}
+   {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+   {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_facts","arguments":{"collection":"shared"}}}
+   {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_facts","arguments":{"collection":"other"}}}
+   ```
+
+   Atteso: `initialize` senza errori, 7 tool in `tools/list` (nessun tool di approvazione/purge/export), fatti fittizi in `shared`, e `FORBIDDEN` per la collection fuori grant `other`. Questo verifica il server stdio del repository, non un client reale: le prove reali di OpenCode/Antigravity e i limiti per gli altri client sono solo quelli storici in [verification](verification.md).
+
+## 6. Pulizia
 
 Per rimuovere i dati di test basta cancellare `.artifacts/studio-smoke/` (è già ignorata da git):
 
@@ -222,7 +277,7 @@ Non è necessario (e non va fatto) toccare `~/.shared-memory-mcp/memory.db`.
 
 Nota: `npm run check` esclude `.artifacts/`, quindi non fallisce in presenza di `.artifacts/studio-smoke/memory.db`; al contrario scansiona `data/` e rifiuterebbe qualunque file `.db` trovato lì. Non usare `data/studio-smoke/` per questo test.
 
-## 6. Limiti di queste verifiche
+## 7. Limiti di queste verifiche
 
 - Lo script e i controlli automatici usano SQLite nativo su macOS con Node 22.22.2 e dati fittizi; non usano browser reali né screen reader.
 - L’apertura di Studio è stata verificata con il vero comando `ui` (PTY) e con richieste HTTP/CLI su DB smoke; le interazioni con mouse, layout a 375 px, copia negli appunti e tastiera restano da confermare manualmente nel browser.

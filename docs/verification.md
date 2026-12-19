@@ -1,5 +1,391 @@
 # Verification — 9 November 2026
 
+## 0.9.5 local release-readiness command (unreleased)
+
+`npm run check:release-local` (`scripts/check-release-local.mjs`, unit-tested by
+`test/memory/release-local.test.mjs` with a fake runner) is a local, source-only
+verification aggregator. It never publishes, deploys, installs dependencies, signs or
+notarizes, and it writes no report file into the repository. Its output is working-tree
+evidence, not release evidence.
+
+Prerequisites:
+
+- Node matching `engines` (22.16+ / 23.11+), npm and Git on `PATH`.
+- A Git checkout with a reachable `HEAD`. A clean tree is not required; initial and final
+  `HEAD` and synthetic status counts are recorded.
+- Dependencies already present in `node_modules`; the command performs no installation.
+- Existing `fixtures/` and `evals/`, and a writable OS temporary directory. Python 3 is
+  optional and only enables the existing PTY tests, which skip when it is absent.
+- No external network is required or configured: npm runs with `--offline` and
+  `--ignore-scripts`, Wrangler runs only through the existing dry-run `build`, and the
+  existing loopback HTTP tests stay local.
+
+Gates run in fixed argv order without shell evaluation: `npm test`,
+`npm run test:workerd`, `npm run demo`, `npm run demo:scenarios`,
+`npm run eval -- --check`, `npm run build`, `npm run check`, `npm run check:package`,
+`git diff --check` and `git diff --cached --check`. Preflight refuses `pre*`/`post*`
+lifecycle hooks around the gate scripts and install/publish lifecycle names, and npm
+still receives `--ignore-scripts`. Git commands use `--no-optional-locks` so the index is
+not modified. Gate `HOME`, npm/Wrangler config and caches, and `TMPDIR` are isolated in a
+temporary directory that is removed afterwards; only a minimal environment whitelist is
+passed to children, not personal variables or secrets. Child stdout/stderr is discarded.
+
+The script writes one machine-readable JSON object to stdout (`schema:
+shared-memory-release-local/1`); `npm run --silent check:release-local` omits npm's own
+script banner when consuming stdout directly. The object contains:
+
+- `gates`: fixed id/name/argv, status, exit code, signal, error code and duration;
+- `versions`: Node, npm, Git, package and declared Wrangler versions;
+- `git.initial` / `git.final`: `HEAD`, `staged`/`unstaged`/`untracked`/`conflict` counts
+  and `state: "dirty"|"clean"` (with `dirty`/`clean` flags), never file names;
+- overall `duration_ms`, `local_checks_passed`, `release_attested: false`,
+  `release_status: "not_attested"` and `published: false`.
+
+The command exits non-zero on preflight errors, a failed gate, a spawn error, a
+signal/interruption or a gate that ends without an exit code or signal. A dirty working
+tree can still have `local_checks_passed: true`, but that is neither a clean state nor a
+release attestation. The command does not establish a clean-checkout export, independent
+security audit, cloud deployment, publication, signing, macOS app qualification, Ubuntu
+CI, Node 24 or Windows behavior.
+
+## Pre-1.0 automation gate — 0.9.4 to 0.9.6 work is unreleased
+
+R4/R8/R9 (0.9.4), the 0.9.5 release-readiness checks and the 0.9.6 product-quality work are
+working-tree changes, not release evidence. All of it is local evidence (native SQLite, local
+workerd, loopback HTTP, simulated identity, fictional data); none of it is a release
+attestation, cloud observation, hardware result or independent audit.
+
+0.9.5 (Release Readiness): `npm run check:release-local` (see the section above), package /
+lockfile / macOS plist version coherence (`test/memory/release-version.test.mjs`), the packed
+tarball extracted and exercised for Studio and the demo over loopback on a fictional SQLite
+file, and a two-pack offline tarball comparison on the same host (not a universal
+reproducibility guarantee).
+
+0.9.6 (Product Quality), as recorded in [CHANGELOG](../CHANGELOG.md):
+
+- `shared-memory self-test [--json]`: temporary in-memory fixture, never opens the personal
+  database or keystore, no network. Evidence: native SQLite local tests, also from the
+  extracted npm package.
+- Studio IT/EN on every page, with the session-only language choice, plus the accessibility
+  pass (`test/memory/studio-a11y.test.mjs` static checks and computed contrast ratios; a
+  Chrome headless offline 320 px reflow check). No screen reader or axe testing; not a WCAG
+  conformance claim.
+- Node version gate boundary tests (22.15 and 23.10 rejected; 22.16, 23.11, 24, 25 accepted)
+  and a drift test against `engines`. Only Node 16.14.0 and 22.22.2 runtimes were available,
+  so there is no runtime evidence on 23.x or 24+. The Node 16 negative check
+  (`self-test`, `self-test --json`, `--help` exit 1 with a version hint, no stack trace or
+  file writes) was one local run per binary in an isolated HOME.
+- Upgrade and rollback rehearsal from the 0.8.0 schema on fictional fixtures
+  (`test/memory/upgrade-rehearsal.test.mjs`, native SQLite), and the operator procedure in
+  [backup](backup.md#upgrading-and-rolling-back-a-local-installation). Not run on a real
+  user database.
+- Local concurrent soak, `scripts/soak-local.mjs` (opt-in; 4 concurrent MCP sessions over 2
+  isolated collections; the unit test uses only 2 cycles). One 10,000-cycle run exited 0
+  with `integrity_check` ok in about 260 s on Node 22.22.2. Sampled RSS figures are not
+  evidence of the presence or absence of leaks.
+
+Local automated tests can exercise snapshot binding, fail-closed behavior and import
+invariants, but do not establish that a distinct operating-system user lacks access to
+another user's files, keystore or database. That separate-user check remains a pre-1.0 gate
+and must be recorded independently when performed (test 3 in the
+[operator runbook](#pre-10-release-tests-operator-runbook) below).
+
+Legacy timestamps have limited evidentiary value: where the archive cannot establish
+revocation ordering, automation cannot infer it. The explicit unverified-revocations choice
+is a conscious operator decision, not authenticated evidence. Even authenticated revocation
+evidence only authenticates that state; it does not constitute the fresh owner approval
+required for each migrated version.
+
+## Pre-1.0 release tests (operator runbook)
+
+The checklist the owner runs personally before tagging 1.0. Automation cannot replace these
+tests; the tag is the owner's decision. Use fictional data only, and a copy or a disposable
+directory wherever a personal database is mentioned. Record each result in the table at the
+end, naming the evidence class: native SQLite, local workerd, simulated identity, cloud
+observation or hardware. Write the record next to the dated observations in this file (or a
+linked dated page) without key material, tokens or personal data. Commands were checked
+against `node bin/shared-memory.mjs --help`, `package.json` scripts, `scripts/` and the linked
+pages; none of them was executed as part of writing this runbook.
+
+### 1. Clean commit and clean-checkout package check (M14)
+
+- **Purpose:** show that the committed tree, not the working tree, builds, passes the local
+  gates and packs exactly the approved files (the explicit `files` list in `package.json`,
+  enforced by `npm run check:package`).
+- **Prerequisites:** all work committed; network for `npm ci`; Node 22.22.2 (or any
+  `engines`-compatible version), npm and Git.
+- **Commands:**
+
+```sh
+git status --short                      # expect no output
+git worktree add ../smm-clean HEAD      # or: git clone . ../smm-clean
+cd ../smm-clean
+npm ci --ignore-scripts
+npm run check:release-local
+npm pack --dry-run --json --ignore-scripts > ../smm-pack.json
+npm run check:package
+```
+
+- **Pass:** `git status` is clean; `check:release-local` exits 0 with `local_checks_passed:
+  true` and git state `clean` before and after; the file list in `smm-pack.json` equals the
+  approved inventory and contains no untracked, personal or `.artifacts/` file (compare with
+  the previous release or with the whitelist in `scripts/check-package.mjs`).
+  `release_attested` stays `false`: that is expected.
+- **Record:** Node/npm versions, commit hash, pack file count and any difference from the
+  approved list. Evidence class: native SQLite and local workerd, local run.
+- **Cleanup:** `cd - && git worktree remove ../smm-clean`.
+
+### 2. GitHub CI
+
+- **Purpose:** first runtime evidence on Node 24 and on a clean Ubuntu runner.
+- **Prerequisites:** the commit from test 1 pushed to GitHub (an explicit operator action).
+- **Commands:** `gh run list --workflow ci.yml --limit 3`, then `gh run view RUN_ID` (or read
+  the [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)).
+  The workflow runs on `ubuntu-latest` with Node `22.22.2` and `24.x`.
+- **Pass:** both matrix jobs green, including `npm test`, `npm run test:workerd`, the demos,
+  all evals with `--check`, `npm run build` and `npm run check`.
+- **Record:** run URL, commit hash, both Node versions as reported by the runner. Evidence
+  class: native SQLite and local workerd on a hosted runner (not cloud observation).
+  Note that the workflow does not run `check:release-local`, `check:package` or the macOS
+  gates.
+
+### 3. Separate OS user check
+
+- **Purpose:** the pre-1.0 gate above: a second macOS user cannot read the first user's
+  database, keystore or anchors.
+- **Prerequisites:** a second standard (non-admin) macOS user; a disposable first-user
+  directory populated only with fictional data; the repository readable by both users or
+  installed from the packed tarball.
+- **Commands (user A):**
+
+```sh
+export T="$HOME/smm-test"; mkdir -p -m 700 "$T"
+node bin/shared-memory.mjs --db "$T/memory.db" --keys-dir "$T/keys" keys init --no-passphrase --label test
+node bin/shared-memory.mjs --db "$T/memory.db" --keys-dir "$T/keys" set demo-fact "Fictional fact for the test"
+node bin/shared-memory.mjs --db "$T/memory.db" --keys-dir "$T/keys" status
+ls -ld "$T" "$T/keys"; ls -l "$T"      # expect 0700 folders, 0600 database
+```
+
+- **Commands (user B; set `USER_A_HOME` to user A's home folder; via Fast User Switching or `su - userb`; do not use `sudo`):**
+
+```sh
+ls -l "$USER_A_HOME"/smm-test              # expect Permission denied
+cat "$USER_A_HOME"/smm-test/memory.db      # expect Permission denied
+node bin/shared-memory.mjs --db "$USER_A_HOME"/smm-test/memory.db status   # expect a clear failure, no data printed
+ls "$USER_A_HOME"/smm-test/keys            # expect Permission denied
+```
+
+  Also confirm user A's home folder itself blocks user B (`ls "$USER_A_HOME"` should be denied
+  or show no `smm-test`), and repeat with the default location (`~/.shared-memory-mcp`) only
+  on a throwaway account that holds no personal data. Optionally, loosen `$T` to `0755` as user
+  A and confirm `serve --attestation advisory` refuses or warns about the unsafe path (see
+  [local trust anchors](trust-anchors.md)); restore `0700` afterwards.
+- **Pass:** every read by user B is denied by the operating system and no database content,
+  key material or anchor appears in any output.
+- **Record:** macOS version, file modes (`ls -ld` output with no content), the exact denials.
+  Evidence class: native SQLite, filesystem permissions on one machine. This is not an audit
+  and does not cover root, backups or Time Machine.
+- **Cleanup:** `rm -r "$T"` as user A, and delete the second user if it was created only for
+  this test.
+
+### 4. macOS app and Touch ID / Secure Enclave signer on real hardware
+
+- **Purpose:** qualify the packaged app and, separately, the hardware signer.
+- **Prerequisites:** macOS 13+ with Xcode Command Line Tools, network for the first build
+  (downloads the pinned Node tarball), see [macOS app](macos-app.md#build-and-verify). For the
+  hardware part, a Mac with Secure Enclave and enrolled Touch ID, an unlocked interactive
+  session and the owner's explicit authorization.
+- **Commands (app):**
+
+```sh
+node scripts/build-macos-app.mjs
+node scripts/macos/verify-studio-app.mjs
+```
+
+  Then open the DMG from `.artifacts/`, drag the app to Applications and exercise the launch,
+  menu bar, window and Studio steps in [Install and launch](macos-app.md#install-and-launch)
+  on a disposable database.
+- **Commands (presence helper, no hardware):**
+
+```sh
+helper=$(sh scripts/macos/presence-helper/build.sh) && printf '%s\n' "$helper"
+node --test scripts/macos/presence-helper/tests/helper.test.mjs
+```
+
+  The helper test is simulated presence, not hardware evidence. Delete the printed binary and
+  its temporary directory afterwards.
+- **Hardware part:** do not run a production helper ad hoc. Follow
+  "Future hardware rehearsal" in `docs/macos-presence-test.md` (a source-only page, not in the npm
+  archive; the three stop conditions: explicit approval and isolated setup, a single dedicated test
+  key with recorded fingerprint, recovery and revocation proven first), then the
+  cancel-before-commit and approve-once cases, using [the presence signer bridge](presence-signer.md)
+  limits. There is no provisioning launcher in the repository; if you cannot satisfy the stop
+  conditions, record the hardware test as not performed rather than skipping silently.
+- **Pass:** build and verify scripts exit 0; app opens Studio on the disposable database;
+  cancel leaves the proposal pending with no receipt; approve once yields one prompt, one
+  receipt and an attestation that verifies against the independently recorded public key.
+- **Record:** macOS version, architecture, build `.sha256`, number of prompts, outcomes.
+  Evidence classes: app build is native macOS local build (ad hoc signed, not notarized);
+  helper mock is simulated identity; Touch ID run is hardware.
+
+### 5. Clients with fictional data
+
+- **Purpose:** confirm each client against the current build. The README and
+  [clients](clients.md) currently state "Tested with OpenCode and ChatGPT. Claude testing is
+  planned."
+- **Prerequisites:** a reachable instance with fictional data only (a local stdio server, or
+  the isolated cloud deployment of test 7 for remote clients).
+- **Local clients (stdio):** print ready-to-paste setup with
+  `node bin/shared-memory.mjs config claude-code` (also `claude-desktop`, `cursor`, `codex`,
+  `opencode`, `antigravity`, `json`), and
+  `node bin/shared-memory.mjs instructions` for the assistant instruction block. Use a
+  disposable `--db`.
+- **ChatGPT and OpenCode (remote):** repeat the 20 checks of [the ChatGPT rehearsal](chatgpt-rehearsal.md)
+  against the current deployment. For OpenCode use `opencode --version`, then
+  `opencode mcp auth shared-memory` as in [clients](clients.md#verified-opencode-11830-configuration),
+  then read, propose, owner approval and revocation.
+- **Claude rehearsal (new, same 20-check style).** In the Claude custom connector (or Claude
+  Code with the stdio configuration above), with fictional data, record for each check the
+  observed result and the server-side cross-check:
+
+| # | Check | Expected result |
+| --- | --- | --- |
+| 1 | Read | Approved fact returned with version and source |
+| 2 | List | Approved facts listed, no pending proposal contents |
+| 3 | Lexical search | Known fictional fact and a newly saved one found |
+| 4 | Hybrid fallback | Lexical fallback reported (`SEMANTIC_UNAVAILABLE`) if embeddings are off |
+| 5 | Collection boundary | Ungranted collection returns `FORBIDDEN` |
+| 6 | Read-only boundary | Proposal with a read-only grant returns `FORBIDDEN`, nothing created |
+| 7 | Write consent | Consent screen grants only the requested read/write scope for one collection |
+| 8 | Proposal retries | Same request key and payload return the same proposal id and digest |
+| 9 | Pending visibility | Pending fact is `NOT_FOUND` through ordinary reads |
+| 10 | Save approval | `put_fact` before owner approval returns `APPROVAL_REQUIRED` |
+| 11 | Owner approval and save | After approval, v1 saved; Claude confirms the receipt |
+| 12 | Receipt replay | Repeated `put_fact` replays one receipt, no new version |
+| 13 | Correction | Correction saved as v2 |
+| 14 | History | Explicit v1 read returns original content while v2 is current |
+| 15 | Stale approved write | A second approved write on the old version returns `VERSION_CONFLICT` |
+| 16 | Delete approval | `delete_fact` before its approval returns `APPROVAL_REQUIRED` |
+| 17 | Delete confirmation | Approved logical deletion becomes v3; replays return one receipt |
+| 18 | Deleted content visibility | Reads give `NOT_FOUND`; list and search exclude it |
+| 19 | Native refresh | Connection continues after the access lifetime without new login |
+| 20 | Post-revocation access | After operator revocation, the client must re-authorize and the owner declines |
+
+  Cross-check grants, approvals, versions and receipts on the server side with
+  `shared-memory status`, `history`, `verify` and `facts` (local), or the cloud observation
+  methods used in [the ChatGPT record](chatgpt-rehearsal.md#evidence-sources).
+- **Pass:** all 20 checks match, or each deviation is recorded and judged by the owner. Only
+  after a pass may the docs change "Claude testing is planned".
+- **Record:** client name and version, date, check table with owner-reported results versus
+  server cross-checks. Evidence class: cloud observation for remote connectors, native
+  SQLite for stdio. Owner-reported app output is reported as such.
+
+### 6. Upgrade from the real prior installation, and rollback
+
+- **Purpose:** exercise [the upgrade and rollback procedure](backup.md#upgrading-and-rolling-back-a-local-installation)
+  on the owner's actual data without risking it.
+- **Prerequisites:** the old version still installed; all clients, Studio and `review`
+  stopped; private storage for the backup. Work on a copy first.
+- **Commands (new version, against a copy `COPY.sqlite` made as in backup.md: WAL checkpoint,
+  closed file copy, SHA-256 recorded):**
+
+```sh
+shared-memory self-test
+shared-memory --db /PRIVATE/COPY.sqlite status
+shared-memory --db /PRIVATE/COPY.sqlite verify
+shared-memory --db /PRIVATE/COPY.sqlite verify-evidence
+shared-memory --db /PRIVATE/COPY.sqlite doctor
+shared-memory --db /PRIVATE/COPY.sqlite facts
+```
+
+  Plain `verify` is used because `verify --strict` fails by design while legacy unsigned
+  receipts exist. Compare facts, deleted facts and purge tombstones with a `shared-memory
+  export --out before.json` taken with the old version. Then rehearse the rollback: place a
+  fresh copy of the pre-upgrade backup, check its SHA-256 and `PRAGMA integrity_check`, run
+  the old version's `status` and `verify`. Only then upgrade the live file.
+- **Pass:** counts and content match; nothing is signed or re-approved by the upgrade;
+  rollback restores the prior state, and you have reconciled what a rollback loses (later
+  revocations, deletions, a new local pin).
+- **Record:** old and new versions, SHA-256 of the backup, command exit codes, counts only
+  (no content). Evidence class: native SQLite on the owner's data, local; do not paste data.
+
+### 7. Cloud: isolated deploy and observation (only if in scope for 1.0)
+
+- **Purpose:** real-browser check of the Worker that local tests cannot replace.
+- **Prerequisites:** your own Cloudflare account and a disposable deployment following
+  [deployment](deployment.md); deployment is an explicit operator action, never done by CI or
+  an install hook; fictional data only.
+- **Commands:** steps 1 to 5 of [deployment](deployment.md#1-verify-locally) (local verify,
+  own configuration, owner review, client authentication, enable and rehearse), where the
+  publishing command is
+  `npx --no-install wrangler deploy --config config/worker.local.json`. For D1 backups use
+  [backup](backup.md#create-and-check-a-snapshot).
+- **Pass:** anonymous MCP denied, wrong token denied, owner GitHub sign-in succeeds, writer
+  proposes, the owner approves, a second client reads the right version, a read-only client
+  cannot propose, revocation takes effect.
+- **Record:** date, deployment identifier without secrets, results. Evidence class: cloud
+  observation. If cloud is out of scope for 1.0, write "not performed, out of scope" and keep
+  the README wording about what is and is not evidenced.
+
+### 8. Long soak and self-test on the target machine
+
+- **Purpose:** exercise concurrent local sessions and the preflight on the machine you will use.
+- **Prerequisites:** about 5 minutes and a quiet machine for the long run; no personal data is
+  involved (the script uses isolated temporary databases).
+- **Commands:**
+
+```sh
+shared-memory self-test --json
+node scripts/soak-local.mjs --cycles 100
+node scripts/soak-local.mjs --cycles 10000
+```
+
+  The script accepts `--cycles N` (1 to 10000) and `--timeout-ms N`; raise the timeout if
+  the 10,000-cycle run is cut off.
+- **Pass:** `self-test` exits 0 with all checks passing; the soak exits 0 with
+  `integrity_check` ok. Reference run: 10,000 cycles, exit 0, about 260 s on Node 22.22.2.
+- **Record:** machine, Node version, cycles, duration, exit code. Evidence class: native
+  SQLite, local. RSS samples are not leak evidence; do not report them as such.
+
+### 9. Version bump, final gate and tag
+
+- **Purpose:** make the release candidate coherent. The tag is the owner's decision; no step
+  here publishes automatically.
+- **Prerequisites:** tests 1 to 8 recorded and accepted (or explicitly waived by the owner).
+- **Commands:**
+
+```sh
+npm version 1.0.0 --no-git-tag-version --ignore-scripts
+node --test test/memory/release-version.test.mjs
+npm run check:release-local
+git diff --check && git diff --cached --check
+```
+
+  `package.json`, `package-lock.json` (both top-level and `packages[""]` entries) and the
+  generated macOS plist must agree (macOS build number `1001.0.0`). Update CHANGELOG, README
+  and client-status wording to the evidence actually recorded, commit, repeat test 1 from the
+  new commit, and only then `git tag` (annotated) and push as the owner decides.
+- **Pass:** version test and `check:release-local` pass on a clean tree.
+- **Record:** the commit hash and tag. Evidence class: local; `release_attested` remains
+  `false` by design, since the attestation is the owner's own recorded decision.
+
+### Results table template
+
+| Test | Date | Machine/OS | Node | Result | Evidence link |
+| --- | --- | --- | --- | --- | --- |
+| 1. Clean checkout and pack inventory (M14) | | | | | |
+| 2. GitHub CI (22.22.2, 24.x) | | ubuntu-latest | | | |
+| 3. Separate OS user | | | | | |
+| 4a. macOS app build and verify | | | | | |
+| 4b. Touch ID / Secure Enclave signer | | | | | |
+| 5a. ChatGPT rehearsal | | | | | |
+| 5b. OpenCode | | | | | |
+| 5c. Claude 20-check rehearsal | | | | | |
+| 6. Upgrade and rollback on a copy | | | | | |
+| 7. Cloud deploy and observation | | | | | |
+| 8. Soak and self-test | | | | | |
+| 9. Version bump, final gate, tag | | | | | |
+
 ## Current client status
 
 **Tested with OpenCode and ChatGPT. Claude testing is planned.**
@@ -64,7 +450,7 @@ Observed on 18 December 2026 on macOS 27.0.1 (arm64), Node v22.22.2, at commit `
 | `npm run build` | exit 0; Wrangler `--dry-run` bundle (509.28 KiB, gzip 116.14 KiB), no deployment |
 | `npm run check` | exit 0; 288 files; fixture hashes, schema, markdown links, public bundle boundary and known sensitive patterns pass; `independent_security_audit: false` |
 
-Note on `npm test`: test `H9` runs `git show v0.8.0:migrations/0001_bootstrap.sql`, so it needs a Git history that contains the `v0.8.0` tag. On a plain `git archive` export, with no `.git`, that one test fails (517 tests, 516 pass, 1 fail, an artifact of the export). The 517/517 result above comes from a local clone of the same commit with the tag present.
+Note on `npm test` (historical 0.9.0 evidence): at that observation, test `H9` ran `git show v0.8.0:migrations/0001_bootstrap.sql`, so it needed a Git history that contained the `v0.8.0` tag. On a plain `git archive` export, with no `.git`, that one test failed (517 tests, 516 pass, 1 fail, an artifact of the export). The 517/517 result above came from a local clone of the same commit with the tag present. `H9` was later changed to read a test-only fixture whose SHA-256 is pinned to the real v0.8.0 DDL (`b1279a71884ece20af3a45d74613f6b4385cf0bf46aad3376b626d91ca3265ab`), so that test no longer depends on Git history or the old tag. This is separate from the package provenance checks, which still inspect the Git-tracked docs and runtime inventory; it does not establish general reproducibility outside the observed environment.
 
 Evidence type: native SQLite (`node:sqlite`) and local workerd; simulated GitHub identity and review; fictional data; precomputed model vectors. Not observed: Ubuntu CI for 0.9.0 (the last Ubuntu CI observation is 0.7.0), Node 24, any cloud deployment, Windows, Touch ID or Secure Enclave hardware (the macOS helper is not exercised), an independent external security audit. `eval:abstention -- --check` was not part of this run; it is documented to report the Holdout v3 recall guard as failed (see [0.9 evolution](evolution-0.9.md)).
 

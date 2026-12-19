@@ -14,6 +14,14 @@ rimosso solo nel wrapper nativo e resta in `shared-memory ui` e `review --web`.
 
 ## Build e verifica
 
+Esegui i comandi di build e verifica dalla radice di un checkout del sorgente:
+l'archivio npm e l'app autonoma non includono gli script di build. L'app include
+Node per la propria UI, ma non installa il comando `shared-memory` nel PATH.
+I comandi da terminale mostrati in Studio richiedono una CLI locale disponibile
+separatamente oppure, per gli script di recovery cifrato, un checkout o un
+pacchetto npm estratto con Node disponibile separatamente. Gli script operatore
+D1 richiedono il checkout del sorgente.
+
 Requisiti sulla macchina di build:
 
 - macOS 13 o successivo con Xcode Command Line Tools (`swiftc`, `swift`, `iconutil`, `codesign`, `hdiutil`, `lipo`,
@@ -30,8 +38,8 @@ node scripts/macos/verify-studio-app.mjs
 Output, tutti nella directory `.artifacts/` ignorata da git:
 
 - `.artifacts/Memory Studio.app`
-- `.artifacts/Memory-Studio-0.8.0-<arch>.dmg` (in questa build `arm64`) e il file `.sha256` affiancato
-- `.artifacts/Memory-Studio-0.8.0-<arch>.build.json`
+- `.artifacts/Memory-Studio-<version>-<arch>.dmg` e il file `.sha256` affiancato
+- `.artifacts/Memory-Studio-<version>-<arch>.build.json`
 
 Lo script di build scarica/estrae solo `bin/node` e `LICENSE` ufficiali, verifica il checksum fissato dell'archivio,
 l'architettura del binario (`lipo -archs`) e che `otool -L` elenchi solo librerie `/System/` e `/usr/lib/`, esegue i

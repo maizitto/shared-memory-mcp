@@ -14,6 +14,13 @@ browser-only "Done (close server)" button is removed in the native wrapper and r
 
 ## Build and verify
 
+Run the build and verification commands below from a source checkout; the npm
+archive and standalone app do not include the build scripts. The app bundles Node
+for its own UI, but does not install a `shared-memory` command on your PATH.
+Terminal commands shown in Studio need a separately available local CLI, or, for
+the encrypted recovery scripts, a source checkout or extracted npm package with
+Node available separately. D1 operator scripts require the source checkout.
+
 Requirements on the build machine:
 
 - macOS 13 or newer with Xcode Command Line Tools (`swiftc`, `swift`, `iconutil`, `codesign`, `hdiutil`, `lipo`, `otool`,
@@ -30,8 +37,8 @@ node scripts/macos/verify-studio-app.mjs
 Outputs, all under the gitignored `.artifacts/` directory:
 
 - `.artifacts/Memory Studio.app`
-- `.artifacts/Memory-Studio-0.8.0-<arch>.dmg` (this repository build: `arm64`) and its `.sha256` sidecar
-- `.artifacts/Memory-Studio-0.8.0-<arch>.build.json`
+- `.artifacts/Memory-Studio-<version>-<arch>.dmg` and its `.sha256` sidecar
+- `.artifacts/Memory-Studio-<version>-<arch>.build.json`
 
 The build script downloads/extracts only the official `bin/node` and `LICENSE`, checks the pinned archive checksum,
 the binary architecture (`lipo -archs`) and that `otool -L` lists only `/System/` and `/usr/lib/` libraries, runs the

@@ -6,6 +6,11 @@ Enable OAuth to connect applications that discover an authorization server and
 obtain their own access tokens. This is a personal instance with one owner,
 not an identity service for multiple users.
 
+The operator commands in this guide require a source checkout and its development
+dependencies, run from the repository root. The npm archive and standalone macOS
+app do not include the `scripts/` tools behind `npm run connection`; a separately
+installed local `shared-memory` CLI does not supply them either.
+
 ## Flow and permissions
 
 1. The client receives a `401` challenge with protected-resource metadata. The

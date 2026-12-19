@@ -610,8 +610,9 @@ registration is programmatic.
   10,000 facts sharing two non-relating terms stop at the pair cap. The old dense reproduction was
   re-run under `--max-old-space-size=256`: exit 0 instead of the previous exit 134 OOM.
   `listFactsAsOf` pushes validity/deletion/purge and `LIMIT limit+1` into one SQL statement, and
-  Studio Overview defers full chain verification above 2,000 facts (`OVERVIEW_VERIFY_FACT_LIMIT`)
-  with an explicit `deferred` status. Sol's 10k fixture re-check under 256 MiB measured Doctor
+  the initial Studio Overview limit deferred full chain verification above 2,000 current facts.
+  The [current Overview](studio.md#overview-dashboard) budgets the actual historical rows instead.
+  Sol's original 10k fixture re-check under 256 MiB measured Doctor
   ~103–188 ms warm/cold, Overview ~132–167 ms, as-of ~0.6–3 ms and empty as-of ~9–11 ms on Darwin
   arm64 Node 22.22.2. Measurements are synthetic and do not qualify production cloud latency.
 - **M14** `package.json` lists tracked `docs/` files explicitly instead of the whole directory;

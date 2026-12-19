@@ -13,6 +13,8 @@ rewrites or deletes a fact, and no model is called.
 | `memory-context` prompt, `budget` argument | MCP prompt, local and cloud | With `budget` (200-32000), repeated facts are removed and facts are added in relevance order while the whole text stays within the estimate. Without it the prompt is exactly the 0.6.0 text. |
 
 `npm run doctor` (offline Cloudflare configuration check) is a different tool from `shared-memory doctor` (memory health).
+The former requires a source checkout and development dependencies; its script is not in the npm archive or
+standalone macOS app. The latter requires a separately available local `shared-memory` CLI.
 
 ## Changes feed: what it guarantees
 
@@ -48,7 +50,7 @@ removed, as before); a fact that does not fit is omitted and counted, never cut.
 
 ## Eval
 
-`npm run eval:living` uses `evals/living-memory/corpus.json` (fictional, labels frozen). `-- --check` compares with the table below; `-- --write` rewrites it.
+From a source checkout with development dependencies, `npm run eval:living` uses `evals/living-memory/corpus.json` (fictional, labels frozen). The npm archive and standalone app do not include the eval. `-- --check` compares with the table below; `-- --write` rewrites it.
 The one false positive is `run.am.near ~ run.pm`: it is a real morning/evening conflict that the labels omitted. It is left as labelled, not edited to fit.
 The paraphrase pair is a known miss. This is a small hand-written corpus, not a benchmark.
 

@@ -8,7 +8,9 @@ signing/visibility policy (D5(a), D6, R5, A2–A4, A7). Beyond the shared migrat
 only one local-only SQLite trace table, `memory_local_signing_failures`, initialized by the
 local database layer (`local/db.mjs`); that table is never used by the Worker and is never
 synchronized. It adds no runtime dependency and no model call. It does not change approval
-digests, version checks, grants, expiry, purge, sync or strict attestation behavior.
+digests, version checks, grants, expiry, purge or sync. R9 separates historical signature
+verification from current key trust: a pre-revocation `legacy_time` signature can remain
+historically verified but is not currently trusted and is withheld by strict reads.
 
 Related reading: [architecture](architecture.md), [0.9 evolution guide](evolution-0.9.md),
 [living memory](living-memory.md) and [README](../README.md).
@@ -91,12 +93,21 @@ Read facts now carry `status` and a deterministic `trust` object:
 - `tampered` / `purged`: only when a verification actually reported that state; `trusted` is
   false and `strict` still refuses the record with `TAMPERED_RECORD` as before.
 
-`trust.trusted` is true only when the signature status is `verified`, `evidence.status` is
+`trust.trusted` is true only when the signature status is `verified`, the key remains eligible
+for current trust, `evidence.status` is
 `checked` with no drift, and there is no explicit conflict. It is never true for
 `not_checked`, `unsigned`, `tampered`, `contested`, unchecked evidence or drifted evidence.
 If a read's served fact no longer matches the fresh canonical snapshot (a concurrent change
 or delete), the bundle marks evidence `not_checked` with `CANONICAL_VERSION_MISMATCH` and keeps
 `trusted` false instead of projecting trust from a stale snapshot.
+
+For `legacy_time` revocation, the signed timestamp is historical verification evidence only.
+A verified pre-revocation receipt reports `current_key_trusted: false` and
+`key_trust_reason: "LEGACY_TIME_REVOKED"`; it cannot produce `trusted` or
+`trusted_anchored`, even with a matching pin. Advisory reads can show the record and reason;
+strict operational reads withhold it. Sequence revocation continues to use only an independently
+recorded cutoff sequence/hash. No cutoff is inferred from local time, and no migration or
+persistent-format change is made.
 
 **`anchored` is explicit and false without external proof (D4b(c)).** Both `trust.anchored` and
 `trust.signature.anchored` are always present and are `false` in this batch because no

@@ -2,7 +2,7 @@
 
 **Memory your AI assistants can read and propose to. Only you can approve it.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental 0.9.0 (0.9.1 unreleased) · 0 runtime npm dependencies
+[Leggi in italiano](README.it.md) · Apache-2.0 · experimental package 0.9.0 (0.9.1–0.9.6 unreleased) · 0 runtime npm dependencies
 
 You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
 ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
@@ -86,10 +86,11 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
 | `instructions` | The block that teaches an assistant when to propose and what never to save |
 | `review [--all \| --web]` | Approve, edit (`$EDITOR` / multi-line) or reject proposals in your terminal or a local `127.0.0.1` browser UI |
-| `ui` | [Memory Studio](docs/studio.md): local `127.0.0.1` web app (Overview, Library, Inbox, Health, Activity, Context, Settings; light/dark mode) |
+| `ui` | [Memory Studio](docs/studio.md): local `127.0.0.1` web app (Start, Overview, Library, Inbox, Health, Activity, Context, Inspector, Trust, Settings; every page in English or Italian — English default, session-only choice, runtime text stays English and is marked `lang="en"`; light/dark mode) |
 | `set <id> <text>` / `history <id>` | Write an owner-approved fact directly or inspect every saved version of a fact |
 | `import file.md` | Markdown to proposals (7-day expiry in local mode) |
 | `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
+| `self-test [--json]` | Local diagnostic with a temporary in-memory fixture: supported Node.js, built-in SQLite, local MCP startup and tools, and a fictional proposal that stays pending; never opens your database or keystore, checks no connections or cloud and writes nothing |
 | `doctor`, `changes`, `context` | [Living memory](docs/living-memory.md): read-only health check (duplicates, conflicts, stale), incremental changes, a context block within an estimated token budget |
 | `keys`, `verify` | [Signed ledger](docs/evolution-0.9.md): ES256 signing keys with a local keystore, automatic signing on approval and purge events, receipt/purge hash-chain verification (`--strict` fails on unsigned receipts or purges) |
 | `keys anchor <key-id> --fingerprint <sha256>` / `keys anchor-status <key-id>` | [Local anchors](docs/trust-anchors.md) (0.9.2, unreleased): pin a registered key using an independently checked fingerprint and full-digest confirmation in a terminal; inspect the pin separately from revocation |
@@ -97,6 +98,8 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 | `sync` | [Signed sync](docs/evolution-0.9.md): pull/push attested receipts and signed purge events with a `/memory/sync` endpoint (dedicated `memory:sync` scope); token from env or file, never printed |
 | `purge <id>` | Erase a fact for good |
 | `sign-now <request-id>` | Attest ONE existing committed non-attested receipt with a local file key from an interactive terminal (no new version/receipt, no batch/MCP/web/env passphrase); full content, provenance and digest are shown before explicit digest confirmation |
+
+`self-test` is distinct from `status` and `doctor`: it does not read your stored facts or any database file. It uses a fresh in-memory fixture to check the Node.js version, SQLite usability, local MCP initialization and required tools, and confirms a fictional proposal stays pending and cannot be written without approval. It never opens or creates your memory database, keystore or personal configuration and contacts no services. `--json` prints a stable `shared-memory-local-self-test-v1` result; the command exits 0 when every check passes, 1 when a check fails, and 2 when a database, keystore or other irrelevant option is passed. Failure output includes plain-language suggestions and never includes paths, environment values, user data, stack traces or credentials. It does not report the health of your database, client connections or cloud deployment.
 
 ## Local or cloud
 
@@ -132,6 +135,19 @@ refused. Review many at once with `review --all`: it prints every proposal in fu
 - Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
   see [related projects](docs/scope.md).
 
+## 0.9.4 — Trust Completeness (unreleased)
+
+The working tree includes R4/R8/R9 hardening; this is not a released package or release evidence.
+Signed-revocation import prepares and verifies its inputs before a same-handle synchronous
+critical section. Legacy migration now previews a detached snapshot and binds application to
+the exact reviewed digest. Authentication of legacy revocation state is distinct from owner
+re-approval of every migrated version: authentication does not approve facts. Where legacy
+timestamps are insufficient to establish revocation ordering, the importer fails closed or
+requires the explicit unverified-revocation choice; it cannot infer trustworthy timing.
+Local tests do not replace separate-user verification, which remains a pre-1.0 gate.
+See [recovery](docs/recovery.md), [signed revocation](docs/signed-revocation.md) and
+[trust signals](docs/trust-signals.md).
+
 ## 0.9.1 — unreleased, in progress
 
 The next 0.9.1 batch is **not released yet** and is still on the working tree. It adds deterministic trust signals
@@ -141,7 +157,11 @@ sequence revocation, `advisory` local verification by default with mandatory sig
 encrypted key with a hidden terminal prompt or stay read-only-safe when locked/no TTY, never unsigned), a deprecated
 environment passphrase policy (`--allow-env-passphrase`; the variable is removed from child environments), full key
 fingerprints in trust signals and aggregate unsigned/mode reporting in `doctor` and Studio Health, split into
-observed failures, intentional `--unsigned` and legacy/unknown/crash counts. The unlocked file signer has a
+observed failures, intentional `--unsigned` and legacy/unknown/crash counts.
+
+### 0.9.2 — unreleased trust-boundary work
+
+The working tree also contains 0.9.2 work, not a released package. The unlocked file signer has a
 dedicated session lifetime in `ui` and `review --web`: 10 minutes without an actual signature (configurable 1..60
 with `--session-idle-minutes`), a fixed 60-minute absolute limit from unlock, an explicit CSRF-protected "Block
 signing" action in Studio and web review, and disposal of the signer reference on server close/SIGINT. Timeout or
@@ -164,7 +184,7 @@ MCP/web executable selection and no real hardware activation until E2/E8 are ava
 [presence signer](docs/presence-signer.md), [trust signals](docs/trust-signals.md) and [Studio](docs/studio.md).
 Release notes and verification counts will be recorded when the batch is closed and reviewed.
 
-### 0.9.2 preview: local key anchors
+#### Local key anchors
 
 Local MCP `serve` exposes `trust.anchored` and `trust.trusted_anchored`
 on verified reads in `advisory` and `strict` modes. Only the operator's
@@ -174,6 +194,14 @@ An anchor does not override revocation or protect against an attacker running
 as the same OS user. See [local anchors](docs/trust-anchors.md).
 Related operator guides: [encrypted collection recovery](docs/encrypted-recovery.md)
 and [signed revocation](docs/signed-revocation.md).
+
+### 0.9.3 — unreleased Studio work
+
+The working tree adds a local Studio Start guide, Overview dashboard, Inspector and Trust Center alongside the
+existing Library and Inbox. Inspector is an explicit read-only search; Trust's summary does not verify signatures
+until an explicit full verification. Studio does not detect client connections or run backups. The standalone
+macOS app does not install a CLI or Node on the operator's PATH; terminal actions need separate tools. These
+changes remain under review, not a release or independent security audit; see [Studio](docs/studio.md).
 
 ## What's new in 0.9.0
 
@@ -593,7 +621,10 @@ npm run demo:scenarios
 npm run eval -- --check
 npm run build
 npm run check
+npm run check:release-local
 ```
+
+`npm run check:release-local` runs ten local checks and prints a JSON report; it does not install, publish or deploy.
 
 The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
 runs on Ubuntu with Node 22.22.2: native and workerd tests, the SDK
@@ -615,7 +646,8 @@ The service can read stored data; there is no end-to-end encryption. Content an
 AI app reads may reach its model provider. Versions, deletion, purge and export
 are available. [Offline recovery](docs/recovery.md) covers one collection and its
 reindexing work, with explicit limits. An optional [encrypted D1 snapshot command](docs/backup.md) supports operator
-scheduling; no backup job is installed automatically. D1 recovery into a fresh
+scheduling; no backup job is installed automatically. Local upgrade and rollback are covered by the
+[operator checklist](docs/backup.md#upgrading-and-rolling-back-a-local-installation). D1 recovery into a fresh
 cloud database has been checked separately from full-service recovery, which
 remains unqualified.
 Approved facts can still carry prompt injection into a reading app. The tests

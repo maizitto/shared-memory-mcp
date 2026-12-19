@@ -157,4 +157,8 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
   - `npm run eval:abstention` (report onesto riproducibile su Holdout v2 + v3)
   - `npm run build`
   - `npm run check`
+  - `npm run check:package`
+  - `npm run check:release-local`
+  - `npm run evaluate:retrieval`
   - `npm pack --dry-run`
+- [ ] Test pre-release 1.0 dell'operatore (vedi docs/verification.md)

@@ -7,6 +7,12 @@ created Cloudflare account or an independent reader following the guide. Those
 setup paths, production capacity and cost qualification remain unverified. The
 development machine's existing service is not a deployment target. Use fictional text for the first rehearsal.
 
+Run this guide from the root of a source checkout with its development dependencies
+available. The npm archive does not include the `scripts/` operator tools: its
+`npm run init`, `doctor` and `client` commands cannot run from the extracted archive
+or the standalone macOS app. Installing the local `shared-memory` CLI separately
+does not provide these cloud operator scripts.
+
 ## 1. Verify locally
 
 Use Node 22.22.x, run the README commands, and inspect the disabled template.

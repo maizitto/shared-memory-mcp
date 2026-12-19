@@ -43,6 +43,17 @@ separately. A pin does not keep a key usable beyond a revocation cutoff, nor
 does revocation erase a pin or invalidate earlier receipts that still verify
 under the revocation policy.
 
+A matching pin confirms the key's identity, not when it signed. `sequence`
+revocation uses a captured per-collection sequence cutoff and chain hash.
+`legacy_time` instead uses the signing time declared by the signer (`signed_at_ms`),
+not an independently verified timestamp. A pre-revocation signature can remain
+historically verifiable, but the revoked key is not currently trusted:
+`trusted` and `trusted_anchored` remain false even with a matching pin. Advisory
+reads label this distinction; strict operational reads withhold the record.
+Pinning does not upgrade legacy time-based revocation to sequence protection.
+No sequence cutoff is inferred from local time. Trust Center shows this
+distinction without reading local pins.
+
 ## Path requirements and serve startup
 
 File-backed local anchors require a canonical, symlink-free path hierarchy:
@@ -113,7 +124,8 @@ MCP runtime publishes only `matched`, `absent`, `mismatch`, `error`, or
 `not_checked` with the corresponding boolean; provider exceptions and unknown
 or inconsistent results map to `error` without error text, paths, or local
 instance information. A missing or unreadable pin does not itself make an
-otherwise verified signature fail strict attestation. `trusted_anchored`
+otherwise active-key verified signature fail strict attestation. A legacy-time
+revoked key is withheld in strict mode regardless of pin state. `trusted_anchored`
 is `trusted && anchored` and does not override `trusted`.
 
 The adapter supplies `databaseIsCurrent(db)` and `recheck(binding, db)` as

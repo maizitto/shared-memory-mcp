@@ -203,12 +203,35 @@ Worker route or change to `src/memory/sync.mjs`.
   `evaluateSignedRevocationImport(db, principal, declaration, options)` never
   writes and reports `decision_only: true`, `verified`, `would_update`, the verifier
   result and effective cutoff. `applySignedRevocationImport(...)` persists only when
-  the declaration is authoritative, reconciled and safely representable, under a
-  local SQLite `BEGIN IMMEDIATE` write lock: after every provider/state await it
-  rechecks the trusted provider and complete local snapshot, re-runs the verifier
-  against the locked snapshot, rechecks the snapshot once more after WebCrypto and
-  applies a conditional monotonic update. Any concurrent change throws
-  `SIGNED_REVOCATION_STATE_CHANGED` and rolls back.
+  the declaration is authoritative, reconciled and safely representable.
+  **R4 preparation/verification first:** authorization, declaration cloning, clock,
+  one coherent synchronous read of the verifier-relevant rows, chain verification,
+  trust-provider sampling, the pure WebCrypto verifier and declaration digest all run
+  before any import write transaction. The trust provider is resampled once more
+  before persistence and the current grant/principal is recaptured outside the lock;
+  normalized trust and authorization views are compared fail closed. No caller
+  object is frozen; no third-party getter, provider callback, WebCrypto call or
+  `await` executes inside the import transaction.
+  **R4 same-handle synchronous critical section:** the final phase runs on the
+  caller's existing authorized native SQLite handle (file and `:memory:` alike;
+  nothing is reopened by path) as one synchronous block. If the caller's handle
+  already has a transaction open, both entry points fail closed with
+  `SIGNED_REVOCATION_TRANSACTION_ACTIVE` before touching it; every await is followed
+  by a transaction check before the next read, prepare or batch, and the import
+  never nests a transaction nor rolls back the caller's transaction. Its own
+  `BEGIN IMMEDIATE` checks a SQLite state fence (`PRAGMA main.data_version`,
+  `total_changes()` and `PRAGMA main.schema_version`) captured before preparation
+  and fails closed with `SIGNED_REVOCATION_STATE_CHANGED` on any mismatch (other
+  connection commits, same-handle DML, schema changes), including when another WAL
+  reader still holds an older snapshot. On a matching fence it revalidates the plain
+  internal grant/trust/declaration/clock/effective values, applies the conditional
+  monotonic update, creates the audit table if needed, inserts the audit row and
+  commits; any mismatch or write error rolls back only its own transaction
+  (`SIGNED_REVOCATION_STATE_CHANGED` for counter checks, the original SQLite error
+  otherwise). The fence avoids re-reading or serializing the full history under the
+  write lock: the lock covers only constant-size fence reads, the `UPDATE`, audit
+  DDL/`INSERT` and `COMMIT`. The preparation read itself is one short synchronous
+  read transaction outside the write lock; provider awaits keep other writers free.
 - **Native persistence when safely representable:** no new local table is added.
   Persistence applies only when the revoked key is already locally sequence-revoked
   **and** has a native threshold for this exact collection. A stricter declaration
@@ -234,6 +257,42 @@ Worker route or change to `src/memory/sync.mjs`.
 
 ### Limits and gaps of G2
 
+- **Same native handle, synchronous critical section (no path reopen).** R4 never
+  opens a second SQLite connection by path: the same native handle already
+  authorized for a file or `:memory:` database is used, avoiding path
+  substitution/creation, read-only handle mismatches and different PRAGMAs. The
+  import does not hold a write lock across provider or verification awaits, so
+  other connections (and operations on the same handle during those awaits) can
+  write; the fence then rejects the import fail closed. During the final
+  synchronous section the JavaScript thread cannot interleave other operations on
+  that handle; other connections see normal SQLite locking for the brief
+  fence/UPDATE/audit transaction, and WAL readers continue to see committed
+  snapshots. A caller transaction already active at entry or started during an
+  await is detected and left untouched (no savepoint, no nested `BEGIN`, no
+  caller `ROLLBACK`). If the handle is read-only or lacks the native SQLite
+  surface (`raw.prepare/exec/isTransaction`), the import fails closed.
+- **Fence scope and limits.** The SQLite fence detects committed DML/DDL from
+  other connections via `main.data_version`, same-handle row changes via
+  `total_changes()` and schema changes via `schema_version`; it is checked inside
+  `BEGIN IMMEDIATE` with no lingering read snapshot, so an old WAL reader on
+  another connection does not bypass it. It is not tamper-proof against direct
+  file edits, `PRAGMA writable_schema` abuse or a same-OS-user process that
+  controls the database/keystore (the existing local threat model); on a backend
+  without these SQLite counters the exact full-snapshot comparison under lock
+  would have to be restored at its larger lock cost. A failed import rolls back
+  only its own transaction and releases its lock. This contract does not add a
+  CLI or a server endpoint.
+- **External trust sampling window.** Anchor/authorization trust is sampled by the
+  injected provider twice outside any import transaction (preparation and
+  resampling) and compared as a normalized plain value before the synchronous
+  commit. Because no third-party callback is allowed under the SQLite lock, a
+  concurrent change to an external trust store after the final provider sample
+  returns and before the commit cannot be observed by this module; a provider
+  that needs a stronger guarantee must expose a versioned/synchronous snapshot or
+  integrate outside this offline call. Caller principal/grant is recaptured after
+  all awaits and only its plain view is compared under the lock; getters run
+  outside the lock and a getter that opens a transaction or writes is rejected
+  fail closed.
 - A declaration cannot create a new native revocation for a previously unrevoked or
   `legacy_time` key, nor extend a revocation to another collection: those operations
   are explicitly refused rather than half-represented. A future owner-authorized
@@ -281,11 +340,37 @@ cutoff verified/unverifiable/conflicting on the trusted prefix, genesis cutoff,
 pure/no-mutation and Worker-safe source constraints.
 
 `test/memory/signed-revocation-import.test.mjs` exercises two fictional SQLite file
-replicas plus a divergent replica: explicit offline JSON declaration transport,
-read-only evaluation, native threshold tightening under lock with replay
-idempotence, reopening the target database, sync rejection of a backdated signature
-by the revoked key, provider rechecks, reduced/read-only grants, an unrelated third
-collection and key rows/revocation markers left untouched, self-revocation refusal,
-and fail-closed handling of unrepresentable states, malformed providers, missing
+replicas plus a divergent replica and deterministic multi-connection cases: a
+provider suspended on its second sample while another connection commits freely
+(writer not blocked and import rejected by the fence), a WAL reader with an older
+snapshot not bypassing the fence, a native trigger write error rolling back only
+the import transaction with caller handle left transaction-free, exact replay with
+one audit row and no writes, caller transactions started during either provider
+await and refused without nesting/rollback, a caller write committed on the same
+handle during an await rejected via the fence, mutable principal/grant rejection,
+getter/provider checks that never run under the lock, no freezing of caller
+objects, memory fallback with an active caller transaction refused, explicit
+offline JSON declaration transport, read-only evaluation, native threshold
+tightening with audit rollback, reopening the target database, sync rejection of a
+backdated signature by the revoked key, reduced/read-only grants, unrelated third
+collection and key rows/revocation markers untouched, self-revocation refusal, and
+fail-closed handling of unrepresentable states, malformed providers, missing
 thresholds, conflicts and unreconciled cutoffs. No real data, network, Worker route
-or hardware was exercised.
+or hardware was exercised; evidence is native SQLite under Node 22.22.2 with
+fictional fixtures.
+## Local import provenance audit
+
+When an offline signed revocation import actually tightens a representable local
+sequence threshold, the local SQLite import transaction also records an additive
+`memory_signed_revocation_import_audit` row. It contains the SHA-256 digest of
+the verified declaration's canonical signed input, owner/collection and key
+references, the applied cutoff and local application time. It does not store the
+declaration payload, signature or private material. Preview, rejection, replay
+and failed imports do not leave audit rows; an audit-write failure rolls back
+the threshold update. The table is created lazily by the effective import.
+
+This is local bookkeeping only. It is not signed, externally witnessed or
+independent evidence that the declaration was valid or applied; an actor able to
+modify the local database can alter or remove it. Verification and trust
+decisions continue to come from the signed declaration and configured local
+trust provider, not this audit table.

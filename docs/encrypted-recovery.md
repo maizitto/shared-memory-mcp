@@ -68,19 +68,28 @@ before JSON parsing or target writes.
 
 ## Terminal prompt and secret handling
 
-The passphrase is read only from an interactive TTY using a raw no-echo prompt:
+Recovery requires a terminal on stdin **and** stderr. Stderr carries the raw,
+no-echo prompts; stdout can be redirected or piped to capture JSON without
+prompt text. If either terminal is unavailable, the command refuses with
+`RECOVERY_TTY_REQUIRED`. It never sends prompts to a file or pipe.
 
-- creation asks `New recovery passphrase` and `Repeat recovery passphrase` and
-  refuses an empty, cancelled or mismatched entry (`RECOVERY_PASSPHRASE_REQUIRED`,
-  `RECOVERY_PASSPHRASE_CANCELLED`, `RECOVERY_PASSPHRASE_MISMATCH`);
-- restore and verify prompt once for `Recovery passphrase`;
+- For **new interactive backups only**, choose a long, unique passphrase of at
+  least **12 Unicode code points**, not only whitespace
+  (`RECOVERY_PASSPHRASE_POLICY`). Confirm the exact same entry. Empty, cancelled
+  or mismatched entries are refused.
+- Restore and verify still accept existing v1 passphrases without the creation
+  rules, including short ones. No normalization or trimming is applied:
+  leading and trailing spaces and differently encoded Unicode forms are
+  significant. Input can span UTF-8 reads; Backspace removes one code point,
+  not necessarily a whole visible character.
 - there is no passphrase option on the command line and no environment-variable
   fallback (extra options are refused as `RECOVERY_USAGE`, and passphrase-like
-  environment variables are ignored); non-interactive use fails with
-  `RECOVERY_TTY_REQUIRED`;
+  environment variables are ignored);
 - the secret is never written to stdout/stderr, logs, the archive or the target;
-  the CLI emits only JSON metadata or a JSON error code. The prompt does not echo
-  typed characters, including after cancellation.
+  stdout contains only JSON metadata on success. Errors are JSON on stderr.
+  Ctrl+C, Ctrl+D, EOF or a terminal read error all leave the prompt without
+  echoing the entry and restore the terminal mode if the terminal is still
+  available.
 
 ## File and target behavior
 
@@ -136,7 +145,7 @@ Limits and trust boundaries:
   keys/trust signals when archive provenance matters; this is the same distinction
   as the external trusted key/fingerprint required by the explicit N5 legacy
   migration. No key pinning or automatic trust-on-first-use is added here.
-- Passphrase strength is the operator's responsibility; an offline attacker can
+- The interactive creation minimum is not a strength guarantee; an offline attacker can
   guess weak passphrases using the fixed scrypt cost. The v1 container deliberately
   has one fixed KDF profile: stronger future profiles require a new container
   version and explicit migration, not silent parameter changes. There is no
