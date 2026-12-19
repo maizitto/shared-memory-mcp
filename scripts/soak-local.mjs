@@ -24,6 +24,9 @@ function options(args) {
     seen.add(key);
     result[key === '--cycles' ? 'cycles' : 'timeoutMs'] = Number(value);
   }
+  // Without an explicit --timeout-ms, scale the run budget with the cycle count (60 ms per
+  // cycle, at least 180 s): 10,000 cycles took 195-260 s on local machines, above a flat 180 s.
+  if (!seen.has('--timeout-ms')) result.timeoutMs = Math.max(180000, result.cycles * 60);
   if (!Number.isSafeInteger(result.cycles) || result.cycles < 1 || result.cycles > 10000 ||
       !Number.isSafeInteger(result.timeoutMs) || result.timeoutMs < 1000 || result.timeoutMs > 3600000)
     throw new Error('Options outside permitted bounds.');
