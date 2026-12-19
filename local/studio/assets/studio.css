@@ -91,14 +91,16 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .site-nav a:hover { background: var(--wash); }
 .site-nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
 .site-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
-.theme-picker { width: 104px; min-width: 0; }
-.theme-picker select { min-height: 44px; padding: 8px 34px 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
-.theme-picker .select-wrap .select-chevron { right: 10px; }
+.theme-picker, .language-picker .select-wrap { width: 112px; min-width: 0; flex: 0 0 auto; }
+.theme-picker select, .language-picker select { min-height: 44px; padding: 8px 34px 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.theme-picker .select-wrap .select-chevron, .language-picker .select-wrap .select-chevron { right: 10px; }
+/* Header buttons keep their labels on one line: the body allows breaking anywhere. */
+.site-actions .button, .site-actions button { flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; }
+.site-actions kbd { border-color: var(--line); background: transparent; }
 /* Header controls stay clickable without accidental text selection on rapid clicks. */
-.site-nav a, .site-actions, .site-actions button, .site-actions kbd, .theme-picker select { -webkit-user-select: none; user-select: none; }
+.site-nav a, .site-actions, .site-actions button, .site-actions kbd, .theme-picker select, .language-picker select { -webkit-user-select: none; user-select: none; }
 .site-actions form { margin: 0; }
-.language-picker { display: flex; align-items: center; gap: 4px; }
-.language-picker select { min-height: 44px; max-width: 112px; padding: 8px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.language-picker { display: flex; align-items: center; gap: 8px; }
 
 .page { max-width: 64rem; margin: 0 auto; padding: 32px 24px 64px; min-width: 0; }
 .page:focus { outline: none; }

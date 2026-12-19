@@ -78,8 +78,9 @@ test('light and dark tokens pass WCAG contrast for text, buttons, pills and dang
 });
 
 test('theme selector CSS is compact, fixed-width and header controls do not select text', () => {
-  assert.match(css, /\.theme-picker \{[^}]*width: 104px;/);
-  assert.match(css, /\.theme-picker select \{[^}]*min-height: 44px;/);
+  assert.match(css, /\.theme-picker, \.language-picker \.select-wrap \{[^}]*width: 112px;/);
+  assert.match(css, /\.theme-picker select, \.language-picker select \{[^}]*min-height: 44px;/);
+  assert.match(css, /\.site-actions \.button, \.site-actions button \{[^}]*white-space: nowrap;[^}]*overflow-wrap: normal;/);
   assert.match(css, /\.site-actions \{[^}]*flex-wrap: wrap;/);
   assert.match(css, /\.site-nav a, \.site-actions[^{]*\{[^}]*-webkit-user-select: none;[^}]*user-select: none;/);
   assert.match(css, /\.pill-pending \{[^}]*background: var\(--accent\);[^}]*color: var\(--on-accent\);/);
