@@ -82,6 +82,8 @@ test('theme selector CSS is compact, fixed-width and header controls do not sele
   assert.match(css, /\.theme-picker select, \.language-picker select \{[^}]*min-height: 44px;/);
   assert.match(css, /\.site-actions \.button, \.site-actions button \{[^}]*white-space: nowrap;[^}]*overflow-wrap: normal;/);
   assert.match(css, /\.site-actions \{[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.site-header \{[^}]*display: grid;[^}]*grid-template-areas: "brand actions" "nav nav";/);
+  assert.match(css, /@media \(max-width: 960px\) \{\s*\.site-header \{[^}]*grid-template-areas: "brand" "actions" "nav";/);
   assert.match(css, /\.site-nav a, \.site-actions[^{]*\{[^}]*-webkit-user-select: none;[^}]*user-select: none;/);
   assert.match(css, /\.pill-pending \{[^}]*background: var\(--accent\);[^}]*color: var\(--on-accent\);/);
 });

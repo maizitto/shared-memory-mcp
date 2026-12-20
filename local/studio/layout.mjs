@@ -111,7 +111,6 @@ export function renderPage({ title, section, csrf, index, heading, description, 
 <a class="skip-link" href="#main">${language === 'it' ? 'Vai al contenuto' : 'Skip to content'}</a>
 <header class="site-header">
   <div class="brand"><span class="brand-name">Memory Studio<i>.</i></span><span class="eyebrow">${it ? 'Solo locale' : 'Local only'} · 127.0.0.1</span></div>
-  <nav class="site-nav" aria-label="${it ? 'Principale' : 'Main'}"><ul>${items}</ul></nav>
   <div class="site-actions">
     <div class="theme-picker">
       <label class="visually-hidden" for="theme-select">${it ? 'Tema' : 'Theme'}</label>
@@ -122,6 +121,7 @@ export function renderPage({ title, section, csrf, index, heading, description, 
     ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Blocca la firma' : 'Block signing'}</button></form>` : ''}
     ${nativeWrapper ? '' : `<form method="post" action="/close">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Fatto (chiudi il server)' : 'Done (close server)'}</button></form>`}
   </div>
+  <nav class="site-nav" aria-label="${it ? 'Principale' : 'Main'}"><ul>${items}</ul></nav>
 </header>
 <main id="main" class="page" tabindex="-1">
   <header class="page-heading">
