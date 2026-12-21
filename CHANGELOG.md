@@ -3,6 +3,15 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## Unreleased
+
+- `import <file.md> --workspace <dir>` (opt-in) attaches `file_exists` evidence that is true at import time: the single lockfile of the one package manager a note names, and existing files it mentions in backticks.
+- `context --workspace <dir>` (opt-in) warns about included facts whose evidence no longer holds, and lists what could not be checked. Advisory only: facts are not changed or hidden.
+- `config claude-code-hook --workspace <dir>` prints a per-project hook with an absolute workspace path.
+- Re-importing a note that was already proposed with another line number or on another day now reports it as already known instead of failing with `IDEMPOTENCY_CONFLICT`; a note that ever carried evidence also counts as already known. Both apply to the CLI and Studio import.
+- `file_exists` evidence now works for files over 1 MiB, such as large lockfiles. The limit still applies to evidence that reads content.
+- Limits: only lockfiles and existing files are checked; the meaning of a note is not understood.
+
 ## [1.0.1](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.1) — 2026-12-21
 
 - `config <client>` also works through `npx -y github:maizitto/shared-memory-mcp config <client>`. The package is not published on npm.

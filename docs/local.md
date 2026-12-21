@@ -116,6 +116,43 @@ it is idempotent. The importer is a writer like any assistant: text in the file,
 data in a proposal you review. Markdown export holds approved, current facts only and is for reading; the JSON export is
 the backup.
 
+### Notes that notice when the project changed
+
+Opt-in, for one project at a time:
+
+```sh
+node bin/shared-memory.mjs import /path/to/aurora/CLAUDE.md --collection aurora --workspace /path/to/aurora
+node bin/shared-memory.mjs review --collection aurora
+node bin/shared-memory.mjs config claude-code-hook --collection aurora --workspace /path/to/aurora
+```
+
+`import --workspace` attaches evidence (`file_exists` witnesses, shown in review) only when it is true at import time:
+
+- The note names exactly one of `pnpm`, `yarn`, `npm` or `bun`, contains no negation or comparison (such as never, not,
+  don't, instead of, rather than, avoid, non, mai, invece, evita), and that manager's lockfile is at the workspace root
+  while no other manager's lockfile is. `package.json` is not read.
+- A path in backticks is an existing regular file inside the workspace (at most 4 per note). Globs, URLs, commands,
+  absolute paths, `..` and symlinks leaving the workspace are skipped.
+
+The output says how many proposals carry evidence. Re-importing is safe: a note already approved without evidence gets one update proposal that
+adds it; approved evidence, owner edits and deletions are never replaced, only reported; a waiting proposal that
+differs must be rejected first.
+
+`context --workspace <dir>` checks the evidence of the facts it includes and appends a warning for each file that is
+gone (fact ID, version, path: "the project may have changed: check before relying on this"). Evidence that cannot be
+checked is listed as "not checked". Facts are never changed or hidden, but warnings count against `--budget`, so fewer
+facts may fit.
+
+Editing a fact's text with `set`, the review editor or Studio keeps its evidence, so the warning stays even when the new
+text is right. To clear it, approve an update from an assistant (`propose_fact`) that carries no `witnesses`, then review it.
+
+The hook writes the workspace as an absolute path; add it to that project's `.claude/settings.json`.
+Use one collection per project: paths are relative to one folder, so a shared collection gives false warnings.
+
+Limits: this looks only at lockfiles and at files that exist. It does not understand what a note means, a file that
+still exists says nothing about its content, no warning is not proof that a note is current, and the warnings are
+advisory only.
+
 ## Search
 
 Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required. If strict word matching finds nothing, up to three results that match only some of the words are returned, marked as partial: check them before relying on them. Word search does not handle paraphrases or other languages well; embeddings help with both.

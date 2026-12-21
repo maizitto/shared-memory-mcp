@@ -2,7 +2,8 @@
 import { currentRows } from '../src/memory/ledger.mjs';
 import { diagnoseCollection, DEFAULT_STALE_DAYS, DEFAULT_EXPIRING_DAYS } from '../src/memory/living.mjs';
 import { getMemoryChanges } from '../src/memory/changes.mjs';
-import { buildMemoryContext, DEFAULT_BUDGET_TOKENS } from '../src/memory/context.mjs';
+import { buildMemoryContext, DEFAULT_BUDGET_TOKENS, estimateTokens } from '../src/memory/context.mjs';
+import { workspaceWarnings } from './auto-evidence.mjs';
 import { createLocalContext, resolveLocalAttestationMode } from './runtime.mjs';
 import { evaluateCollectionWorkspaceWitnesses } from './witnesses.mjs';
 import { getUsageReport } from './usage.mjs';
@@ -170,7 +171,24 @@ export function changesText(results) {
   return out.join('\n');
 }
 
-export async function runContext(db, principal, collection, { topic = '', budget = DEFAULT_BUDGET_TOKENS, ...options } = {}) {
-  const base = createLocalContext(db, { collections: [collection], ...options });
-  return buildMemoryContext({ ...base, principal }, { collection, topic, budget });
+export async function runContext(db, principal, collection, { topic = '', budget = DEFAULT_BUDGET_TOKENS, workspaceDir, ...options } = {}) {
+  const ctx = { ...createLocalContext(db, { collections: [collection], ...options }), principal };
+  if (workspaceDir === undefined) return buildMemoryContext(ctx, { collection, topic, budget });
+  // Warnings count against the same budget: find the largest fact budget whose text plus warnings still fits.
+  const attempt = async target => {
+    const seen = new Map();
+    const out = await buildMemoryContext(ctx, { collection, topic, budget: target }, { observeFact: fact => seen.set(fact.id, fact) });
+    const warnings = await workspaceWarnings(out.stats.included.map(id => seen.get(id)), { workspaceDir });
+    const text = out.text.replace(`Budget ~${target} estimated`, `Budget ~${budget} estimated`) + warnings;
+    const tokens = estimateTokens(text);
+    return { ...out, text, stats: { ...out.stats, budget, estimated_tokens: tokens, within_budget: tokens <= budget } };
+  };
+  let best = await attempt(budget);
+  if (best.stats.within_budget) return best;
+  best = await attempt(0);
+  for (let low = 1, high = budget - 1; low <= high;) {
+    const middle = (low + high) >> 1, next = await attempt(middle);
+    if (next.stats.within_budget) { best = next; low = middle + 1; } else high = middle - 1;
+  }
+  return best;
 }

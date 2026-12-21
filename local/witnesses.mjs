@@ -136,8 +136,9 @@ export async function evaluateWorkspaceWitness(witness, { workspaceDir } = {}) {
 		handle = await open(resolvedPath, flags);
 		const info = await handle.stat();
 		if (!info.isFile()) return drifted('NOT_A_REGULAR_FILE');
-		if (info.size > MAX_WITNESS_FILE_BYTES) return unverifiable('FILE_TOO_LARGE');
+		// Existence needs no content, so the read limit does not apply: real lockfiles often exceed it.
 		if (kind === 'file_exists') return ok();
+		if (info.size > MAX_WITNESS_FILE_BYTES) return unverifiable('FILE_TOO_LARGE');
 		const chunks = [];
 		let total = 0;
 		const scratch = Buffer.allocUnsafe(64 * 1024);

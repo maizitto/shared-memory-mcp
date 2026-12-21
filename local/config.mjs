@@ -43,13 +43,16 @@ export function reviewCommand({ binPath, execPath, database, collection, keysDir
 export const CONTEXT_HOOK_BUDGET = 1500;
 
 /** A Claude Code settings.json snippet that loads approved facts when a session starts. Printed only, never written. */
-export function claudeCodeHookConfig({ execPath, binPath, database, collection } = {}) {
+export function claudeCodeHookConfig({ execPath, binPath, database, collection, workspace } = {}) {
   const { command, prefix } = launcher({ execPath, binPath });
   const db = database ? ['--db', database === ':memory:' ? database : resolve(database)] : [];
+  // Witness paths are relative to one project, so the workspace is written as an absolute path.
+  const project = workspace ? ['--workspace', resolve(workspace)] : [];
   // One hook per collection, always named: "context" serves a single collection.
   const hooks = (collection ? parseCollections(collection) : [DEFAULT_COLLECTION]).map(name => ({ type: 'command',
-    command: shellCommand([command, ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name]) }));
-  return { title: 'Claude Code: merge into ~/.claude/settings.json (all projects) or .claude/settings.json (one project)',
+    command: shellCommand([command, ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name, ...project]) }));
+  return { title: workspace ? "Claude Code: merge into this project's .claude/settings.json (the workspace check is for one project)"
+      : 'Claude Code: merge into ~/.claude/settings.json (all projects) or .claude/settings.json (one project)',
     text: JSON.stringify({ hooks: { SessionStart: [{ hooks }] } }, null, 2) };
 }
 

@@ -137,13 +137,12 @@ test('symlinks escaping the workspace are refused, inside symlinks still resolve
 	assert.equal(inside.status, 'ok');
 });
 
-test('files larger than 1 MiB are unverifiable', async () => {
+test('files larger than 1 MiB are unverifiable when their content is needed', async () => {
 	await writeFile(join(workspace, 'big.txt'), Buffer.alloc(MAX_WITNESS_FILE_BYTES + 1, 0x61));
 	const result = await evaluateWorkspaceWitness({ kind: 'file_sha256', path: 'big.txt', sha256: 'a'.repeat(64) }, { workspaceDir: workspace });
 	assert.deepEqual(result, { kind: 'file_sha256', path: 'big.txt', status: 'unverifiable', reason: 'FILE_TOO_LARGE' });
 	const exists = await evaluateWorkspaceWitness({ kind: 'file_exists', path: 'big.txt' }, { workspaceDir: workspace });
-	assert.equal(exists.status, 'unverifiable');
-	assert.equal(exists.reason, 'FILE_TOO_LARGE');
+	assert.deepEqual(exists, { kind: 'file_exists', path: 'big.txt', status: 'ok' }, 'existence does not read the file');
 });
 
 test('directories and special files are reported as not regular files', async () => {

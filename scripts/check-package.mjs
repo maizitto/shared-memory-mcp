@@ -54,7 +54,7 @@ function trackedRuntimeFiles(root) {
 // Static fallback mirrors the tracked runtime inventory for source archives without Git metadata.
 const RUNTIME_FILES_WITHOUT_GIT = Object.freeze([
   'bin/shared-memory.mjs',
-  'local/anchor-operator.mjs', 'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs',
+  'local/anchor-operator.mjs', 'local/auto-evidence.mjs', 'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs',
   'local/git-ledger.mjs', 'local/import.mjs', 'local/instructions.mjs', 'local/keys.mjs', 'local/living.mjs',
   'local/markdown.mjs', 'local/ollama.mjs', 'local/presence-signer.mjs', 'local/recovery-encrypted.mjs',
   'local/review.mjs', 'local/runtime.mjs', 'local/sign-now.mjs', 'local/signed-revocation-import.mjs',

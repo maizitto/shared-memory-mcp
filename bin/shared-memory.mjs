@@ -235,12 +235,12 @@ Commands
   instructions         Block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   ui [--no-open]       Memory Studio, a local browser UI (needs a terminal)
   review [--all|--web] Approve, edit or reject what assistants proposed (needs a terminal)
-  import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
+  import <file.md> [--workspace <dir>]  Turn markdown into proposals to review (nothing saved yet)
   facts                List approved facts
   search <query>       Find approved facts by ID or words
   set <id> <text> [--source <text>] [--links <json>]  Save or update a fact (needs a terminal)
   history <id>         Show every saved version of a fact
-  context [--topic <t>] [--budget N]  Print a memory block for an assistant
+  context [--topic <t>] [--budget N] [--workspace <dir>]  Print a memory block for an assistant
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
   self-test [--json]   Local preflight in memory; never opens your data
@@ -265,7 +265,9 @@ Commands
   ui                   Open Memory Studio, a local browser UI on 127.0.0.1 for library, inbox, health, activity, context and settings (needs a terminal)
   set <id> <text>      Save or update a fact directly from your terminal (needs a terminal)
   history <id>         Show every saved version of a fact
-  import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
+  import <file.md> [--workspace <dir>]
+                       Turn a markdown file into proposals to review (nothing is saved yet); with --workspace,
+                       attach file_exists evidence from lockfiles and backticked files that exist there
   facts                List approved facts
   search <query>       Find approved facts by ID or words (hybrid semantic + BM25 with --ollama)
   reindex              Build or refresh local vector embeddings via Ollama
@@ -292,8 +294,9 @@ Commands
   git import --in <file> [--collection <name>] [--json]
                        Propose ledger changes for owner review (never writes approved facts directly)
   changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
-  context [--topic <t>] [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens;
-                       without --topic, the approved facts
+  context [--topic <t>] [--budget N] [--workspace <dir>]  Print a memory block for an assistant, whole facts within
+                       ~N estimated tokens; without --topic, the approved facts; with --workspace, warn about
+                       evidence that no longer holds there (advisory)
   purge <fact-id>      Erase a fact for good (needs a terminal)
   sign-now <request-id> | --fact <fact-id> --version <n> | --proposal <proposal-id> [--collection <name>]
                        Attest ONE existing committed non-attested receipt with a local file key (interactive terminal
@@ -333,6 +336,7 @@ Options
   --stale-days <n>     doctor: facts unconfirmed for n days are possibly stale (default 180)
   --expiring-days <n>  doctor: expiring within n days (default 14)
   --workspace <dir>    doctor / verify-evidence: local workspace folder for witness evaluation (default current directory)
+                       import / context / config claude-code-hook: the project folder, opt-in (no default)
   --usage              doctor: include local usage telemetry and dead-memory findings
   --unused-days <n>    doctor --usage: a fact unused for n days is cold (default 90)
   --at <ISO>           as-of: validity instant (ISO 8601 date or date-time)
@@ -939,7 +943,7 @@ async function context() {
     if (!values.topic && !cols.length) cols = [DEFAULT_COLLECTION];
     if (cols.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
     const useOllama = Boolean(ollamaModel);
-    const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, ollamaModel: useOllama ? ollamaModel : undefined, ollamaHost, allowRemoteOllama });
+    const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, workspaceDir: values.workspace, ollamaModel: useOllama ? ollamaModel : undefined, ollamaHost, allowRemoteOllama });
     console.log(out.text);
     if (out.stats) console.error(`~${out.stats.estimated_tokens} of ${out.stats.budget} estimated tokens (characters/4); included ${out.stats.included.length} of ${out.stats.candidates}, omitted ${out.stats.omitted_for_budget.length}, repeated ${out.stats.deduplicated.length}.`);
   } finally { db.close(); }
@@ -1303,12 +1307,14 @@ async function exportAll() {
 }
 
 async function importFile(file) {
-  if (!file) { console.error('Usage: shared-memory import <file.md>'); process.exit(2); }
+  if (!file) { console.error('Usage: shared-memory import <file.md> [--workspace <dir>]'); process.exit(2); }
   const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
-    const result = await importMarkdown(db, await readFile(file, 'utf8'), { name: basename(file), collection: col });
+    const result = await importMarkdown(db, await readFile(file, 'utf8'), { name: basename(file), collection: col, workspaceDir: values.workspace });
     console.log(`${result.proposed} proposal(s) created, ${result.already_known} already known.`);
+    if (result.with_evidence !== undefined) console.log(`${result.with_evidence} proposal(s) carry workspace evidence.`);
+    for (const note of result.notes ?? []) console.log(`not proposed ${note.fact_id} (${note.source}): ${note.reason}`);
     for (const skip of result.skipped) console.log(`skipped${skip.line ? ` line ${skip.line}` : ''}: ${skip.reason}`);
     if (result.proposed) console.log(nothingSavedText(col));
   } finally { db.close(); }
@@ -1368,7 +1374,9 @@ try {
     case 'config': {
       if (!rest[0]) { console.error(`Usage: shared-memory config <${[...CLIENTS, 'claude-code-hook'].join('|')}>`); process.exit(2); }
       if (rest[0] === 'claude-code-hook') {
-        const hook = claudeCodeHookConfig({ database: values.db, collection: values.collection });
+        const hook = claudeCodeHookConfig({ database: values.db, collection: values.collection, workspace: values.workspace });
+        // stderr, so that stdout stays the snippet.
+        if (values.workspace && !values.collection) console.error(`Note: evidence paths belong to one project, so a shared collection holding several projects gives false warnings. Use a collection for this project: add --collection <name> here and to "import".`);
         console.log(`# ${hook.title}\n${hook.text}`); break;
       }
       const { title, text } = clientConfig(rest[0], {

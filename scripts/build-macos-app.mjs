@@ -43,7 +43,7 @@ export const NODE_DISTRIBUTIONS = {
 export const RUNTIME_FILES = [
   'bin/shared-memory.mjs',
   'local/anchor-operator.mjs', 'local/trust-anchors.mjs',
-  'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs', 'local/git-ledger.mjs', 'local/import.mjs',
+  'local/auto-evidence.mjs', 'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs', 'local/git-ledger.mjs', 'local/import.mjs',
   'local/instructions.mjs', 'local/keys.mjs', 'local/living.mjs',
   'local/markdown.mjs', 'local/ollama.mjs', 'local/review.mjs', 'local/runtime.mjs', 'local/status.mjs',
   'local/stdio.mjs', 'local/sync.mjs', 'local/signing-trace.mjs', 'local/signer-session.mjs', 'local/sign-now.mjs', 'local/presence-signer.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
