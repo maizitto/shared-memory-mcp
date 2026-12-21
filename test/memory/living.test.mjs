@@ -327,5 +327,5 @@ test('context CLI prints whole facts and the estimate', async () => {
 
 test('tools/list advertises get_memory_changes (same handler as the cloud Worker)', async () => {
   assert.ok((await rpc('tools/list', {})).result.tools.some(t => t.name === 'get_memory_changes'));
-  assert.equal((await rpc('initialize', {})).result.serverInfo.version, '1.0.1');
+  assert.equal((await rpc('initialize', {})).result.serverInfo.version, '1.1.0');
 });

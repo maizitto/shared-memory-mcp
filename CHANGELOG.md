@@ -3,7 +3,7 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
-## Unreleased
+## [1.1.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.1.0) — 2026-12-21
 
 - `import <file.md> --workspace <dir>` (opt-in) attaches `file_exists` evidence that is true at import time: the single lockfile of the one package manager a note names, and existing files it mentions in backticks.
 - `context --workspace <dir>` (opt-in) warns about included facts whose evidence no longer holds, and lists what could not be checked. Advisory only: facts are not changed or hidden.
