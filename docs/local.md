@@ -57,6 +57,7 @@ For a file-backed database, `serve` coordinates local trust anchors with attesta
 - **Effective `off`** (explicit `--attestation off` / `SHARED_MEMORY_ATTESTATION=off`, or the default when no keys or attestations are configured): if anchor checks are the only obstacle (an unsafe path such as a `0775` ancestor or a `0755` keys folder, or a platform without `process.geteuid`), `serve` starts without anchors, prints a warning on stderr naming the path and expected requirement, and keeps stdout JSON-RPC only. `trusted_anchored` can never be true.
 - **`advisory` / `strict`** (explicit, or the default when keys/attestations exist): `serve` refuses fail-closed with `ANCHOR_INSECURE_PATH` (or `ANCHOR_PLATFORM_UNSUPPORTED`) and prints the offending path and requirement on stderr.
 - **`serve --no-anchors`** explicitly starts without anchors in any attestation mode, with a warning on stderr. It is never a silent fallback. `keys anchor` and `keys anchor-status` remain fail-closed and unchanged.
+- **Windows:** the local server, search, import and printed commands are tested in CI on Node 24. Studio, signing, live clients and the `npx` setup are not tested there.
 - **Windows:** local anchors are unsupported (no POSIX `geteuid`): `off` or `--no-anchors` start with a warning; `advisory`/`strict` refuse.
 
 When signing is off, local trust information is shown in a compact form.

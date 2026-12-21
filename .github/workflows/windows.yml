@@ -1,7 +1,5 @@
-name: Windows smoke
-on:
-  push:
-    branches: ['ci/windows-smoke']
+name: Windows local runtime
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:

@@ -221,6 +221,6 @@ test('CLI and hook work with spaces in paths', async () => {
   assert.equal(run.status, 0, run.stderr); assert.ok(run.stdout.includes(DRIFT), run.stdout);
   const shared = cli(['config', 'claude-code-hook', '--workspace', 'aurora project']);
   assert.match(shared.stderr, /Use a collection for this project/);
-  assert.ok(claudeCodeHookConfig({ workspace: 'aurora project' }).text.includes(resolve('aurora project')));
+  assert.ok(claudeCodeHookConfig({ workspace: 'aurora project' }).text.includes(resolve('aurora project').replaceAll('\\', '/')));
   assert.doesNotMatch(claudeCodeHookConfig().text, /--workspace/);
 });

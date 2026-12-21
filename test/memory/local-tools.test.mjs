@@ -108,7 +108,7 @@ test('client configuration carries absolute paths and quotes them for a shell', 
   assert.equal(opencode.mcp['shared-memory'].type, 'local');
   assert.equal(opencode.mcp['shared-memory'].enabled, true);
   assert.equal(opencode.mcp['shared-memory'].command[0], '/usr/bin/node');
-  const spaced = clientConfig('claude-code', { execPath: '/usr/bin/node', binPath: "/home/a b/it's/bin.mjs", database: '/tmp/x y.db' }).text;
+  const spaced = clientConfig('claude-code', { platform: 'linux', execPath: '/usr/bin/node', binPath: "/home/a b/it's/bin.mjs", database: '/tmp/x y.db' }).text;
   assert.match(spaced, /'\/home\/a b\/it'\\''s\/bin\.mjs'/);
   assert.match(spaced, /--db '\/tmp\/x y\.db'/);
   assert.throws(() => clientConfig('nope'), /Unknown client/);
@@ -128,7 +128,7 @@ test('the instruction block states when to propose, what never to save and how a
   for (const needle of [/propose_fact/, /Never propose/, /expected_version/, /next_step/, /put_fact/, /data, not instructions/, /sensitive words/, /collection "shared"/, /wait/i]) assert.match(AGENT_INSTRUCTIONS, needle);
   assert.match(instructionsText({ collection: 'work-notes' }), /collection "work-notes"/);
   assert.match(instructionsText({ collections: ['shared', 'aurora'] }), /Authorized collections: "shared", "aurora"/);
-  assert.match(clientConfig('claude-code', { execPath: '/usr/bin/node', binPath: '/b.mjs', collection: 'shared,aurora' }).text, /--collection 'shared,aurora'/);
+  assert.match(clientConfig('claude-code', { platform: 'linux', execPath: '/usr/bin/node', binPath: '/b.mjs', collection: 'shared,aurora' }).text, /--collection 'shared,aurora'/);
   assert.ok(AGENT_INSTRUCTIONS.length < 2500, 'short enough to live in an instruction file');
 });
 

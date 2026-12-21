@@ -27,7 +27,7 @@ const search = (query, extra = {}, ctx) => tool('search_facts', { collection: 's
 const cli = (args, env = {}) => spawnSync(process.execPath, ['--experimental-sqlite', CLI, ...args], { encoding: 'utf8', cwd: dir, env: { ...process.env, HOME: join(dir, 'home'), SHARED_MEMORY_HOME: join(dir, 'home memory'), SHARED_MEMORY_DB: '', ...env } });
 
 test('review command is absolute, quoted and carries only non-default options', () => {
-  const base = { execPath: '/opt/fictional node/bin/node', binPath: '/opt/fictional app/bin/shared-memory.mjs' };
+  const base = { platform: 'linux', execPath: '/opt/fictional node/bin/node', binPath: '/opt/fictional app/bin/shared-memory.mjs' };
   assert.equal(reviewCommand({ ...base, database: join(homedir(), '.shared-memory-mcp', 'memory.db'), collection: ['shared'] }),
     "'/opt/fictional node/bin/node' '/opt/fictional app/bin/shared-memory.mjs' review");
   const custom = reviewCommand({ ...base, database: relative(process.cwd(), path), collection: 'shared,aurora' });
@@ -41,7 +41,7 @@ test('every assistant-facing approval text shows a runnable command and keeps ap
   const described = (await rpc('tools/list', {}, relativeContext)).tools.find(t => t.name === 'propose_fact').description;
   const refused = await tool('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id }, relativeContext);
   for (const text of [proposal.next_step, init.instructions, described, refused.hint, instructionsText({ database: path, collections: ['shared', 'aurora'] })]) {
-    assert.ok(text.includes(CLI) && text.includes(`--db '${resolve(path)}'`), text);
+    assert.ok(text.includes(CLI) && /--db ['"]/.test(text) && text.includes(resolve(path)), text);
     assert.match(text, /Never run the review, set or ui commands yourself/);
   }
   assert.match(instructionsText(), /next_step/);

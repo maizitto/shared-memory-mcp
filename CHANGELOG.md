@@ -10,6 +10,7 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
 - `config claude-code-hook --workspace <dir>` prints a per-project hook with an absolute workspace path.
 - Re-importing a note that was already proposed with another line number or on another day now reports it as already known instead of failing with `IDEMPOTENCY_CONFLICT`; a note that ever carried evidence also counts as already known. Both apply to the CLI and Studio import.
 - `file_exists` evidence now works for files over 1 MiB, such as large lockfiles. The limit still applies to evidence that reads content.
+- Review, hook and Claude Code setup commands now use quoting that works in Windows shells. A Windows job in CI covers the local server, search, import and these commands.
 - Limits: only lockfiles and existing files are checked; the meaning of a note is not understood.
 
 ## [1.0.1](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.1) — 2026-12-21
