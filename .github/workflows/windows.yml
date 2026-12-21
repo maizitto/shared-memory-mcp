@@ -1,0 +1,21 @@
+name: Windows smoke
+on:
+  push:
+    branches: ['ci/windows-smoke']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node bin/shared-memory.mjs self-test
+      - run: node bin/shared-memory.mjs config claude-code
+      - run: node bin/shared-memory.mjs config cursor
+      - run: node --experimental-sqlite --test test/memory/first-run.test.mjs test/memory/local-tools.test.mjs test/memory/local-runtime.test.mjs test/memory/local-witnesses.test.mjs test/memory/auto-evidence.test.mjs
