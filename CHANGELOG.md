@@ -3,7 +3,7 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
-## Unreleased
+## [1.0.1](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.1) — 2026-12-21
 
 - `config <client>` also works through `npx -y github:maizitto/shared-memory-mcp config <client>`. The package is not published on npm.
 - Local assistants give the owner a full, runnable review command, since cloning does not put `shared-memory` on `PATH`.

@@ -1,6 +1,6 @@
 # Verification
 
-## Unreleased: local Claude Code to Codex handoff, 2026-12-21
+## 1.0.1: local Claude Code to Codex handoff, 2026-12-21
 
 Evidence type: live local clients over stdio, a temporary SQLite database and fictional data, on macOS arm64
 from the working tree after 1.0.0.

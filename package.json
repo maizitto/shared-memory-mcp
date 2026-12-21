@@ -1,6 +1,6 @@
 {
   "name": "shared-memory-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Shared memory for AI assistants over MCP: assistants propose facts, you review them. Runs locally on one SQLite file or in your own Cloudflare account.",
   "repository": {
