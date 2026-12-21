@@ -1,0 +1,16 @@
+Shared Memory MCP v1.0.0 is out.
+
+I started building it because I kept repeating the same decisions every time I switched AI assistants.
+
+In the cloud setup, OpenCode can propose a change. Once I approve it, other connected assistants like ChatGPT or Claude can look up the same fact, its source and version.
+
+Since v0.8, I've added checks for conflicting facts and changes in source files, and a way to see what was on record before a correction.
+
+Approval receipts can now be signed to verify their integrity later. I also tested signing with Touch ID on my Mac, using a Secure Enclave key in a separate development build.
+
+Memory Studio is available in English and Italian. The memory runs on SQLite locally or on your own Cloudflare account, with optional signed sync between the two.
+
+Code and release notes
+https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0
+
+#MCP #SQLite #OpenSource
