@@ -180,7 +180,8 @@ test('two assistants on separate stdio processes share one file without lock err
     assert.equal(listed.structuredContent.facts.length, 10);
   } finally { await Promise.all([a.close(), b.close()]); }
   const stderr = a.stderr() + b.stderr();
-  assert.equal(stderr.replace(/attestation mode: off \(default; no keys or attestations yet\)\n/g, ''), '', 'serve only announces the effective attestation mode on stderr');
+  const announced = process.platform === 'win32' ? stderr.replace(/warning: local trust anchors not used[^\n]*\n/g, '') : stderr;
+  assert.equal(announced.replace(/attestation mode: off \(default; no keys or attestations yet\)\n/g, ''), '', 'serve only announces the effective attestation mode on stderr');
 });
 
 test('the file survives a reopen and keeps its history', async () => {

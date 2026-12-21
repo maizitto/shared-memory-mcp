@@ -8,6 +8,8 @@ export const CLIENTS = ['claude-code', 'claude-desktop', 'cursor', 'codex', 'ope
 export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import.meta.url));
 
 const shellQuote = value => /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+// PowerShell, cmd and Git Bash all accept double quotes; Windows paths cannot contain them.
+const windowsQuote = value => /^[A-Za-z0-9_./:=@+-]+$/.test(value) ? value : `"${value}"`;
 const tomlString = value => JSON.stringify(value);
 
 /** What "npx" runs when this copy lives in npm's temporary cache, whose path does not survive. */
@@ -21,15 +23,17 @@ export function launcher({ execPath = stableNodePath(), binPath = BIN_PATH } = {
   return { command: existsSync(npx) ? npx : 'npx', prefix: ['-y', NPX_SPEC] };
 }
 
-const shellCommand = words => words.map(shellQuote).join(' ');
+const shellCommand = (words, platform = process.platform) => words.map(platform === 'win32' ? windowsQuote : shellQuote).join(' ');
+/** PowerShell reads a quoted first word as text, not as a program, so Windows commands start with a bare name from PATH. */
+const programName = (command, binPath, platform) => platform !== 'win32' ? command : isNpxCachePath(binPath) ? 'npx' : 'node';
 
 /**
  * The command the owner can paste to review proposals. Options are added only when they differ from what a plain
  * "review" would use in a shell without SHARED_MEMORY_* variables, and paths are made absolute.
  */
-export function reviewCommand({ binPath, execPath, database, collection, keysDir } = {}) {
+export function reviewCommand({ binPath = BIN_PATH, execPath, database, collection, keysDir, platform = process.platform } = {}) {
   const { command, prefix } = launcher({ execPath, binPath });
-  const words = [command, ...prefix, 'review'];
+  const words = [programName(command, binPath, platform), ...prefix, 'review'];
   if (database && database !== ':memory:' && resolve(database) !== resolve(defaultDatabasePath({}))) words.push('--db', resolve(database));
   // Without the same keystore, a review would not find the signing key.
   if (keysDir && resolve(keysDir) !== resolve(defaultKeysDir({}))) words.push('--keys-dir', resolve(keysDir));
@@ -37,20 +41,21 @@ export function reviewCommand({ binPath, execPath, database, collection, keysDir
     const cols = parseCollections(collection);
     if (cols.length > 1 || cols[0] !== DEFAULT_COLLECTION) words.push('--collection', cols.join(','));
   }
-  return shellCommand(words);
+  return shellCommand(words, platform);
 }
 
 export const CONTEXT_HOOK_BUDGET = 1500;
 
 /** A Claude Code settings.json snippet that loads approved facts when a session starts. Printed only, never written. */
-export function claudeCodeHookConfig({ execPath, binPath, database, collection, workspace } = {}) {
+export function claudeCodeHookConfig({ execPath, binPath = BIN_PATH, database, collection, workspace, platform = process.platform } = {}) {
   const { command, prefix } = launcher({ execPath, binPath });
   const db = database ? ['--db', database === ':memory:' ? database : resolve(database)] : [];
   // Witness paths are relative to one project, so the workspace is written as an absolute path.
   const project = workspace ? ['--workspace', resolve(workspace)] : [];
   // One hook per collection, always named: "context" serves a single collection.
   const hooks = (collection ? parseCollections(collection) : [DEFAULT_COLLECTION]).map(name => ({ type: 'command',
-    command: shellCommand([command, ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name, ...project]) }));
+    command: shellCommand([programName(command, binPath, platform), ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name, ...project]
+      .map(word => platform === 'win32' ? word.replaceAll('\\', '/') : word), platform) }));
   return { title: workspace ? "Claude Code: merge into this project's .claude/settings.json (the workspace check is for one project)"
       : 'Claude Code: merge into ~/.claude/settings.json (all projects) or .claude/settings.json (one project)',
     text: JSON.stringify({ hooks: { SessionStart: [{ hooks }] } }, null, 2) };
@@ -95,7 +100,7 @@ export function serverArgs({ binPath = BIN_PATH, client, database, collection, o
 }
 
 /** A GUI client starts with a minimal PATH, so the command is the absolute path of this Node. */
-export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_PATH, database, collection, ollama, ollamaHost, allowRemoteOllama } = {}) {
+export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_PATH, database, collection, ollama, ollamaHost, allowRemoteOllama, platform = process.platform } = {}) {
   if (!CLIENTS.includes(kind)) throw new Error(`Unknown client "${kind}". Choose one of: ${CLIENTS.join(', ')}.`);
   const client = kind === 'json' ? 'my-assistant' : kind;
   const { command, prefix } = launcher({ execPath, binPath });
@@ -104,7 +109,7 @@ export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_
   switch (kind) {
     case 'claude-code':
       return { title: 'Claude Code (run once in a terminal; --scope user makes it available in every project)',
-        text: `claude mcp add --scope user shared-memory -- ${shellCommand([command, ...args])}` };
+        text: `claude mcp add --scope user shared-memory -- ${shellCommand([command, ...args], platform)}` };
     case 'claude-desktop':
       return { title: 'Claude Desktop: add to claude_desktop_config.json (Settings > Developer > Edit Config), then restart', text: json };
     case 'cursor':

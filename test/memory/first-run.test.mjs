@@ -152,10 +152,18 @@ test('context without a topic and the session-start hook work before any memory 
   assert.equal(hook.status, 0, hook.stderr);
   const [entry] = JSON.parse(hook.stdout.slice(hook.stdout.indexOf('{'))).hooks.SessionStart[0].hooks;
   assert.equal(entry.type, 'command');
-  assert.match(entry.command, /context --budget 1500 --db .*memory\.db' --collection shared$/);
+  assert.match(entry.command, /context --budget 1500 --db .*memory\.db['"]? --collection shared$/);
   assert.equal(existsSync(join(dir, 'home')), false);
-  const run = spawnSync('/bin/sh', ['-c', entry.command], { encoding: 'utf8' });
+  const run = spawnSync(entry.command, { encoding: 'utf8', shell: process.platform === 'win32' ? 'powershell.exe' : '/bin/sh' });
   assert.equal(run.status, 0, run.stderr); assert.match(run.stdout, /Aurora uses pnpm/);
+});
+
+test('Windows commands start with a bare program name and use double quotes', () => {
+  const base = { platform: 'win32', execPath: 'C:\\Program Files\\nodejs\\node.exe', binPath: 'C:\\my tools\\bin\\shared-memory.mjs' };
+  assert.equal(reviewCommand({ ...base, collection: 'shared,aurora' }), 'node "C:\\my tools\\bin\\shared-memory.mjs" review --collection "shared,aurora"');
+  assert.equal(reviewCommand({ ...base, binPath: 'C:\\cache\\_npx\\1\\bin.mjs' }), `npx -y ${NPX_SPEC} review`);
+  assert.equal(JSON.parse(claudeCodeHookConfig(base).text).hooks.SessionStart[0].hooks[0].command, 'node "C:/my tools/bin/shared-memory.mjs" context --budget 1500 --collection shared');
+  assert.match(clientConfig('claude-code', base).text, /-- "C:\\Program Files\\nodejs\\node\.exe" "C:\\my tools/);
 });
 
 test('help is short by default and complete with --all', () => {

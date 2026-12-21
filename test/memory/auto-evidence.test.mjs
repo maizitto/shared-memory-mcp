@@ -215,9 +215,9 @@ test('CLI and hook work with spaces in paths', async () => {
   assert.equal(hook.status, 0, hook.stderr); assert.equal(hook.stderr, '');
   assert.match(hook.stdout, /this project's \.claude\/settings\.json/); assert.doesNotMatch(hook.stdout, /all projects/);
   const [{ command }] = JSON.parse(hook.stdout.slice(hook.stdout.indexOf('{'))).hooks.SessionStart[0].hooks;
-  assert.match(command, /--workspace '.*aurora project'$/);
+  assert.match(command, /--workspace ['"].*aurora project['"]$/);
   await rm(join(ws, 'pnpm-lock.yaml'));
-  const run = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' });
+  const run = spawnSync(command, { encoding: 'utf8', shell: process.platform === 'win32' ? 'powershell.exe' : '/bin/sh' });
   assert.equal(run.status, 0, run.stderr); assert.ok(run.stdout.includes(DRIFT), run.stdout);
   const shared = cli(['config', 'claude-code-hook', '--workspace', 'aurora project']);
   assert.match(shared.stderr, /Use a collection for this project/);

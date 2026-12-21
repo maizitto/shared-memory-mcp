@@ -118,8 +118,9 @@ test('client configuration carries absolute paths and quotes them for a shell', 
 test('the stable Node path on PATH is preferred over a versioned install folder', async () => {
   const bin = join(dir, 'bin'); await rm(bin, { recursive: true, force: true });
   await (await import('node:fs/promises')).mkdir(bin);
-  await symlink(process.execPath, join(bin, 'node'));
-  assert.equal(stableNodePath(process.execPath, bin), join(bin, 'node'));
+  const name = process.platform === 'win32' ? 'node.exe' : 'node';
+  await symlink(process.execPath, join(bin, name));
+  assert.equal(stableNodePath(process.execPath, bin), join(bin, name));
   assert.equal(stableNodePath(process.execPath, join(dir, 'empty')), process.execPath);
 });
 
