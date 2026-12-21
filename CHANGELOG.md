@@ -3,7 +3,7 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
-## 1.0.0 — Release candidate
+## [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0) — 2026-12-21
 
 - Share approved facts across MCP clients, locally with SQLite or on your own Cloudflare deployment. Review changes in the terminal, Memory Studio or the cloud owner page.
 - Inspect sources, versions, evidence and signatures. Added local trust anchors, recovery checks and clearer signing and revocation status.

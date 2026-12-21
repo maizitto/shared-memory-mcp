@@ -1,4 +1,6 @@
-# Memory Studio (0.8.0)
+# Memory Studio
+
+Versione pubblicata: [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0).
 
 Memory Studio è un'app web locale per chi possiede un file SQLite di shared-memory. Gli assistenti propongono fatti; li approvi solo tu. Non cambia lo schema, non aggiunge dipendenze a runtime e non esiste in cloud: legge e scrive lo stesso file locale della CLI. [English](studio.md).
 
@@ -127,7 +129,11 @@ Skip link, focus visibile, controlli etichettati e messaggi di stato live. Scorc
 
 ## Evidenze e limiti
 
-Evidenza: SQLite nativo su macOS (arm64, Node 22.22.2), 15 dicembre 2026, solo dati fittizi:
+Per la **1.0.0**, i [controlli di rilascio](verification.md) hanno verificato Studio dal pacchetto Node.js estratto e dal DMG macOS montato, incluse approvazione, importazione e chiusura.
+
+### Verifiche storiche: 0.8.0
+
+SQLite nativo su macOS (arm64, Node 22.22.2), 15 dicembre 2026, solo dati fittizi:
 
 - `npm test`: 355 test passano, inclusi test end-to-end HTTP black-box su un vero server effimero (`fetch` di Node), test di chiusura keep-alive con socket pooled simile a un browser, verifiche di uscita del processo figlio per Studio e `review --web` (client HTTP Node, non un browser completo) e i test dell'entrypoint macOS su wrapper nativo/stato/riavvio sessione/MCP indipendente.
 - Verifica manuale in Chrome headless 159 su macOS con una copia temporanea del database fittizio: tutte le pagine a 1280 px e 375 px in Light e Dark senza overflow orizzontale, controlli di almeno 44 px, tre font caricati, ordine di tabulazione, scorciatoie e copia negli appunti funzionanti, reduced motion rispettato, e il POST reale del form "Done (close server)" che restituisce la pagina di conferma completa prima dell'uscita del processo. La stessa prova ha verificato cambio System/Light/Dark (anche con emulazione `prefers-color-scheme`), persistenza prima del paint attraverso la navigazione, stabilità del selettore, clic rapidi su tab attive e consecutive, attivazioni ripetute di Shortcuts/Done, nessun errore console/CSP e riuso degli asset in cache dopo il primo caricamento.

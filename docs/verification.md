@@ -1,12 +1,15 @@
 # Verification
 
-## 1.0.0 candidate — operator test plan completed 2026-12-21
+## 1.0.0 — released 2026-12-21
 
 The operator accepted the agreed test coverage, including two local
 substitutions for OpenCode and virtual-display testing for Ubuntu.
 The detailed records below distinguish live runs, simulated identities
-and operator confirmations. Final commit checks, CI and tagging are
-separate release steps.
+and operator confirmations. Commit `2c128e1` passed all ten local checks
+in a clean clone and [CI on Node 22.22.2 and 24.x](https://github.com/maizitto/shared-memory-mcp/actions/runs/50755374602).
+The [v1.0.0 release](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0)
+includes the verified macOS arm64 DMG, Ubuntu amd64 package, Node.js
+tarball and SHA-256 checksums.
 
 ## Local release-readiness command
 

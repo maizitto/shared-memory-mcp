@@ -1,4 +1,6 @@
-# Memory Studio (0.8.0)
+# Memory Studio
+
+Published release: [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0).
 
 Memory Studio is a local web app for the owner of a shared-memory SQLite file. Assistants propose facts; only you approve them. It adds no schema change, no runtime dependency and no cloud mode: it reads and writes the same local file as the CLI. [Italiano](studio.it.md).
 
@@ -128,7 +130,11 @@ Skip link, visible focus, labelled controls and live status messages. Shortcuts 
 
 ## Evidence and limits
 
-Evidence is native SQLite on macOS (arm64, Node 22.22.2), 15 December 2026, fictional data only:
+For **1.0.0**, the [release checks](verification.md) exercised Studio from the extracted Node.js package and the mounted macOS DMG, including approval, import and shutdown.
+
+### Historical checks: 0.8.0
+
+Native SQLite on macOS (arm64, Node 22.22.2), 15 December 2026, fictional data only:
 
 - `npm test`: 355 tests pass, including HTTP black-box end-to-end tests against a real ephemeral server (Node `fetch`), keep-alive close tests with a browser-like pooled socket, child-process exit checks for Studio and `review --web` (Node HTTP client, not a full browser), and the macOS wrapper entrypoint/status/session-restart/independent-MCP tests.
 - Manual check in headless Chrome 159 on macOS with a temporary fictional database copy: all pages at 1280 px and 375 px in Light and Dark without horizontal overflow, controls of at least 44 px, three fonts loaded, keyboard order, shortcuts and copy to clipboard working, reduced motion honored, and the real "Done (close server)" form POST returning the complete confirmation page before the process exits. The same run exercised System/Light/Dark switching (including `prefers-color-scheme` emulation), pre-paint persistence across navigation, theme selector stability, rapid clicks on active and consecutive navigation tabs, repeated Shortcuts/Done activations, no console/CSP errors, and cached asset reuse after the first load.

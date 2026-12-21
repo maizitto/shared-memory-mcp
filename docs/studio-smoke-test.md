@@ -1,6 +1,6 @@
-# Memory Studio 0.8 — dati fittizi per un test manuale
+# Memory Studio — dati fittizi per un test manuale
 
-## Smoke automatico del pacchetto estratto (0.9.5)
+## Smoke automatico del pacchetto estratto
 
 `node --test test/memory/packaged-demo.test.mjs` crea un archivio con
 `npm pack --offline --ignore-scripts`, lo estrae senza installarlo e avvia
@@ -23,7 +23,7 @@ di un client MCP reale, di un browser o dell’accessibilità. Non installa
 dipendenze e non usa rete esterna. Il test viene saltato su Windows o se
 `python3` con supporto PTY non è disponibile.
 
-Questa guida prepara un database SQLite **dedicato e usa-e-getta** con soli dati fittizi per provare Memory Studio 0.8 senza toccare il database personale (`~/.shared-memory-mcp/memory.db`) e senza commit, push o deploy.
+Questa guida prepara un database SQLite **dedicato e usa-e-getta** con soli dati fittizi per provare Memory Studio senza toccare il database personale (`~/.shared-memory-mcp/memory.db`) e senza commit, push o deploy.
 
 ## 1. Generare i dati
 

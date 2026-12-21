@@ -1,6 +1,8 @@
-# App macOS Memory Studio (0.8.0)
+# App macOS Memory Studio
 
-`scripts/build-macos-app.mjs` impacchetta Memory Studio 0.8 come applicazione macOS SwiftUI + `WKWebView` autonoma e
+Versione pubblicata: [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0).
+
+`scripts/build-macos-app.mjs` impacchetta Memory Studio come applicazione macOS SwiftUI + `WKWebView` autonoma e
 come DMG con trascinamento su Applications. La build è per l'architettura host, include il binario Node.js ufficiale
 necessario e non richiede Homebrew né Node di sistema a runtime. L'app è firmata solo ad hoc in locale: nessun
 Developer ID, nessuna notarizzazione. [English](macos-app.md).
@@ -158,6 +160,10 @@ del progetto, i testi OFL dei font e la licenza Node.js. Il bundle è verificato
 symlink, e rifiutato se contiene test, docs, fixture, eval, database, token o file di ambiente.
 
 ## Evidenze di verifica
+
+`Memory-Studio-1.0.0-arm64.dmg` (build `1001.0.0`) ha superato i controlli sull’immagine disco, su WKWebView e sul ciclo di vita dell’app. L’app ha firma ad hoc e non è notarizzata. [Scarica SHA256SUMS](https://github.com/maizitto/shared-memory-mcp/releases/download/v1.0.0/SHA256SUMS).
+
+### Verifiche storiche: 0.8.0
 
 Osservato su macOS 27.0.1 arm64, Node host 22.22.2, 15 dicembre 2026, solo dati fittizi (copie temporanee della fixture
 fittizia smoke; nessun database personale, nessuna app dell'utente chiusa o modificata):
