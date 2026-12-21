@@ -1,433 +1,94 @@
 # Shared Memory MCP
 
-**Memory your AI assistants can read and propose to. Only you can approve it.**
+**Tell one assistant. Approve it once. Pick up where you left off in another.**
 
-[Leggi in italiano](README.it.md) · Apache-2.0 · experimental package 0.9.0 (0.9.1–0.9.6 unreleased) · 0 runtime npm dependencies
+[Italiano](README.it.md) · [Quick start](#quick-start) · [Memory Studio](docs/studio.md) · [Cloud setup](docs/deployment.md) · [Changelog](CHANGELOG.md)
 
-You tell Claude Code that the project runs on Workers with no VPS. Next week Codex suggests a VPS. You tell
-ChatGPT you train in the morning; Cursor plans an evening session. Each assistant forgets what you told the others,
-and the built-in memories are private to each product.
+You tell Claude Code that Aurora uses `pnpm`. Tomorrow you open Codex in a fresh session. How does it know which command to run?
 
-This is one small memory they all use through MCP, with one rule that is the point of the project:
-**an assistant can propose a fact, but nothing becomes memory until you have seen the exact text and approved it.**
+Shared Memory gives your assistants a shared notebook through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Claude Code proposes a note. You review the exact text. Codex can then look up the decision and its source without needing yesterday’s conversation.
 
-```
-assistant ──propose_fact──▶  pending  ──you review──▶  approved fact (versioned, with its source)
-                                                              ▲
-other assistants ───────────────get_fact / search_facts───────┘
-```
+![Illustrated example: Claude Code proposes “Aurora uses pnpm”, you approve it, and Codex looks it up to suggest pnpm test.](docs/flow.gif)
 
-![How it works: propose, review in your terminal, read from another assistant](docs/demo.svg)
+## What goes in the notebook?
 
-## Try it in two minutes
+| What you want to remember | How it helps next time |
+| --- | --- |
+| **Project decisions** · “Aurora uses pnpm.” | Any connected assistant with access to Aurora can check before suggesting a command. |
+| **Preferences** · “Use British English in release notes.” | Keep a preference across tools without copying it into every prompt. |
+| **Changes** · “Releases move from Tuesday to Thursday.” | A correction creates a new version. You can trace the old decision, and an edit based on a stale version is refused. |
 
-No account, no cloud, no API key, no `npm install`. It needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ and uses one SQLite file in your home folder.
+You decide what lasts. In **[Memory Studio](docs/studio.md)**, review proposals in the Inbox, edit or reject them, and browse approved facts in the Library. The Health view flags possible duplicates, conflicts and outdated notes. Studio runs locally in your browser, in English or Italian.
+
+## Quick start
+
+Run locally with **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. No account, API key or `npm install` required for the local server.
+
+**1. Check your setup.** The self-test uses fictional data in memory and leaves your own database alone.
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
-node bin/shared-memory.mjs config claude-code      # prints the one command that connects Claude Code
-node bin/shared-memory.mjs instructions            # prints a block to paste into your AGENTS.md / CLAUDE.md
-node bin/shared-memory.mjs review                  # later: approve what your assistants proposed
+node bin/shared-memory.mjs self-test
 ```
 
-`config` also prints ready-to-paste setup for Claude Desktop, Cursor, Codex and any client that starts MCP servers over
-stdio, with the absolute paths already filled in. Several assistants share the same file; each is recorded as the
-proposer of what it suggests.
+**2. Connect an assistant.** Run the command that `config` prints, or paste its configuration into your client. Add the output of `instructions` to your client’s instructions file so it knows when to consult memory.
 
-What an assistant gets back when it proposes, and what you see when you review it (fictional data; the screen is an excerpt, the third of three waiting proposals):
-
-```json
-{ "status": "pending",
-  "next_step": "Ask the owner to run \"shared-memory review\" in their own terminal and approve the proposal there." }
+```sh
+node bin/shared-memory.mjs config claude-code
+node bin/shared-memory.mjs instructions
 ```
 
-```
-3 proposal(s) waiting.
+Replace `claude-code` with `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` or `json`. Repeat for a second client on the same machine using the same database and collection. [Client guide](docs/clients.md)
 
-…
+**3. Try the handoff.** Ask the first assistant:
 
---- 3/3 ---
-NEW FACT  aurora.pace  (collection shared)
-proposed by connection:claude-code on 2026-12-13T17:10:40.509Z
-source: assistant guess from last week, not confirmed
-valid from 2026-12-13T00:00:00.000Z
+> Propose a memory with ID `aurora.package-manager`: “Aurora uses pnpm.” Source: project setup guide.
 
-text:
-  | Aurora project: easy runs are at 5:40 per km.
+Open Studio from your terminal:
 
-digest ff22b1d78cc8
-
-[a]pprove and save, [r]eject, [s]kip, [q]uit >
+```sh
+node bin/shared-memory.mjs ui
 ```
 
-The screen shows who proposed it, where it says it comes from, and the exact text. A correction shows the current
-text next to the proposed one. Approving binds the digest of what you saw, so a proposal that changed in between is
-refused. Review many at once with `review --all`: it prints every proposal in full first, and approves only those.
+Approve the note in **Inbox**, then ask the second assistant: *“Check shared memory. How do I run Aurora’s tests, and what’s your source?”* It can now use the approved note to suggest `pnpm test`. Prefer the terminal? Use `review` instead of `ui`.
 
-## What you get
+## Where your memory lives
 
-- **A memory you can trust.** Approval is a separate step from proposing. Every fact has a source, a version and a
-  history; a correction must start from the version it changes. Text stored in memory is returned as data, never as
-  instructions, and the injection tests prove that a "fact" carrying orders stays a pending proposal.
-- **Cross-assistant.** Anything that speaks MCP can use it. Local mode runs over stdio (Claude Code, Claude Desktop, Cursor, Codex);
-  the cloud mode is a remote MCP server (tested with OpenCode and ChatGPT). The table below says what was verified where.
-- **Yours.** Local mode is one file on your disk. The cloud mode runs in your own Cloudflare account (Workers + D1, free
-  plans as a starting point). No service of mine sits in between; I never see your data.
-- **Easy in, easy out.** `import notes.md` turns a markdown file into proposals (nothing is saved until you approve);
-  `export --format markdown` writes your approved facts as a readable file; `export` as JSON keeps the full history
-  and pairs with [offline recovery](docs/recovery.md) if you later move to a cloud deployment.
-- **Measured, not claimed.** On the project's 54 fictional questions, exact ID, BM25, embeddings and a hybrid are
-  compared in the [results table](#retrieval-evals-v2), generated by `npm run eval` and checked in CI.
-
-| Command | What it does |
-| --- | --- |
-| `serve` | MCP server on stdio; an assistant starts it |
-| `config <client>` | Setup text for `claude-code`, `claude-desktop`, `cursor`, `codex`, `opencode`, `antigravity`, `json` |
-| `instructions` | The block that teaches an assistant when to propose and what never to save |
-| `review [--all \| --web]` | Approve, edit (`$EDITOR` / multi-line) or reject proposals in your terminal or a local `127.0.0.1` browser UI |
-| `ui` | [Memory Studio](docs/studio.md): local `127.0.0.1` web app (Start, Overview, Library, Inbox, Health, Activity, Context, Inspector, Trust, Settings; every page in English or Italian — English default, session-only choice, runtime text stays English and is marked `lang="en"`; light/dark mode) |
-| `set <id> <text>` / `history <id>` | Write an owner-approved fact directly or inspect every saved version of a fact |
-| `import file.md` | Markdown to proposals (7-day expiry in local mode) |
-| `facts`, `search`, `reindex`, `export`, `status` | Read, search (BM25 or hybrid with `--ollama <model>`), embed locally, back up and check what is stored |
-| `self-test [--json]` | Local diagnostic with a temporary in-memory fixture: supported Node.js, built-in SQLite, local MCP startup and tools, and a fictional proposal that stays pending; never opens your database or keystore, checks no connections or cloud and writes nothing |
-| `doctor`, `changes`, `context` | [Living memory](docs/living-memory.md): read-only health check (duplicates, conflicts, stale), incremental changes, a context block within an estimated token budget |
-| `keys`, `verify` | [Signed ledger](docs/evolution-0.9.md): ES256 signing keys with a local keystore, automatic signing on approval and purge events, receipt/purge hash-chain verification (`--strict` fails on unsigned receipts or purges) |
-| `keys anchor <key-id> --fingerprint <sha256>` / `keys anchor-status <key-id>` | [Local anchors](docs/trust-anchors.md) (0.9.2, unreleased): pin a registered key using an independently checked fingerprint and full-digest confirmation in a terminal; inspect the pin separately from revocation |
-| `verify-evidence`, `as-of`, `layer`, `git` | [0.9 evolution](docs/evolution-0.9.md): evidence drift and workspace witnesses, bitemporal reads, layered overlays, deterministic Git team ledger (`export` / `diff` / `import`) |
-| `sync` | [Signed sync](docs/evolution-0.9.md): pull/push attested receipts and signed purge events with a `/memory/sync` endpoint (dedicated `memory:sync` scope); token from env or file, never printed |
-| `purge <id>` | Erase a fact for good |
-| `sign-now <request-id>` | Attest ONE existing committed non-attested receipt with a local file key from an interactive terminal (no new version/receipt, no batch/MCP/web/env passphrase); full content, provenance and digest are shown before explicit digest confirmation |
-
-`self-test` is distinct from `status` and `doctor`: it does not read your stored facts or any database file. It uses a fresh in-memory fixture to check the Node.js version, SQLite usability, local MCP initialization and required tools, and confirms a fictional proposal stays pending and cannot be written without approval. It never opens or creates your memory database, keystore or personal configuration and contacts no services. `--json` prints a stable `shared-memory-local-self-test-v1` result; the command exits 0 when every check passes, 1 when a check fails, and 2 when a database, keystore or other irrelevant option is passed. Failure output includes plain-language suggestions and never includes paths, environment values, user data, stack traces or credentials. It does not report the health of your database, client connections or cloud deployment.
-
-## Local or cloud
-
-| | Local | Cloud |
+| | [Local](docs/local.md) | [Self-hosted cloud](docs/deployment.md) |
 | --- | --- | --- |
-| Setup | two minutes, no account, `--collection a,b` for multiple scopes | Cloudflare account, GitHub OAuth App, [deployment guide](docs/deployment.md) |
-| Search | exact ID and BM25, plus optional local embeddings via Ollama (`--ollama`) | the same, plus optional embeddings (BGE-M3) |
-| Several devices, ChatGPT, remote clients | no | yes |
-| Who can approve | whoever can run a terminal as you (`review` or `review --web`) | the GitHub account you configured, in a browser |
-| Verified with | OpenCode 1.19.5 and Antigravity sharing one file, plus the MCP SDK client (tools, resources & prompts) | OpenCode and ChatGPT; Claude planned |
+| Best for | Several assistants on one computer | Multiple devices or remote clients such as ChatGPT |
+| Storage | One SQLite file on your computer | Workers and D1 in your Cloudflare account |
+| Connection | MCP over stdio | Remote MCP with OAuth |
+| Review | Memory Studio or your terminal | Browser, signed in with your designated GitHub account |
+| Search | ID and keywords; optional Ollama embeddings | ID and keywords; optional Workers AI and Vectorize |
 
-[Local mode in detail](docs/local.md) · `npm run init` writes the cloud configuration file for you
-(offline: it never contacts Cloudflare and never deploys).
+Local and cloud are separate stores. Connecting a remote client does not upload your local notes. See [signed sync](docs/evolution-0.9.md), [access controls](docs/oauth.md) and [cloud costs](docs/costs.md).
+
+**Desktop builds:** [macOS app and DMG](docs/macos-app.md) · [Ubuntu 24.04 amd64 package](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/docs/linux-app.md). The Ubuntu build was exercised in Docker with a virtual display. Native desktop notifications remain unverified.
+
+## When your notebook grows
+
+- **Find the right context.** Search by ID or keywords, add semantic search for paraphrases, or [build a context block](docs/living-memory.md) within an estimated token budget.
+- **Check what changed.** Inspect sources and history, compare evidence with workspace files, and [verify signed receipts](docs/trust-anchors.md) against keys you trust.
+- **Take your notes with you.** [Import Markdown](docs/local.md) as proposals, export readable Markdown or JSON, and use [encrypted recovery archives](docs/encrypted-recovery.md) to preserve verification history.
 
 ## Honest limits
 
-- **Local mode protects against assistants that only speak MCP.** They have no approve tool and no approval scope. It
-  does not protect against an assistant that also has a shell on your machine (Claude Code, Codex can run commands as
-  you): it could open the SQLite file or run `review`. `review` refuses to run without an interactive terminal, which
-  stops accidents, not a determined process. Against an assistant that uses only MCP, approval is a real boundary:
-  there is no MCP tool to approve. Against a program that runs as your same operating-system user and has shell
-  access, local mode is not a boundary: that program can read and write the database and the key files. What Shared
-  Memory guarantees in that case is making tampering visible. Facts approved without your signature appear as
-  `unsigned`. Facts signed with a key other than yours show a different fingerprint. An approval cannot be signed in
-  your name without your key's secret. The terminal check (`isTTY`) prevents accidental mistakes and is not a
-  protection. If that matters to you, use the cloud mode, where approval is a GitHub login in your browser that the
-  assistant does not hold.
-- **Local search is lexical out of the box.** It finds words (BM25) and IDs by default; paraphrases and cross-language queries need embeddings, either via optional local [Ollama](docs/local.md#search) (`--ollama bge-m3`) or in the cloud mode.
-- **It is not magic recall.** Assistants only use memory they are told about. `instructions` gives them the text;
-  a 5-prompt OpenCode trial is recorded in [verification](docs/verification.md), while reliability across other clients and models remains unmeasured.
-- **Experimental.** Tested on macOS (arm64, Node 22.22.2); Ubuntu CI (Node 22.22.2 and 24.x) was observed through 0.7.0 and has not yet been observed for 0.9.0; Windows is untested. The cloud mode was verified on fresh resources
-  in the author's account with fictional data and has not been independently reviewed. No independent external security audit.
-- Agent memory is an established area. This project's angle is an inspectable approval flow and honest measurements;
-  see [related projects](docs/scope.md).
+Assistants need to call the tools to use memory. An MCP client can propose a change, but has no tool to approve it. Pending proposals are stored for review and stay out of approved search results.
 
-## 0.9.4 — Trust Completeness (unreleased)
+A program with shell access as your local OS user can also access your files. For a separate approval boundary, use cloud review and keep the owner’s browser session private. Treat retrieved text as data. Signatures help detect changes; they cannot establish whether a note is true. [Security model](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
 
-The working tree includes R4/R8/R9 hardening; this is not a released package or release evidence.
-Signed-revocation import prepares and verifies its inputs before a same-handle synchronous
-critical section. Legacy migration now previews a detached snapshot and binds application to
-the exact reviewed digest. Authentication of legacy revocation state is distinct from owner
-re-approval of every migrated version: authentication does not approve facts. Where legacy
-timestamps are insufficient to establish revocation ordering, the importer fails closed or
-requires the explicit unverified-revocation choice; it cannot infer trustworthy timing.
-Local tests do not replace separate-user verification, which remains a pre-1.0 gate.
-See [recovery](docs/recovery.md), [signed revocation](docs/signed-revocation.md) and
-[trust signals](docs/trust-signals.md).
+## Explore the project
 
-## 0.9.1 — unreleased, in progress
+[Examples](https://github.com/maizitto/shared-memory-mcp/tree/HEAD/examples) · [Architecture](docs/architecture.md) · [Verification](docs/verification.md) · [Reproduce the tests](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md) · [Related work](docs/scope.md) · [Third-party notices](THIRD_PARTY.md) · [Apache 2.0](LICENSE)
 
-The next 0.9.1 batch is **not released yet** and is still on the working tree. It adds deterministic trust signals
-(`trust` evidence bundle and `contested` state; `supersedes` provisionally marks both facts contested), owner-bound
-sequence revocation, `advisory` local verification by default with mandatory signing when a local key is configured
-(`--unsigned` only for terminal review/set/purge; `review --web` rejects it, and Studio/`review --web` unlock an
-encrypted key with a hidden terminal prompt or stay read-only-safe when locked/no TTY, never unsigned), a deprecated
-environment passphrase policy (`--allow-env-passphrase`; the variable is removed from child environments), full key
-fingerprints in trust signals and aggregate unsigned/mode reporting in `doctor` and Studio Health, split into
-observed failures, intentional `--unsigned` and legacy/unknown/crash counts.
-
-### 0.9.2 — unreleased trust-boundary work
-
-The working tree also contains 0.9.2 work, not a released package. The unlocked file signer has a
-dedicated session lifetime in `ui` and `review --web`: 10 minutes without an actual signature (configurable 1..60
-with `--session-idle-minutes`), a fixed 60-minute absolute limit from unlock, an explicit CSRF-protected "Block
-signing" action in Studio and web review, and disposal of the signer reference on server close/SIGINT. Timeout or
-block makes the session read-only immediately (every write refused, even when the key file is unencrypted) with
-no browser unlock and no automatic reopen; re-unlocking requires restarting from a terminal. GET and polling
-never refresh the signer session; external/hardware signers keep per-signature presence instead of a session
-timeout. The web UI's separate 15-minute idle timeout still stops the ephemeral server; it is distinct from the
-in-process signer session, and JavaScript cannot guarantee zeroizing every in-memory copy. Explicit local
-`sign-now` attests **one** existing committed non-attested receipt with a local file key unlocked only by a hidden
-terminal prompt: it reconstructs and shows the exact proposal/version/receipt content, provenance, links/witnesses
-and digest, requires typing the full digest, creates no new version/receipt, refuses purges, unreconstructible
-deletes, revocations, invalid timestamps and post-await races, and refuses conservatively when a late signature
-would make the seq-ordered sync delta non-reproducible on a replica. Verified signatures made more than 10 minutes
-after commit are marked `late_attestation: true`, an indicator only and not proof of re-approval. An internal
-opt-in JS bridge for the local `shared-memory-presence-signer-v1` protocol is available to trusted local callers
-(`local/presence-signer.mjs`): `authorize(P,D)` before a single-proposal approval/commit, `sign(R,E)` on the same
-helper process after, one signature, expected-key verification before attachment, timeouts/cancellation/kill
-cleanup, and explicit refusal of batch/edit/purge or generic-signer fallback. There is no CLI provisioning, no
-MCP/web executable selection and no real hardware activation until E2/E8 are available; see
-[presence signer](docs/presence-signer.md), [trust signals](docs/trust-signals.md) and [Studio](docs/studio.md).
-Release notes and verification counts will be recorded when the batch is closed and reviewed.
-
-#### Local key anchors
-
-Local MCP `serve` exposes `trust.anchored` and `trust.trusted_anchored`
-on verified reads in `advisory` and `strict` modes. Only the operator's
-terminal command can add a pin; this is not biometric presence. A restored
-database needs a new, explicit pin even if it reuses the same keystore.
-An anchor does not override revocation or protect against an attacker running
-as the same OS user. See [local anchors](docs/trust-anchors.md).
-Related operator guides: [encrypted collection recovery](docs/encrypted-recovery.md)
-and [signed revocation](docs/signed-revocation.md).
-
-### 0.9.3 — unreleased Studio work
-
-The working tree adds a local Studio Start guide, Overview dashboard, Inspector and Trust Center alongside the
-existing Library and Inbox. Inspector is an explicit read-only search; Trust's summary does not verify signatures
-until an explicit full verification. Studio does not detect client connections or run backups. The standalone
-macOS app does not install a CLI or Node on the operator's PATH; terminal actions need separate tools. These
-changes remain under review, not a release or independent security audit; see [Studio](docs/studio.md).
-
-## What's new in 0.9.0
-
-Full engineering guide, recorded results and honest limits: [0.9 evolution](docs/evolution-0.9.md).
-
-- **Signed and tamper-evident ledger**: ES256 (P-256) signatures over a per-collection SHA-256 hash chain of canonical JSON inputs (`prev_hash` as the last field) with a v2 envelope binding `seq`, `key_id`, `alg`, `signed_at_ms` and, for receipts, the redacted-history provenance metadata (`prev_hash`, owner, collection, request, proposal, approval, fact, operation, version, committed time); signed purge events share the same sequence (`memory_purge_attestations`). Earlier hash-only or compact receipt signatures do not verify and have no automatic fallback. Local keystore (mode 0600/0700, optional PBKDF2 + AES-256-GCM passphrase), pluggable signer contract (`local/keys.mjs`), external command signer bridge (`local/external-signer.mjs`) and a macOS Secure Enclave / Touch ID helper source for the same contract, `keys init|list|revoke`, and `verify [--strict]`. Normal `review`, `review --web`, Studio and CLI/Studio `purge` entry points sign automatically when an active key is configured. Reads support `off`, `advisory` and `strict` attestation modes; `strict` covers tools, resources, prompts and changes (`TAMPERED_RECORD` withholds altered or unsigned records, with blocked counts on filtered lists). External key registration is programmatic, the hardware helper is not exercised by Node CI, and whole-database replacement resistance and bulk signing of legacy receipts are not implemented yet. No independent external security audit.
-- **Evidence-bound memory and drift detection**: optional `links` (`depends_on`, `supersedes`, `contradicts`, `scoped_to`) and deterministic `witnesses` (`fact_version`, workspace file/hash/JSON/substring checks) bound into the approval digest without changing legacy digests; terminal, web-review, Studio Inbox and cloud review previews show links and witnesses escaped before the digest; safe workspace evaluator; `verify-evidence`, `doctor --workspace` and `npm run eval:evidence -- --check` (9/9, precision 1.00, recall 1.00).
-- **Calibrated abstention**: opt-in, model-free policy for semantic/hybrid retrieval and `npm run eval:abstention`. On Holdout v2 it raises abstention from 2/5 to 4/5 with Recall@3 unchanged (0.955); on Holdout v3 it raises abstention from 20/52 to 28/52 but lowers Recall@3 from 0.996 to 0.867. The check reports that recall guard as failed rather than hiding the trade-off.
-- **Bitemporal reads and context compiler**: `as_of` (`valid_at` / `recorded_at`) on MCP `get_fact`/`list_facts` and `shared-memory as-of`; logically deleted facts are absent for `memory:read` callers, while an owner-side `include_deleted` option requiring `memory:approve` can inspect pre-delete history and is not exposed on MCP tools; transitive `depends_on` closure in `context` with a deterministic compile manifest; local-only usage telemetry (`doctor --usage`).
-- **Signed sync with pre-write verification**: opt-in Worker `/memory/sync` (`MEMORY_SYNC_ENABLED=true`) using `shared-memory-signed-delta-v1`; a replica peer needs the dedicated `memory:sync` scope plus per-collection grants. Every v2 signature, chain link and payload or purge hash is verified before any write, signed purge events remove text on receivers and require `memory:purge`, unsigned redacted history is refused, and divergent writes become pending `sync:conflict` proposals rather than overwrites. CLI `sync --remote ... [--direction pull|push|both] [--owner-id ID]` with token from `--token-file` or an env variable (never printed; missing token exits 2).
-- **Layered overlays and Git-backed team ledger**: `layer resolve` across an ordered collection stack with override provenance; deterministic `.memory/ledger.jsonl` via `git export|diff|import`, where import only creates pending proposals.
-- **Configurable collection capacity**: per-collection `memory_collection_settings` (default 200, up to 10,000) enforced by the ledger trigger and write path; CLI `capacity` shows or sets it, `status` displays the configured capacity, and the derived lexical index snapshot scales with the configured capacity rather than a fixed 201-fact limit.
-
-## What's new in 0.8.0
-
-- **Memory Studio**: `shared-memory ui` opens a local web app on `127.0.0.1` with Overview, Library, Inbox, Health, Activity, Context and Settings (import/export included). Assistants propose, only you approve. No schema change, zero runtime dependencies, no cloud Studio. [Guide](docs/studio.md).
-- **Light and dark mode**: compact `System` (default), `Light` and `Dark` header selector, stored in a pre-paint `sm_studio_theme` session cookie, with WCAG-checked inverted paper/ink tokens (`--on-accent`).
-- A macOS double-click launcher, `scripts/macos/Shared Memory Studio.command` (needs Node already installed; unsigned, not packaged).
-- A self-contained macOS app and DMG build (`scripts/build-macos-app.mjs`): SwiftUI + WKWebView wrapper with the official Node.js binary bundled, local ad hoc signature only, no Developer ID or notarization. It adds a native macOS menu bar template icon with real facts/pending counts, Open/Inbox/Health/Settings actions, hide-on-close/Cmd+W without quitting, Dock/menu reopen after idle, opt-in local notifications for new proposals (no automatic permission prompt), and Cmd+Q that stops only the app helper (never independent MCP stdio servers). The native wrapper hides Done while browser Studio keeps it. [macOS app guide](docs/macos-app.md).
-- Shared session security (`local/web-security.mjs`) now also backs `review --web`, whose routes and behavior are unchanged.
-- Self-hosted Inter Tight and IBM Plex Mono (OFL licenses in `licenses/`); no external requests.
-- Release post and split light/dark poster in [posts/0.8.0/linkedin-en.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/posts/0.8.0/linkedin-en.md), indexed in [posts/README.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/posts/README.md).
-
-## What's new in 0.7.0
-
-- **Living memory**, local and cloud, no schema change and still zero runtime dependencies. [Details and limits](docs/living-memory.md).
-- `shared-memory doctor`: read-only report of exact/near duplicates, possible conflicts, expired, expiring and stale facts (lexical hints; nothing is changed).
-- `changes --since` and the MCP tool `get_memory_changes`: incremental feed with per-collection cursors; deleted and purged facts return no text.
-- Smart proposals: `propose_fact` may return advisory `suggestions` (duplicates, possible conflicts). The proposal stays pending; only the owner approves.
-- `context --topic --budget` and the `memory-context` prompt `budget` argument: whole, verbatim facts within an estimated budget (characters/4), repeats removed.
-- A new fictional eval (`npm run eval:living`); the frozen retrieval labels are untouched.
-
-## What's new in 0.6.0
-
-- **Zero runtime npm dependencies** (`@cloudflare/workers-oauth-provider` moved to `devDependencies`) and wider [`docs/demo.svg`](docs/demo.svg).
-- **MCP Resources and Prompts**: `memory://<collection>`, `memory://<collection>/<fact_id>`, `memory-context`, and `propose-memory` (available in both local and cloud modes).
-- **Multi-collection local setup & 7-day expiry**: pass `--collection shared,project` (up to 8 collections), auto-discover existing collections in `review`/`status`/`facts`/`search`, and keep local proposals pending for 7 days.
-- **Owner CLI upgrades & local web review**: `set <id> <text>`, `history <id>`, `$VISUAL`/`$EDITOR` multi-line editing in `review`, and ephemeral `review --web` on `127.0.0.1` (`--no-open`).
-- **Optional local semantic search via Ollama**: opt in with `--ollama <model>` and `reindex` (SQLite vector store + automatic BM25 fallback when Ollama is offline).
-
-## What's new in 0.5.0
-
-Local mode (`bin/shared-memory.mjs`): SQLite file, stdio MCP server, terminal review. Commands `config`, `instructions`,
-`import`, `export --format markdown`, `status`, `review --all`. `npm run init` for the cloud configuration. See the
-[changelog](CHANGELOG.md).
-
-## What's new in v2 (0.4.0)
-
-- **Measured hybrid search.** Exact ID lookup, BM25 word search, embeddings and
-  a hybrid of all three answer the same 54 fictional questions. The
-  [results table](#retrieval-evals-v2) is generated by `npm run eval`, and CI
-  fails if it no longer matches the code.
-- **IDs inside questions.** "What does decision.002 say?" now finds
-  `decision.002` directly. A new `exact` search mode uses IDs only and never
-  calls a model.
-- **A fallback you can see.** If embeddings are unavailable, hybrid search
-  answers with exact IDs and BM25 and says so (`degraded: true`). The eval
-  measures this mode and fails if a fallback answer is not flagged.
-- **Prompt-injection tests.** A proposed "fact" containing instructions stays a
-  pending proposal. MCP has no approval tool, forged fields are refused, the
-  owner approves one exact digest, and approved text comes back as data.
-- **Approval-flow tests.** Proposal, approval, rejection, correction with
-  history, version conflict, expiry and deletion, end to end through MCP
-  JSON-RPC.
-- **Two embedding models compared.** BGE-M3, the model of the cloud
-  deployment, runs locally from its official ONNX export; a smaller
-  multilingual MiniLM shows how much the model choice matters. Their vectors
-  are committed, so the eval needs no model or account.
-  [One command in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/embed-workers-ai.mjs) adds BGE-M3 as served by
-  Workers AI in your Cloudflare account.
-
-The guide, the reusable prompt and the three runnable examples are unchanged.
-
-## Start here
-
-| If you want to… | Open |
-| --- | --- |
-| Use it with your assistants, on your computer, in two minutes | [Try it in two minutes](#try-it-in-two-minutes) and [local mode](docs/local.md) |
-| Understand the result without installing anything | [Three examples in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/README.md) and [recorded output in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/sample-output.json) |
-| Run the examples on your computer | [Step-by-step reproduction in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md) |
-| Use a coding assistant to explore and adapt the project | [Copyable prompt in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/PROMPT.md) |
-| Prepare your own cloud instance | [Deployment](docs/deployment.md) and [costs](docs/costs.md) |
-| See how the search modes compare | [Retrieval evals](#retrieval-evals-v2) and [method](docs/retrieval-evaluation.md) |
-| Read the internals | [Architecture](docs/architecture.md), [MCP clients](docs/clients.md) and [verification](docs/verification.md) |
-
-## The problem, with an example
-
-Suppose you confirm a preference or a project decision with one assistant. You
-want another assistant to retrieve the same information, know where it came from
-and recognize a later correction.
-
-In this repository's fictional Aurora project, client A proposes a preference.
-The owner approves it. Client B can then read:
-
-```json
-{
-  "read_by_client_b": "In the fictional Aurora project, I prefer training in the morning.",
-  "version": 1,
-  "source": "fictional walkthrough"
-}
-```
-
-The common service holds the memory. Clients must be configured to use it. It
-does not automatically import conversations or synchronize every application's
-built-in memory.
-
-## Why these components
-
-| Component | Role | Why I chose it for this case |
-| --- | --- | --- |
-| Cloudflare Workers | Handles MCP requests and serves the review page | The memory endpoint needs no VM or personal computer running continuously |
-| D1 | Stores fact text, sources, versions, approvals and pending jobs | Keeps persistent state in a queryable database outside the chat history |
-| MCP | Exposes tools for proposing, reading and searching facts | Compatible clients can use the same contract |
-| Owner review | Decides which proposals become memory | Keeps a model's proposal distinguishable from a confirmed decision |
-| Lexical search | Finds facts by words and identifiers | Allows a Workers + D1 starting point without model inference for search |
-| Workers AI, optional | Computes embeddings, the numeric representations of text | Adds the transformation needed for semantic search |
-| Vectorize, optional | Stores vectors and retrieves semantic neighbors | Provides a search index that can be rebuilt from D1 facts |
-
-**Text and state live in D1; vectors live in Vectorize.** The Worker coordinates
-the operations, and Workers AI computes embeddings when semantic search is enabled.
-Results are then checked against the current canonical version in D1. The basic
-configuration uses D1 and lexical search without a vector index.
-
-The cloud embedding model is **BGE-M3, with 1,024 numeric components per vector**.
-The local semantic demo uses precomputed MiniLM vectors with 384 components.
-These are different models and indexes; see [architecture](docs/architecture.md).
-The [v2 eval](#retrieval-evals-v2) measures both on the same questions.
-
-Each person runs an instance in their own account and can adapt the code. The
-operator manages the account, database and access; Cloudflare supplies the
-infrastructure and processes the service's data.
-
-Free plans have finite allowances. Measuring your instance's usage is part of
-validation: requests, CPU, database operations and inference have different
-limits. The [cost guide](docs/costs.md) explains their scope. The assistant that
-generates responses still has its own requirements and possible costs.
-
-## How information moves
-
-```mermaid
-flowchart LR
-  A[Assistant A] -->|Proposes a fact| W[MCP Worker]
-  U[Owner] -->|Reviews in the browser| W
-  W -->|Stores version and source| D[(D1)]
-  B[Assistant B] -->|Reads or searches| W
-  D --> W
-  D -->|Indexing job| I[Vectorize: optional vector index]
-  I -->|Candidates to verify in D1| W
-```
-
-A fact has text, a source, observation time, validity and a version. A client
-proposing a change supplies the version it started from. The owner reviews the
-content; saving updates the ledger, receipt and indexing job in one transaction.
-
-Another application can read that fact within its permissions. Search helps find
-it, and the returned text is checked against the database's current version.
-
-## Run the demos and tests
-
-You need **Node 22.22.x** and npm. The demo needs no Cloudflare account, API keys
-or personal data. This Node version's SQLite API emits an experimental warning;
-that is expected.
-
-From a local copy of the repository:
-
-```sh
-npm ci --ignore-scripts
-npm run demo:scenarios
-```
-
-The first command downloads the dependencies pinned in the lockfile. The demo
-then uses in-memory SQLite, two MCP SDK clients and a simulated reviewer. It
-opens no ports and calls no remote services. Each case starts with a new database
-and asserts its expected outcomes.
-
-To run one case or get JSON output:
-
-```sh
-npm run demo:scenarios -- --case 1
-npm run demo:scenarios -- --case 2
-npm run demo:scenarios -- --case 3
-npm run demo:scenarios -- --json
-```
-
-### 1. A preference reaches another client
-
-Before approval, client B sees zero current facts. After simulated approval and
-commit, it reads the preference proposed by A, with its source and version 1.
-This is the basic behavior I wanted to make reusable.
-
-### 2. A decision gets corrected
-
-Two clients work from version 1 of a deadline. The first saves version 2; the
-second client's stale write gets `VERSION_CONFLICT`. The current read shows the
-updated decision, and the previous version remains available as history.
-
-### 3. Embeddings become unavailable
-
-The fact is `stored` while its index is `pending`. Reading by ID still works;
-hybrid search uses the lexical channel and reports degradation. Once the
-simulated component recovers, the job indexes the fact without duplicating the
-write.
-
-The semantic demo uses **precomputed** MiniLM vectors over fictional text and a
-local test index. Its Italian semantic fixtures are retained with their original
-vectors. It runs no live inference and does not measure general retrieval quality.
-The [examples guide in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/examples/README.md) explains the expected results.
+<details>
+<summary>Search benchmarks · how often does the right note turn up?</summary>
 
 ## Retrieval evals (v2)
 
-```sh
-npm run eval
-```
-
-The command builds a new in-memory database and sends 45 fictional facts through
-the normal path: proposal, owner approval, commit. It adds four facts that must
-never come back: one deleted, one not yet valid, one expired and one owned by
-someone else. Then it asks 54 labelled questions in seven groups: bare IDs, IDs
-inside a question, keywords, paraphrases, Italian questions about English facts,
-corrected facts and questions with no answer.
-
-The labels were committed before the first run. The development half of the
-questions chooses the similarity threshold; the holdout half is only measured.
-Everything runs offline from committed vectors, with no model or network. The
-tables below are written by `npm run eval -- --write`; `npm run eval -- --check`
-in CI fails if they differ from a fresh run.
+These are retrieval tests on fictional data with precomputed embeddings, not live inference or a measure of assistant answers. [Method and limitations](docs/retrieval-evaluation.md)
 
 <!-- eval-results:start -->
 **On the 22 answerable holdout questions, hybrid search (exact + BM25 + BGE-M3) puts the relevant fact in the top 3 for 95% of them, against 59% for BM25 alone and 91% for BGE-M3 embeddings alone.**
@@ -486,23 +147,6 @@ Each cell lists the IDs where that mode scored higher on the same question. Reca
 BGE-M3: `BAAI/bge-m3`, 1024 dimensions, similarity threshold 0.50; MiniLM-L12: `paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, similarity threshold 0.45. 45 current facts plus 4 that must never be returned (deleted, future, expired, another owner); "Leaked" counts any of those, or an obsolete version, in the results. Up to 5 results per question.
 <!-- eval-results:end -->
 
-**How to read it.** Each channel fails in its own way. BM25 needs shared words,
-so it misses paraphrases and other languages. Exact lookup only answers IDs.
-The embedding model matters more than the fusion: MiniLM misses bare IDs and
-many paraphrases, while BGE-M3 alone already finds most answers. Hybrid search
-keeps what each channel finds and moves the right fact to first place more
-often. The cost: it abstains less often on questions with no answer, because
-it returns the union of candidates, and BGE-M3 abstains least. Candidates are
-not answers; a client should still read the fact with `get_fact` and check it.
-
-**Limits.** The corpus is small and fictional, and the same author wrote the
-facts, questions and labels. It shows how this code behaves on this corpus; it
-is not a general benchmark. BGE-M3 runs here from the official ONNX export on
-a CPU; Workers AI serves the same model, but its numbers can differ slightly,
-and a deployment's similarity threshold should be chosen on its own data. The
-[method page](docs/retrieval-evaluation.md) also covers the smaller v1 runner
-(`npm run evaluate:retrieval`), which accepts a labelled dataset you choose.
-
 <!-- holdout-v3:start -->
 ## Holdout v3
 
@@ -552,124 +196,4 @@ The scale harness combines canonical reads across local SQLite shards of at most
 Repository sources: [Full statistics and paired scores](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/statistics.json) · [Per-question rankings](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/observations.json) · [Distractor review](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/distractor-review.md) · [Reproduction](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/evals/retrieval/v3/README.md)
 <!-- holdout-v3:end -->
 
-## A prompt to reproduce and adapt the project
-
-[PROMPT.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/PROMPT.md) contains a block to paste into a coding assistant after
-opening the repository. It asks the assistant to:
-
-1. Read the code and explain the information flow.
-2. Reproduce the demo and report observed results.
-3. Check compatibility with the clients you want to connect.
-4. Prepare configuration for your account while preserving the controls.
-
-The prompt works with the versioned source in this repository. Changes can be
-compared and behavior checked against the same examples. The full procedure is
-in [REPRODUCE.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/REPRODUCE.md).
-
-## A design choice to discuss
-
-**Saving a fact and indexing it are separate responsibilities.** After a
-successful save, an embedding-model outage should leave the fact readable and
-its search work recoverable.
-
-The database therefore also stores a durable indexing job. The tradeoff is
-handling retries, index versions and repeated requests. Example 3 makes this
-visible. The [architecture guide](docs/architecture.md) covers transactions,
-receipts, leases and result validation.
-
-For the declared personal scale, lexical search may be enough. On the fictional
-eval corpus, embeddings help with paraphrases and other languages, but there is
-still no measured advantage on the owner's real corpus. Keep semantic search optional; the [architecture guide](docs/architecture.md#why-start-with-lexical-search)
-explains the tradeoff and what to measure.
-
-## From your computer to your Cloudflare account
-
-The [configuration template](config/wrangler.example.json) is disabled and uses
-placeholder identifiers. The [deployment guide](docs/deployment.md) explains how
-to prepare a fresh database, an HTTPS address and GitHub sign-in for owner review.
-A Workers hostname is an option for a personal trial; a purchased domain is optional.
-Run `npm run doctor -- --config config/worker.local.json` on your operator config
-to catch common mistakes before deploy; it checks offline configuration only.
-
-The `/memory/mcp` endpoint accepts **revocable bearer tokens** and optional
-**OAuth for remote app connectors**. OAuth includes discovery, published client
-identity (CIMD), dynamic registration fallback, PKCE and refresh. The initial
-targets are Claude, ChatGPT and OpenCode. Owner-selected collections and
-read/write permissions are checked in D1; connecting an app still requires
-separate approval for each fact change. See [client setup](docs/clients.md) and
-[OAuth deployment](docs/oauth.md).
-
-**Tested with OpenCode and ChatGPT. Claude testing is planned.**
-The [verification guide](docs/verification.md) and
-[ChatGPT rehearsal](docs/chatgpt-rehearsal.md) record the observed flows and evidence.
-
-The tools are `propose_fact`, `put_fact`, `delete_fact`, `get_fact`, `list_facts`,
-`get_memory_changes` and `search_facts` (modes `hybrid`, `lexical`, `semantic` and `exact`). The [client contract](docs/clients.md) describes transport,
-confirmation and permissions. Semantic search and its scheduled job are enabled
-explicitly after considering the need, data handling and resource usage.
-
-## Verification and limits
-
-The repository includes native SQLite tests, tests in the local workerd/D1
-runtime, a two-client SDK demo and the three scenarios above. Run them with:
-
-```sh
-npm test
-npm run test:workerd
-npm run demo
-npm run demo:scenarios
-npm run eval -- --check
-npm run build
-npm run check
-npm run check:release-local
-```
-
-`npm run check:release-local` runs ten local checks and prints a JSON report; it does not install, publish or deploy.
-
-The [Verify workflow](https://github.com/maizitto/shared-memory-mcp/actions/workflows/ci.yml)
-runs on Ubuntu with Node 22.22.2: native and workerd tests, the SDK
-demo, three scenarios, the v1 retrieval comparison, the v2 and living-memory eval checks, dry-run
-build and package checks. Ubuntu CI was last observed passing for 0.7.0 and has not yet been
-observed for 0.9.0. See [verification](docs/verification.md) for the locally observed
-counts, scope and the separate cloud and app rehearsals.
-
-The workerd tests use temporary loopback ports and include a restart. GitHub
-identity and the vector backend are simulated. `build` uses `--dry-run`; `check`
-checks fixtures, schema, links and the public bundle boundary.
-
-The initial scope is one owner and their clients, up to 200 non-deleted fact IDs
-per collection by default (configurable up to 10,000) and 8,000 UTF-16 code units per text. Reads and searches are bounded.
-An empty search result does not prove a fact is absent. Full-load cloud capacity
-and ongoing costs still need qualification.
-
-The service can read stored data; there is no end-to-end encryption. Content an
-AI app reads may reach its model provider. Versions, deletion, purge and export
-are available. [Offline recovery](docs/recovery.md) covers one collection and its
-reindexing work, with explicit limits. An optional [encrypted D1 snapshot command](docs/backup.md) supports operator
-scheduling; no backup job is installed automatically. Local upgrade and rollback are covered by the
-[operator checklist](docs/backup.md#upgrading-and-rolling-back-a-local-installation). D1 recovery into a fresh
-cloud database has been checked separately from full-service recovery, which
-remains unqualified.
-Approved facts can still carry prompt injection into a reading app. The tests
-show that the server never acts on stored text and that only the owner can
-approve; they cannot stop an app from following instructions it reads. See
-[SECURITY.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md) for credential lifetimes and trust boundaries.
-
-## References and contributions
-
-Related approaches include
-[Second Brain on Cloudflare](https://github.com/rahilp/second-brain-cloudflare),
-[Open Brain on Cloudflare](https://github.com/aspitz/open-brain-cf),
-[MemHeaven](https://github.com/nazar256/memheaven) and
-[MCP Memory Service](https://github.com/doobidoo/mcp-memory-service).
-The [scope document](docs/scope.md) explains the project's context and earlier
-experiments.
-
-The repository preserves [extraction provenance](docs/extraction.json),
-[third-party references](THIRD_PARTY.md) and the [Apache-2.0 license](LICENSE).
-Application code from the related projects is not included in this distribution.
-
-I am interested in discussing setup clarity, when shared memory helps across
-tools and which information is worth keeping. If you try the walkthrough, a
-reproducible example or an unclear setup step is useful feedback. See
-[CONTRIBUTING.md in the repository](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/CONTRIBUTING.md) to propose a change.
+</details>

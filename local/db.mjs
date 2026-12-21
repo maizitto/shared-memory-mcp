@@ -290,6 +290,24 @@ export class LocalDb {
     if (guard && !String(guard.sql).includes('memory_collection_settings')) {
       const newGuard = SCHEMA.find(sql => /CREATE TRIGGER IF NOT EXISTS memory_commit_guard\b/.test(sql));
       if (newGuard) await this.batch([
+        // 0.8 purges redacted the digest but retained the receipt actor. Finish
+        // that redaction once, in the same transaction as the guard upgrade.
+        // Recheck the guard under the write lock in case another opener won.
+        this.prepare(`UPDATE memory_receipts AS r SET actor='purged'
+          WHERE r.digest='purged' AND r.actor!='purged'
+          AND EXISTS (SELECT 1 FROM sqlite_schema WHERE type='trigger'
+            AND name='memory_commit_guard' AND sql LIKE '%>=200 THEN RAISE%'
+            AND sql NOT LIKE '%memory_collection_settings%')
+          AND EXISTS (SELECT 1 FROM memory_purges t JOIN memory_facts f
+            ON f.owner_id=t.owner_id AND f.collection_id=t.collection_id AND f.id=t.fact_id
+            WHERE t.owner_id=r.owner_id AND t.collection_id=r.collection_id AND t.fact_id=r.fact_id
+            AND f.deleted=1 AND f.version=t.last_version AND r.version<=t.last_version)
+          AND NOT EXISTS (SELECT 1 FROM memory_versions v WHERE v.owner_id=r.owner_id
+            AND v.collection_id=r.collection_id AND v.fact_id=r.fact_id)
+          AND NOT EXISTS (SELECT 1 FROM memory_receipt_attestations a WHERE a.owner_id=r.owner_id
+            AND a.collection_id=r.collection_id AND a.request_id=r.request_id)
+          AND NOT EXISTS (SELECT 1 FROM memory_purge_attestations a WHERE a.owner_id=r.owner_id
+            AND a.collection_id=r.collection_id AND a.fact_id=r.fact_id)`),
         this.prepare('DROP TRIGGER memory_commit_guard'),
         this.prepare(newGuard)
       ]);

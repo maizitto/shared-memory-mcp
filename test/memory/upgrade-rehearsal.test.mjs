@@ -8,6 +8,8 @@ import test from 'node:test';
 import { LocalDb, openLocalDb } from '../../local/db.mjs';
 import { assistantPrincipal, ownerPrincipal } from '../../local/runtime.mjs';
 import { approveProposal, commitProposal, getFact, proposeFact } from '../../src/memory/ledger.mjs';
+import { verifyCollectionChain } from '../../src/memory/attestation.mjs';
+import { purgeFact } from '../../src/memory/retention.mjs';
 
 const fixture = new URL('../fixtures/legacy/0001_bootstrap-v0.8.0.sql', import.meta.url);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -15,6 +17,39 @@ const tables = ['memory_proposals', 'memory_approvals', 'memory_versions', 'memo
   'memory_client_grants', 'memory_clients', 'memory_purges'];
 const rows = (db, table) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all().map(row => ({ ...row }));
 const snapshot = db => Object.fromEntries(tables.map(table => [table, rows(db, table)]));
+
+test('0.8 purge redaction is completed once, never on a later verification failure', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'memory-legacy-purge-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'copy.sqlite');
+  const db = new LocalDb(path);
+  const collection = 'shared', fact_id = 'scope.retired';
+  const writer = assistantPrincipal({ client: 'fictional-observatory', collections: [collection] });
+  const owner = ownerPrincipal({ collections: [collection] });
+  try {
+    db.raw.exec(await readFile(fixture, 'utf8'));
+    const p = await proposeFact(db, writer, { collection, fact_id, operation: 'put',
+      expected_version: 0, content: 'Fictional telescope', source: 'Test log' });
+    const ref = { collection, proposal_id: p.proposal_id };
+    await approveProposal(db, owner, { ...ref, expected_digest: p.digest });
+    await commitProposal(db, writer, ref, 'put');
+    await purgeFact(db, owner, { collection, fact_id });
+    // v0.8.0 redacted only the digest on this row.
+    db.raw.prepare('UPDATE memory_receipts SET actor=?').run(writer.subject);
+  } finally { db.close(); }
+  const upgraded = await openLocalDb(path);
+  try {
+    assert.equal(rows(upgraded.raw, 'memory_receipts')[0].actor, 'purged');
+    assert.equal((await verifyCollectionChain(upgraded, owner.owner_id, collection)).status, 'unsigned');
+    upgraded.raw.exec("UPDATE memory_receipts SET actor='unexpected'");
+  } finally { upgraded.close(); }
+  const reopened = await openLocalDb(path);
+  try {
+    const result = await verifyCollectionChain(reopened, owner.owner_id, collection);
+    assert.equal(result.status, 'tampered');
+    assert.ok(result.issues.some(issue => issue.code === 'CHAIN_HASH_MISMATCH'));
+  } finally { reopened.close(); }
+});
 
 test('offline 0.8.0 upgrade on a copy and operator return to the untouched snapshot', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'memory-upgrade-'));

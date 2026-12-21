@@ -153,12 +153,16 @@ invent a restore command, and do not try to open an upgraded database with the o
 ### Upgrade
 
 There is no separate migration command. Opening a database with the new `LocalDb` initializes it
-(`init()` in `local/db.mjs`): the first command or server start after the upgrade applies it. All statements
-are `CREATE ... IF NOT EXISTS`; they add tables, triggers and an index (for example the lexical index,
+(`init()` in `local/db.mjs`): the first command or server start after the upgrade applies it. Most statements
+use `CREATE ... IF NOT EXISTS` to add tables, triggers and indexes (for example the lexical index,
 attestation, per-collection capacity `memory_collection_settings`, key-revocation thresholds, local usage and
-vector tables) and do not rewrite ledger rows. The one replacement is the `memory_commit_guard` trigger: a
+vector tables). The one replacement is the `memory_commit_guard` trigger: a
 database from 0.8.0 keeps the old fixed capacity guard, which is dropped and recreated in one batch to read
-`memory_collection_settings`. Legacy receipts stay unsigned; the upgrade does not sign or re-approve anything.
+`memory_collection_settings`. In that same batch the upgrade finishes 0.8 purge redaction:
+unsigned receipts with a purged digest, matching deleted head and purge tombstone,
+no retained versions and no purge attestation have their actor replaced with `purged`.
+This is irreversible on the upgraded copy. Start with a fresh copy of the pre-upgrade backup
+if an earlier candidate has already replaced the guard. Legacy receipts stay unsigned.
 Reopening an upgraded file changes no rows or schema. The SQL under `src/memory/migrations/` is for the cloud/D1
 schema and is not what the local CLI applies.
 

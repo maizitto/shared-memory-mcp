@@ -67,10 +67,43 @@ Touch ID, Secure Enclave, the Keychain ACL or a signed app.
   B3 authorization expires 120 s after successful presence. There is no batch
   approval, edit, purge or fallback signer in this flow.
 
-## Future hardware rehearsal — stop until authorized
+## Optional manual Touch ID sensor check
+
+On the designated Mac, run `xcrun swift scripts/macos/tests/TouchIDSmoke.swift`
+in an interactive terminal. Press Return and cancel the first dialog explicitly,
+then press Return again and use Touch ID once. Each step uses a separate
+biometrics-only context with reuse disabled. Stop if the prompt is unexpected.
+This only checks cancellation and authentication. It does not create a key,
+run the production signer or test any ledger change. Do not count this as
+the Secure Enclave receipt test.
+
+## Isolated Mac A rehearsal — stop until authorized
+
+The source-only test harness in `scripts/macos/tests/se-rehearsal/` is separate
+from the production helper. Run `node scripts/macos/tests/se-rehearsal/run.mjs --preflight`
+for compilation and a disposable offline
+recovery exercise only. The exercise uses in-memory software keys independent
+of the hardware, a closed SQLite backup, a fresh restore, an unanchored refusal,
+an explicitly trusted revocation declaration, local owner revocation and a
+replacement signature. This is a test policy, not production key recovery.
+
+Only for an approved local rehearsal, complete Xcode first launch, sign in
+to the approved development team, install XcodeGen, set `SMM_REHEARSAL_TEAM`
+to the team ID and omit `--preflight` in a private interactive session.
+The launcher invokes Xcode automatic provisioning (`-allowProvisioningUpdates`)
+for `org.shared-memory-mcp.studio.presence-rehearsal`. It checks the Apple
+Development team, app identifier, dedicated Keychain group and embedded
+profile. Review the build identity and exact binary digest before typing `CREA`.
+This development build is not a distribution identity.
+Its random test name is fixed at compile time. The provisioning process retains
+the created reference for removal on pipe closure. A separate lookup checks the
+public key before registration. `ANNULLA` starts the cancellation trial, `FIRMA`
+starts the approval trial. Confirm the number of prompts separately. Stop on
+any unexpected prompt or failure. If teardown is inconclusive, retain the test
+name and inspect the failure before any new run; do not delete by prefix.
 
 **Do not run a production helper with a valid proposal just to see what
-happens.** There is no provisioning or hardware test launcher in this lot.
+happens.** The production helper has no provisioning command.
 Before proceeding, verify all of the following with the operator:
 
 1. **Explicit approval and isolated setup.** Agree on the Mac/account, test

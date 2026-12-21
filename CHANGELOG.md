@@ -3,10 +3,17 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
-The experimental package version remains 0.9.0. The 0.9.1 to 0.9.6
-work below is unreleased and subject to review; it is not release evidence.
+## 1.0.0 — Release candidate
 
-## Unreleased — 0.9.6 (Product Quality)
+- Share approved facts across MCP clients, locally with SQLite or on your own Cloudflare deployment. Review changes in the terminal, Memory Studio or the cloud owner page.
+- Inspect sources, versions, evidence and signatures. Added local trust anchors, recovery checks and clearer signing and revocation status.
+- Memory Studio now supports English and Italian, a macOS DMG and Ubuntu 24.04 amd64 `.deb` packaging. Linux validation used Docker/Xvfb. The macOS Secure Enclave exercise used a separate development harness.
+- Upgrade existing D1 deployments with migration `0003` and preserve verification of legacy 0.8.0 purges on local upgrade. [Back up before upgrading](docs/backup.md).
+- New bilingual walkthroughs, animated examples, `self-test` and reproducible package checks. See [verification](docs/verification.md) for client and platform coverage.
+
+The following 0.9.x milestones are included in 1.0.0 and were not separately released.
+
+### 0.9.6 (Product Quality)
 
 Working-tree local product-quality work; not release evidence, and no cloud observation, real
 hardware or independent audit is involved. Evidence classes are stated per item.
@@ -20,7 +27,7 @@ hardware or independent audit is involved. Evidence classes are stated per item.
 - **Local concurrent soak (`scripts/soak-local.mjs`).** Opt-in; 4 concurrent MCP sessions over 2 isolated collections. One 10,000-cycle run exited 0 with `integrity_check` ok in about 260 s on Node 22.22.2; the unit test uses only 2 cycles. Sampled RSS figures are not evidence of the presence or absence of leaks.
 - **Node 16 negative compatibility.** On Node 16.14.0, `self-test`, `self-test --json` and `--help` exit 1 with a clear minimum-version hint and no stack traces, paths or file writes; Node 22.22.2 passes all five self-test checks. Evidence: one local run per binary in an isolated HOME, no network.
 
-## Unreleased — 0.9.5 (Release Readiness)
+### 0.9.5 (Release Readiness)
 
 Working-tree release-readiness checks, all local; a passing run is not a release attestation and
 the 1.0 pre-release gates remain separate.
@@ -30,7 +37,7 @@ the 1.0 pre-release gates remain separate.
 - **Packaged Studio and demo.** The tarball is extracted and Studio and the demo are exercised from the extracted package on a fictional SQLite file over loopback only.
 - **Tarball reproducibility.** Two offline packs on the same host are compared; this is not a universal reproducibility guarantee.
 
-## Unreleased — 0.9.4 (Trust Completeness)
+### 0.9.4 (Trust Completeness)
 
 Working-tree R4/R8/R9 hardening only; no release date or release evidence is asserted.
 Signed-revocation import separates asynchronous preparation/verification from a same-native-handle
@@ -42,7 +49,7 @@ unverified path or migration refuses. Local tests do not satisfy the separate-us
 See [recovery](docs/recovery.md), [signed revocation](docs/signed-revocation.md) and
 [trust signals](docs/trust-signals.md).
 
-## Unreleased — 0.9.3 (Studio)
+### 0.9.3 (Studio)
 
 The working tree adds the local Start guide, Overview dashboard, read-only Inspector
 search and Trust Center alongside Library and Inbox. Trust's summary does not
@@ -51,7 +58,7 @@ connections or run backups; the standalone macOS app does not install a CLI or
 Node on the operator's PATH. See [Studio](docs/studio.md) for scope and limits.
 There is no independent security audit.
 
-## Unreleased — 0.9.2 (Trust Boundary)
+### 0.9.2 (Trust Boundary)
 
 Working-tree trust-boundary work includes local key anchors, session controls,
 Sign now and encrypted verifiable recovery; see [anchors](docs/trust-anchors.md)
@@ -60,7 +67,7 @@ and [encrypted recovery](docs/encrypted-recovery.md). Review fixes:
 - **`serve` startup.** It no longer refuses to start in `off` mode, explicit or default, when the local trust-anchor paths fail the permission checks (`ANCHOR_INSECURE_PATH`) or the platform cannot support anchors. In that case it serves without anchors and prints a stderr warning naming the path and the requirement. In `advisory` and `strict` the refusal stays fail-closed, but the error now names the offending path. The new `serve --no-anchors` flag starts without anchors explicitly ([trust anchors](docs/trust-anchors.md)).
 - **Legacy archive migration.** It now runs in a single SQLite transaction. A failure part-way through, for example a signer error, an invalid signature or a tampered chain, rolls the destination back unchanged and can be retried ([recovery](docs/recovery.md)).
 
-## Unreleased — 0.9.1 (Trust Signals)
+### 0.9.1 (Trust Signals)
 
 **Not released yet; working-tree changes.** Deterministic trust signals and the local signing/verification policy:
 `trust` evidence bundle and `contested` state on MCP surfaces and local reads; `supersedes` currently marks both facts contested as a documented provisional 0.9.1 semantic (a dedicated `superseded` state is planned, D11); owner-bound sequence revocation with migration 0005, cutoff fail-closed checks, conjunction-only bundle metadata, verifiable export/restore coverage (D12 peer-revocation persistence deferred, R1 unchanged); local `advisory` verification default whenever any key (even revoked) or receipt/purge attestation exists, with explicit `off` warning on stderr at `serve` startup and strict never downgraded (A2–A4). With a configured local signing key, approval and purge paths refuse unsigned writes unless terminal CLI `--unsigned` is explicit; `review --web --unsigned` is rejected before opening the DB/web and the web API has no unsigned bypass (never MCP/Studio). `ui` and `review --web` unlock an encrypted key with a hidden terminal prompt, keep only the signer in memory for the session, and stay read-only-safe with an honest notice on cancel/no TTY, never unsigned; revocation is re-checked per mutation (D9). `SHARED_MEMORY_KEY_PASSPHRASE` is deprecated, captured then deleted from `process.env` before any child spawn even when ignored, accepted only with `--allow-env-passphrase` with a warning, and never forwarded to external signers, the minimal-environment browser launcher or the external editor (D6/B3). Revoking the active key uses the next local key or fails explicitly (D5(a), R5). `trust.signature` exposes the full public-key SHA-256 fingerprint while `anchored` stays false; `doctor` and Studio Health show the verification mode and unsigned breakdown into observed post-commit signing failures (minimal durable local-only trace), intentional `--unsigned`, and legacy/unknown/crash, preserved after reopening and purge (A4, A7). Post-commit failures report honestly that the record is saved unsigned and not pending; there is no auto-sign, batch signing, stale-object signing or retry via pending, and Sign now is deferred to 0.9.2 (B4/D10). Docs: [trust signals](docs/trust-signals.md), [Studio](docs/studio.md) and [verification](docs/verification.md) (0.9.1 section). The 0.9.1 release remains subject to review; A6 latency measurement and external key anchoring are follow-up work.

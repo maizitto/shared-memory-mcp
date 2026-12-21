@@ -1,6 +1,14 @@
-# Verification — 9 November 2026
+# Verification
 
-## 0.9.5 local release-readiness command (unreleased)
+## 1.0.0 candidate — operator test plan completed 2026-12-21
+
+The operator accepted the agreed test coverage, including two local
+substitutions for OpenCode and virtual-display testing for Ubuntu.
+The detailed records below distinguish live runs, simulated identities
+and operator confirmations. Final commit checks, CI and tagging are
+separate release steps.
+
+## Local release-readiness command
 
 `npm run check:release-local` (`scripts/check-release-local.mjs`, unit-tested by
 `test/memory/release-local.test.mjs` with a fake runner) is a local, source-only
@@ -95,6 +103,133 @@ revocation ordering, automation cannot infer it. The explicit unverified-revocat
 is a conscious operator decision, not authenticated evidence. Even authenticated revocation
 evidence only authenticates that state; it does not constitute the fresh owner approval
 required for each migrated version.
+
+### 2026-12-20 — Mac A operator test record
+
+Commit `f2a64ac49b9a6cfb847bb7a2ea023549ebac3641` on macOS 27.0.1 (arm64),
+Node 22.22.2, npm 10.9.7. The source checkout had unrelated work in progress,
+so the tests ran in a clean temporary clone of the commit.
+
+| Runbook test | Result | Evidence |
+| --- | --- | --- |
+| 1. Clean checkout and pack inventory | Pass | Offline `npm ci --ignore-scripts`, `check:release-local` exit 0 in 137.834 s, all ten gates passed, `local_checks_passed: true`, `release_attested: false`, clean Git state before and after. Pack contained 158 files and `check:package` passed. Native SQLite and local workerd. |
+| 2. GitHub CI | Pass | [Run 50559859802](https://github.com/maizitto/shared-memory-mcp/actions/runs/50559859802) completed successfully for this commit in both Node 22.22.2 and 24.x matrix jobs, with every verification step green. The exact Node 24 patch was unavailable from the retrieved logs. Native SQLite and local workerd on hosted runners. |
+| 8. Soak and self-test | Pass | Five self-test checks passed. The 100-cycle run exited 0 in 862 ms and the 10,000-cycle run exited 0 in 254.381 s with the new default 600 s timeout. Both returned `integrity_check: ok`. Native SQLite. |
+
+The two-pack comparison on the same host passed (671,231 bytes, SHA-256
+`775355a41f887aa4c9c657b2d4f55e5959dd5df0e7d56a7d02e32dea9f010cbe`).
+The initial sandboxed gate failed at `npm test`; the isolated repeat with system
+loopback access passed. The standalone package check also passed after enabling
+loopback. An online `npm audit` of the updated lockfile exited 0 with zero findings.
+
+#### 2026-12-20 — Supplementary candidate rehearsal
+
+An isolated temporary clone with the Linux code, D1 migration and local
+purge upgrade fix (Git tree `66329990a5c888acf8cc84cf388cff57800b5fe0`)
+passed offline `npm ci --ignore-scripts --no-audit` and all ten
+`check:release-local` gates, with clean status before and after. This is
+local snapshot evidence, not CI or validation of a published release commit.
+See `docs/linux-app.md` in the source checkout for a separate emulated Ubuntu GUI run.
+
+#### Test 4 supplementary rehearsal — macOS arm64
+
+On 2026-12-20, `scripts/build-macos-app.mjs` and `scripts/macos/verify-studio-app.mjs`
+passed in a temporary source tree based on `f2a64ac` with the local purge
+upgrade fix. The ad hoc signed 0.9.0 DMG was 42,410,908 bytes (SHA-256
+`d008a5463eeb27421983049697edb961f821d90a2965e65809ab7515cc71c333`).
+The bundled runtime exposed seven MCP tools and persisted a fictional pending
+proposal. Killing the parent terminated the child without logging the token.
+The temporary build was removed. The separate presence helper suite passed
+7/7 simulated checks. This does not cover manual installation or hardware signing.
+
+On Mac A (macOS 27.0.1 arm64), the first sensor-only attempt stopped because
+explicit cancellation was not recognized; the cause was not recorded. After
+adding error diagnostics, `scripts/macos/tests/TouchIDSmoke.swift` exited 0:
+the operator cancelled the first prompt and authenticated with Touch ID on
+the second, using separate LocalAuthentication contexts. Hardware evidence
+for the sensor only. No Keychain key, proposal, receipt or signature was used.
+The separate hardware signer result is recorded below.
+
+The separate `scripts/macos/tests/se-rehearsal/run.mjs --preflight` passed
+local compilation and ad hoc signature verification and a disposable software
+recovery rehearsal (restore, signed revocation authorization, replacement).
+Preflight does not create a Keychain item or exercise hardware.
+
+The first Mac A hardware attempt stopped at `SecKeyCreateRandomKey` (`keyCreation`;
+native error code not captured) before the biometric flow. The exact test tag
+returned `errSecItemNotFound` in subsequent noninteractive checks of both
+Keychain modes. The temporary build was removed. This is not a signer pass.
+The diagnostic retry returned `errSecInteractionNotAllowed` (-25308) during
+creation, also before the biometric signing flow. Both exact-tag absence
+checks passed on teardown. The cause of the interaction denial is unconfirmed.
+With a separate interactive provisioning context, the ad hoc build returned
+`errSecMissingEntitlement` (-34018) from `SecKeyCreateRandomKey`. No residual
+test key was detected. Stop ad hoc retries: a dedicated macOS signing and
+Keychain entitlement setup must be validated before the next hardware attempt.
+The first Apple Development build attempt stopped before provisioning a
+test key. Xcode reported no configured account and no matching Mac App
+Development profile. Its CoreDevice plug-in also failed to load; the
+first-launch status check returned 69.
+After Xcode setup, first-launch status returned 0. The isolated development
+build passed signature, team, application identifier, dedicated Keychain group
+and embedded profile checks after requesting plist output from `codesign`.
+This verifies provisioning prerequisites only, not key creation or signing.
+
+#### 2026-12-20 — Mac A Secure Enclave rehearsal
+
+On macOS 27.0.1 arm64, the Apple Development rehearsal executable
+`org.shared-memory-mcp.studio.presence-rehearsal` (SHA-256
+`85bb2ef0829dd36961f691a7d3d39a4a5d89834804de0346ff28e5e4999e10b4`)
+exited 0. Swift and Node agreed on the dedicated Secure Enclave public key
+fingerprint before registration. Cancellation left `fixture.aurora` pending
+with zero approvals, versions, receipts or attestations. Approval produced
+one version, one receipt and one verified attestation. The launcher removed
+the test key and checked its exact tag was absent in both Keychain modes.
+The recovery and revocation exercise used separate software keys.
+The operator confirmed exactly one Touch ID prompt after `FIRMA`, with
+no second authentication request during signing. Test 4b passed on Mac A.
+
+#### 2026-12-20 — Operator confirmations and Linux scope
+
+The operator confirmed the separate macOS user check (test 3) and the
+post-fix upgrade and rollback on a fresh copy of the real prior installation
+(test 6). Both are recorded as operator-reported passes. The detailed
+SQLite observations below concern fictional fixtures only.
+
+For 1.0 the operator accepted the Ubuntu 24.04 amd64 Docker/Xvfb smoke
+test documented in `docs/linux-app.md`. Native desktop testing is deferred.
+
+#### Test 6 supplementary rehearsal — legacy purge compatibility failure
+
+The installed Memory Studio 0.8.0 binary's bundled Node 22.22.2 and JavaScript runtime
+created a disposable fictional database containing a corrected fact, a logically deleted
+fact and a permanently purged fact. A closed, checkpointed copy was opened with the
+candidate 0.9.0 CLI. `status`, `verify-evidence`, `doctor`, `facts` and `export` passed.
+The export digest and canonical ledger rows matched before and after (two facts,
+four retained versions, one logical deletion, one purge tombstone, five receipts and
+zero attestations). SQLite integrity checks passed on the upgraded and restored copies.
+The pre-upgrade backup and fresh rollback copy had identical SHA-256
+`e68b9190b98b87f1093d3f9812816b5730e3bccd1aac10d7f23ab65ea6a22944`.
+The old CLI's `status` and `export` passed on the rollback copy, with the original
+export digest. The installed 0.8.0 CLI has no `verify` command.
+
+The candidate's plain `verify` **failed** (exit 1, `CHAIN_HASH_MISMATCH`). The 0.8.0
+`purgeFact` redacts the receipt digest to `purged` and retains its original actor.
+The current verifier in `src/memory/attestation.mjs` requires both fields of an
+unsigned purged receipt to be `purged`. On a separate diagnostic copy only, changing
+that actor to `purged` produced the expected `unsigned` status and exit 0, with six
+unsigned receipt/purge events. No correction was applied to the upgrade or rollback
+copies. This is native SQLite evidence from a fictional fixture using the actual
+installed 0.8.0 runtime.
+
+**Follow-up (2026-12-20, working tree):** reproduced the failure on a disposable
+database created and purged by code from tag `v0.8.0`. After the one-time local
+redaction fix, a fresh copy with a purged fact and a retained fact passed CLI
+`verify` (exit 0, unsigned, three unsigned events). The retained receipt's actor
+was unchanged, the backup remained byte-identical and SQLite integrity checks
+passed on the upgrade and rollback copies. The old runtime read the original
+actor on rollback. A regression test confirmed a subsequent actor alteration
+still produces `CHAIN_HASH_MISMATCH`.
 
 ## Pre-1.0 release tests (operator runbook)
 
@@ -215,11 +350,11 @@ node --test scripts/macos/presence-helper/tests/helper.test.mjs
   The helper test is simulated presence, not hardware evidence. Delete the printed binary and
   its temporary directory afterwards.
 - **Hardware part:** do not run a production helper ad hoc. Follow
-  "Future hardware rehearsal" in `docs/macos-presence-test.md` (a source-only page, not in the npm
+  "Isolated Mac A rehearsal" in `docs/macos-presence-test.md` (a source-only page, not in the npm
   archive; the three stop conditions: explicit approval and isolated setup, a single dedicated test
   key with recorded fingerprint, recovery and revocation proven first), then the
   cancel-before-commit and approve-once cases, using [the presence signer bridge](presence-signer.md)
-  limits. There is no provisioning launcher in the repository; if you cannot satisfy the stop
+  limits. The source-only Mac A rehearsal launcher is for isolated tests only. If you cannot satisfy the stop
   conditions, record the hardware test as not performed rather than skipping silently.
 - **Pass:** build and verify scripts exit 0; app opens Studio on the disposable database;
   cancel leaves the proposal pending with no receipt; approve once yields one prompt, one
@@ -369,22 +504,174 @@ git diff --check && git diff --cached --check
 - **Record:** the commit hash and tag. Evidence class: local; `release_attested` remains
   `false` by design, since the attestation is the owner's own recorded decision.
 
-### Results table template
+### 2026-12-20 — Test 7, isolated rehearsal (passed)
 
-| Test | Date | Machine/OS | Node | Result | Evidence link |
-| --- | --- | --- | --- | --- | --- |
-| 1. Clean checkout and pack inventory (M14) | | | | | |
-| 2. GitHub CI (22.22.2, 24.x) | | ubuntu-latest | | | |
-| 3. Separate OS user | | | | | |
-| 4a. macOS app build and verify | | | | | |
-| 4b. Touch ID / Secure Enclave signer | | | | | |
-| 5a. ChatGPT rehearsal | | | | | |
-| 5b. OpenCode | | | | | |
-| 5c. Claude 20-check rehearsal | | | | | |
-| 6. Upgrade and rollback on a copy | | | | | |
-| 7. Cloud deploy and observation | | | | | |
-| 8. Soak and self-test | | | | | |
-| 9. Version bump, final gate, tag | | | | | |
+Cloud observation, Worker source `f2a64ac`, version `22f7587d-b2e5-4485-b21b-d2afc2c3ddd6`
+at 100% traffic. This predates the final release candidate. An encrypted D1
+snapshot was verified before applying `0003_capacity_attestations.sql` (not a KV
+backup). The remote schema matched the 0.8 fixture plus OAuth before and the
+current schema after (46 to 69 SQLite objects for `memory_*` tables). Foreign
+key checks returned no rows. Counts before and immediately after: 3 facts,
+7 proposals, 6 versions, 6 receipts.
+
+The review page and both OAuth metadata endpoints returned 200; issuer,
+resource and S256 matched. Anonymous and invalid-bearer MCP initialization
+returned 401 with challenges. Using temporary registered bearer clients, a
+writer submitted `aurora.rehearsal.1220` (pending); D1 showed no saved fact.
+A reader got `NOT_FOUND` before approval and `FORBIDDEN` on a proposal.
+All temporary clients were revoked; replay of the first reader and writer
+credentials returned 401. The owner reported completing GitHub sign-in and
+interactive approval. D1 confirmed consumed approval and matching receipt,
+current fact and history at version 1 (not deleted). A newly registered
+read-only client retrieved the proposed text at version 1 via MCP (HTTP 200);
+after revocation, the same request returned 401. These HTTP checks do not
+replace native client OAuth rehearsals in test 5.
+
+### 2026-12-20–21 — Test 5a, ChatGPT Rehars (20/20, operator accepted)
+
+Owner-reported app results: checks 1–5 passed for the initial Aurora fixture,
+including explicit lexical fallback (`SEMANTIC_UNAVAILABLE`, semantic search
+disabled) and `FORBIDDEN` for an ungranted collection. The first attempt
+at check 6 required a retry with a read-only connection: the
+proposal `chatgpt.readonly.1220` was accepted. A D1 join from that proposal's
+creator to its active ChatGPT OAuth connection showed both `memory:read` and
+`memory:write` for `shared`. The proposal was pending with no approval, receipt
+or fact. The owner confirmed selecting write access, so this was not a
+read-only grant.
+
+Checks 7–10 passed. The owner confirmed write consent. ChatGPT reported two
+identical `propose_fact` responses for `chatgpt.full.20261220`, `NOT_FOUND`
+on read and `APPROVAL_REQUIRED` on confirmation before approval. A read-only
+D1 cross-check found one pending proposal for that ID, with matching request
+key, proposal ID, digest and expiry, expected version 0, and a ChatGPT grant
+for read and write. No approval, receipt, fact or version existed at that point.
+
+Checks 11–12 passed. ChatGPT reported three `put_fact` confirmations with
+`replayed: true`, read Helios v1 and found it through lexical search. D1
+confirmed one consumed approval, one receipt and one version (v1). The Monday
+and Tuesday corrections were both pending against v1 with distinct request
+keys and matching reported digests; neither had an approval or receipt yet.
+
+After owner batch approval, D1 showed two versions. Monday had a consumed
+approval and a v2 receipt; Tuesday was approved against v1 with no receipt.
+An independent OpenCode MCP read returned Monday as current v2 and the
+original text for explicit v1. ChatGPT checks 13–15 passed: the client reported
+v2 replay, historical v1 and `VERSION_CONFLICT` for Tuesday, with v2 unchanged.
+Check 16 passed: ChatGPT reported `APPROVAL_REQUIRED` on `delete_fact` and
+could still read v2. A read-only D1 check confirmed two versions, no receipt
+for Tuesday, and a pending delete against v2 with matching ID and digest,
+no approval or receipt, and `deleted=0`.
+
+Check 17 passed: ChatGPT reported three identical v3 delete confirmations.
+D1 showed one delete receipt, a consumed approval, three versions and
+`deleted=1`. For check 18, ChatGPT reported `NOT_FOUND` for current, v1 and
+v2, no Helios in list, lexical or hybrid fallback, and a successful Aurora
+control. These meet the runbook criteria for this configuration. The additional
+`exact` invocation was blocked by the ChatGPT connector enum before dispatch.
+OpenCode independently returned zero exact candidates for Helios and Aurora
+v1 for its own ID. No live vector visibility was tested (semantic search off).
+Initial ChatGPT exchange observed at `2026-12-20T11:49:33.855Z`. D1 later
+showed `2026-12-20T16:01:20.886Z` on the same active connection and grant
+(combined fingerprint `26569de474d0fdb4`). The same grant recorded another
+exchange at `2026-12-20T20:22:23.671Z`. The operator reported Aurora v1
+in ChatGPT after refresh; no transcript was captured. Check 19 passed.
+For check 20, D1 confirmed revocation of this rehearsal connection at
+`2026-12-20T20:23:32.495Z`. On the subsequent Aurora read, the operator
+reported that ChatGPT requested additional permissions. The operator
+declined and ChatGPT returned `blocked`. Check 20 passed at the client
+level; no HTTP status was observed.
+
+On 2026-12-21 at 06:40:22 UTC, D1 recorded an active connection for the
+same ChatGPT client and redirect origin, with only `memory:read` on `shared`.
+The prior writer remained revoked. The new connection had zero proposals
+before the negative write test. The operator reported that ChatGPT blocked
+the write and accepted check 6. A subsequent D1 query confirmed zero
+proposals from the same read-only connection and zero proposals or facts
+for `shared/test.readonly.1221`. The exact `FORBIDDEN` code was not captured.
+
+### 2026-12-20–21 — Test 5b, OpenCode v2.5.1 (18 live, 2 local)
+
+Live OAuth MCP: read Aurora v1 with source, listed three current facts with
+no proposal contents, found Aurora via lexical and hybrid (explicit lexical
+fallback, `SEMANTIC_UNAVAILABLE`), and received `FORBIDDEN` outside `shared`.
+The owner confirmed write consent; D1 showed read and write scopes. Initial
+exchange observed at `2026-12-20T11:47:42.378Z`. Two identical requests for
+`opencode.full.20261220` returned one proposal ID, digest and expiry. This
+fixture intentionally repeats the approved Aurora text under a separate ID.
+The duplicate advisory did not merge or save it. A read returned `NOT_FOUND`;
+D1 confirmed one pending proposal with matching digest and no approval,
+receipt or fact. Read-only grant and pre-approval confirmation still untested.
+
+Checks 11–12 passed after owner approval. Three OpenCode `put_fact` calls
+returned identical stored v1 replays. `get_fact` and lexical search returned
+the new v1. D1 confirmed one receipt and one version. Monday and Tuesday
+corrections were pending against v1, with no receipts.
+
+Checks 13–15 passed. After batch approval OpenCode replayed Monday's v2
+receipt, read historical v1 and received `VERSION_CONFLICT` for Tuesday.
+Monday remained current at v2. D1 confirmed two versions and no Tuesday
+receipt. The delete proposal against v2 was pending with no approval or
+receipt and `deleted=0`; no pre-approval `delete_fact` call was made.
+
+Checks 17–18 passed after owner approval. Three OpenCode `delete_fact`
+responses were identical v3 replays with `fact: null`. D1 confirmed one
+delete receipt, a consumed approval, three versions and `deleted=1`.
+Current, v1 and v2 reads returned `NOT_FOUND`. The complete list and exact,
+lexical and hybrid searches excluded `opencode.full.20261220`. Lexical and
+hybrid returned the distinct Aurora control, still readable at v1. Hybrid
+reported `SEMANTIC_UNAVAILABLE`; no live vector check. Checks 6, 10, 16,
+19 and 20 were open at that point.
+
+At `2026-12-20T12:58:45.476Z` D1 recorded a new exchange on the same
+active OpenCode connection and provider grant (combined fingerprint
+`6e9e11a0f6eab918`), 71 minutes after the initial exchange. The scope was
+still `memory:read memory:write`. No manual refresh or login was performed.
+The first standalone process was interrupted without a tool result. A
+delegated OpenCode MCP read then returned `aurora.rehearsal.1220` v1,
+source `Fictional cloud rehearsal 2026-12-20`, without a sign-in prompt.
+Check 19 passed. Checks 6, 10, 16 and 20 were open at that point.
+
+The same OpenCode grant recorded another exchange at `2026-12-20T20:02:21.947Z`.
+For check 20, only that rehearsal connection was revoked in D1 at
+`2026-12-20T20:03:07.282Z`; a readback confirmed the status and timestamp.
+The delegated `get_fact` attempt returned `Connection closed` and the
+connector became unavailable. No HTTP status or reauthorization prompt
+was observed on that call. On 2026-12-21, before reconnecting, `opencode
+mcp list` explicitly reported `needs authentication` for `sm-rehearsal-1220`.
+This confirms the sign-in gate following revocation (check 20); no new
+authorization was granted during the check.
+
+On 2026-12-21, local checks in `test/memory/approval-flow.test.mjs`
+covered checks 10 and 16 using fictional data, native in-memory SQLite
+and simulated identities calling the JSON-RPC handler. Both premature
+confirmations returned `APPROVAL_REQUIRED`: the proposed fact remained
+absent and the proposed deletion left v1 intact. These are complementary
+checks, not live OpenCode results.
+
+On 2026-12-21, D1 showed a new OpenCode grant restricted to `memory:read`
+on `shared` and zero proposals before check 6. The reconnected MCP client
+read `aurora.rehearsal.1220` v1, source `Fictional cloud rehearsal 2026-12-20`.
+The delegated `propose_fact` call for `opencode.readonly.1221` returned
+`FORBIDDEN`. D1 showed two active OpenCode grants, both read-only for
+`shared`, with zero proposals from either grant and no proposal or fact
+for the test ID. Check 6 passed. Live OpenCode coverage is 18/20; checks
+10 and 16 have local evidence only.
+
+### Operator results for 1.0.0
+
+| Test | Result and scope |
+| --- | --- |
+| 1–2. Clean checkout, package and CI | Passed on `f2a64ac` (Node 22.22.2 and 24.x CI); local gates also passed on the supplementary snapshot. |
+| 3. Separate OS user | Operator confirmed. |
+| 4a. macOS build and verify | Passed on arm64 with local ad hoc signing. |
+| 4b. Touch ID / Secure Enclave | Passed on Mac A with the isolated Apple Development harness. |
+| 5a. ChatGPT | 20/20 accepted with operator observations and D1 checks. |
+| 5b. OpenCode | 18 live checks; 10 and 16 covered locally with simulated identities. |
+| 5c. Claude | Outside this release's agreed client tests. |
+| 6. Upgrade and rollback | Operator confirmed after the legacy purge fix. |
+| 7. Cloud | Passed on the isolated Workers and D1 deployment, semantic search disabled. |
+| 8. Self-test and soak | Passed, including 10,000 cycles. |
+| Ubuntu 24.04 amd64 | Package build, install, launch, exit and removal passed in Docker/Xvfb; native desktop deferred. |
 
 ## Current client status
 

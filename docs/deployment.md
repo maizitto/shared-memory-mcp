@@ -23,6 +23,21 @@ Use only the top-level `migrations/` directory for this installation. The SQL
 snapshots under `src/memory/migrations/` preserve earlier contract tests and are
 not an additional deployment sequence.
 
+### Upgrading public D1 from the 0.8 schema
+
+Pause writers (including scheduled jobs), verify the target and take a
+[verified backup](backup.md#create-and-check-a-snapshot). D1 backups exclude OAuth KV.
+Check the actual schema against the public 0.8 bootstrap plus OAuth or the current
+fresh schema; migration names alone cannot detect drift. Stop on unknown or
+partially upgraded schemas. With `0001` and `0002` recorded, use `wrangler d1
+migrations list` with the same database, `--remote` and config as below.
+Only `0003_capacity_attestations.sql` should be pending. Apply it as one
+Wrangler migration, never by running individual statements: it replaces the
+receipt guard and adds capacity and attestation objects. It also works after
+the current fresh bootstrap. Prior receipts are not retroactively signed.
+Verify the guard, row counts, foreign keys and migration history before
+resuming traffic. On failure keep writes paused and check the schema before retrying.
+
 ## 2. Prepare your own configuration
 
 `npm run init -- --name my-memory --origin https://YOUR_HOST --github-owner-id N --github-client-id ID` writes

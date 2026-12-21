@@ -95,7 +95,11 @@ test('expired proposals and deletions follow the same owner gate', async () => {
 
   await approve(await a.call('propose_fact', put(V1)));
   const removal = await a.call('propose_fact', { collection: 'shared', fact_id: 'deadline.aurora', operation: 'delete', expected_version: 1 });
-  assert.equal((await b.call('get_fact', { collection: 'shared', id: 'deadline.aurora' })).version, 1, 'a pending deletion deletes nothing');
+  const early = await b.call('delete_fact', { collection: 'shared', proposal_id: removal.proposal_id });
+  assert.equal(early.error, 'APPROVAL_REQUIRED');
+  const retained = await b.call('get_fact', { collection: 'shared', id: 'deadline.aurora' });
+  assert.equal(retained.version, 1);
+  assert.equal(retained.content, V1);
   await approve(removal);
   assert.equal((await b.call('delete_fact', { collection: 'shared', proposal_id: removal.proposal_id })).status, 'deleted');
   assert.equal((await b.call('get_fact', { collection: 'shared', id: 'deadline.aurora' })).error, 'NOT_FOUND');

@@ -144,6 +144,7 @@ Modello di lavoro: **Advisor** (pianificazione, contratti, review e gate) + **Es
 - [x] Bridge esterno & Secure Enclave / Touch ID: `local/external-signer.mjs` (`shared-memory-external-signer-v1`), `scripts/macos/app/StudioKeychainSigner.swift` (`ES256` P-256 `biometryCurrentSet` DER->IEEE P1363 base64url) e aggiornamento `RUNTIME_FILES` + `SWIFT_SOURCES` in `scripts/build-macos-app.mjs`.
 
 ### M5.3 — Distribuzione & Release Gates
+- [x] Packaging Memory Studio Linux 1.0 per Ubuntu 24.04 amd64 (`.deb`): GTK3/WebKitGTK 4.1 con Node incluso. Build, installazione, avvio, arresto e rimozione verificati in Docker/Xvfb. Copertura accettata per la 1.0; verifica su desktop nativo e notifiche rinviata.
 - [x] Preparazione pacchetto npm `0.9.0` (zero runtime dependencies, `npm pack --dry-run` verificato su `shared-memory-mcp-0.9.0.tgz`; `private: true` preservato finché l'operatore non decide di pubblicare).
 - [x] Documentazione EN/IT aggiornata (`docs/evolution-0.9.md`, `README.md`, `README.it.md`, `docs/architecture.md`, `CHANGELOG.md`).
 - [x] Gate completi verificati su `dev/0.9-evolution`:

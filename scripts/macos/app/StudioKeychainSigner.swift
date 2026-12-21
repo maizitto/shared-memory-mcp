@@ -148,8 +148,33 @@ enum StudioKeychainSigner {
                 kSecAttrAccessControl as String: access
             ] as [String: Any]
         ]
+        #if SE_REHEARSAL
+        // Keep the noninteractive collision probe distinct from provisioning.
+        // Only this operator-initiated test may interact during creation.
+        let provisioning = LAContext()
+        provisioning.interactionNotAllowed = false
+        provisioning.localizedReason = "Memory Studio: crea la chiave temporanea di collaudo"
+        defer { provisioning.invalidate() }
+        var creationAttributes = attributes
+        creationAttributes[kSecUseAuthenticationContext as String] = provisioning
+        #else
+        let creationAttributes = attributes
+        #endif
         var createError: Unmanaged<CFError>?
-        guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &createError) else { throw StudioKeychainSignerError.keyCreation }
+        guard let key = SecKeyCreateRandomKey(creationAttributes as CFDictionary, &createError) else {
+            #if SE_REHEARSAL
+            // Never print the localized description or userInfo: these may include key attributes.
+            if let error = createError?.takeRetainedValue() {
+                fputs("SecKeyCreateRandomKey: \(CFErrorGetDomain(error) as String) \(CFErrorGetCode(error))\n", stderr)
+                if let cause = (error as Error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError {
+                    fputs("Underlying: \(cause.domain) \(cause.code)\n", stderr)
+                }
+            }
+            #else
+            createError?.release()
+            #endif
+            throw StudioKeychainSignerError.keyCreation
+        }
         return key
     }
 

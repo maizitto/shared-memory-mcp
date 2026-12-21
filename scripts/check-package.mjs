@@ -21,8 +21,8 @@ const runGit = (args, options = {}) => run('git', args, {
   env: { ...process.env, LC_ALL: 'C', LANG: 'C', LC_MESSAGES: 'C' }
 });
 
-// Tracked research and operator guides that deliberately stay out of the npm archive: they link to
-// evals/, tests or macOS sources that are not packed. Every other tracked doc must be packed.
+// Tracked research and operator guides that deliberately stay out of the npm archive: they cover
+// evals, tests or native desktop sources not shipped by npm. Every other tracked doc must be packed.
 export const SOURCE_ONLY_DOCS = Object.freeze([
   'docs/advisory-scale.md',
   'docs/answerability-benchmark-protocol.md',
@@ -30,6 +30,7 @@ export const SOURCE_ONLY_DOCS = Object.freeze([
   'docs/answerability-engine.md',
   'docs/answerability-soft-ce.md',
   'docs/answerability-structured-ce.md',
+  'docs/linux-app.md',
   'docs/macos-presence-test.md'
 ]);
 
@@ -71,6 +72,7 @@ const RUNTIME_FILES_WITHOUT_GIT = Object.freeze([
   'local/studio/read-model.mjs', 'local/studio/router.mjs', 'local/sync.mjs', 'local/trust-anchors.mjs',
   'local/usage.mjs', 'local/web-review.mjs', 'local/web-security.mjs', 'local/witnesses.mjs',
   'migrations/0001_bootstrap.sql', 'migrations/0002_oauth.sql',
+  'migrations/0003_capacity_attestations.sql',
   'src/auth/app.mjs', 'src/auth/config.mjs', 'src/auth/consent.mjs', 'src/auth/guard.mjs',
   'src/auth/registry.mjs', 'src/auth/schema.mjs',
   'src/memory/abstention.mjs', 'src/memory/attestation-schema.mjs', 'src/memory/attestation.mjs',
@@ -92,10 +94,12 @@ const RUNTIME_FILES_WITHOUT_GIT = Object.freeze([
   'src/platform/html.mjs', 'src/platform/http.mjs', 'src/worker.mjs'
 ]);
 
+const isReadmeDemo = path => /^docs\/flow(?:\.it)?\.gif$/.test(path);
+
 function packageDocs(root) {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const docs = manifest.files.filter(entry => entry === 'docs' || entry.startsWith('docs/'));
-  assert.ok(docs.length && docs.every(path => /^docs\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+\.(?:md|svg|json)$/.test(path) &&
+  assert.ok(docs.length && docs.every(path => isReadmeDemo(path) || /^docs\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+\.(?:md|svg|json)$/.test(path) &&
     path.split('/').every(part => !part.startsWith('.'))),
   'Package docs must be explicit public files, not directories or globs.');
   assert.equal(new Set(docs).size, docs.length, 'Duplicate package doc entries.');
@@ -135,7 +139,7 @@ function isPublicPath(path) {
       /\.(?:test|spec)\.[^/]+$/i.test(path)) return false;
   return /^(?:README(?:\.it)?\.md|CHANGELOG\.md|LICENSE|NOTICE|THIRD_PARTY\.md|package\.json|config\/wrangler\.example\.json)$/.test(path) ||
     /^(?:bin|local|migrations|src)\/.+\.(?:mjs|js|css|sql|woff2)$/.test(path) ||
-    /^docs\/.+\.(?:md|svg|json)$/.test(path) || /^licenses\/[^/]+\.txt$/.test(path);
+    isReadmeDemo(path) || /^docs\/.+\.(?:md|svg|json)$/.test(path) || /^licenses\/[^/]+\.txt$/.test(path);
 }
 
 function runtimeMembers(files) {
