@@ -86,11 +86,18 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .brand { grid-area: brand; display: flex; flex-direction: column; min-width: 0; }
 .brand-name { font-size: 22px; font-weight: 700; letter-spacing: -0.045em; line-height: 1.05; }
 .brand-name i { font-style: normal; color: var(--accent); }
-.site-nav { grid-area: nav; min-width: 0; margin-inline: -16px; }
+.site-nav { grid-area: nav; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px; min-width: 0; margin-inline: -16px; }
 .site-nav ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 500; text-decoration: none; }
-.site-nav a:hover { background: var(--wash); }
+.site-nav a:hover, .site-nav summary:hover { background: var(--wash); }
 .site-nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+/* Advanced sections: in the normal flow, so an open list pushes the page down instead of covering it. */
+.site-nav details { min-width: 0; margin: 0; }
+.site-nav summary { gap: 10px; padding: 0 16px; border-radius: 999px; font-family: var(--sans); font-size: inherit; font-weight: 500; color: var(--ink); list-style: none; }
+.site-nav summary::-webkit-details-marker { display: none; }
+.site-nav summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); }
+.site-nav details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.site-nav .has-current > summary, .site-nav .has-current > summary:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .site-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 @media (max-width: 960px) {
   .site-header { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "actions" "nav"; }
@@ -103,7 +110,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .site-actions .button, .site-actions button { flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; }
 .site-actions kbd { border-color: var(--line); background: transparent; }
 /* Header controls stay clickable without accidental text selection on rapid clicks. */
-.site-nav a, .site-actions, .site-actions button, .site-actions kbd, .theme-picker select, .language-picker select { -webkit-user-select: none; user-select: none; }
+.site-nav a, .site-actions, .site-nav summary, .site-actions button, .site-actions kbd, .theme-picker select, .language-picker select { -webkit-user-select: none; user-select: none; }
 .site-actions form { margin: 0; }
 .language-picker { display: flex; align-items: center; gap: 8px; }
 
@@ -268,7 +275,8 @@ kbd { display: inline-block; padding: 1px 7px; border: 1px solid var(--ink); bor
   .page { padding: 24px 16px 48px; }
   .site-footer { padding: 16px 16px 32px; }
   .panel { padding: 18px; }
-  .site-nav a { padding: 0 12px; }
+  .site-nav { grid-template-columns: minmax(0, 1fr); margin-inline: -12px; }
+  .site-nav a, .site-nav summary { padding: 0 12px; }
   .filters { align-items: stretch; }
   .filters .field { flex-basis: 100%; }
   .filters > .button, .filters > button { width: 100%; }

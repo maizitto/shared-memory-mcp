@@ -1,19 +1,23 @@
-/** Shared Studio shell: skip link, landmarks, fixed ten-item navigation, notices, help dialog. Server-rendered HTML. */
+/** Shared Studio shell: skip link, landmarks, ten-item navigation (five primary, five under Advanced), notices, help dialog. Server-rendered HTML. */
 import { esc, hidden } from './http.mjs';
 
-/** Fixed navigation. Each page module exports a matching `nav` entry; the integration test keeps them in step. */
+/**
+ * Fixed navigation, primary sections first; `advanced` ones sit under one disclosure.
+ * Each page module exports a matching `nav` entry; the integration test keeps them in step.
+ */
 export const NAV = Object.freeze([
   { id: 'start', label: 'Start', href: '/start', order: 0 },
-  { id: 'overview', label: 'Overview', href: '/', order: 1 },
+  { id: 'inbox', label: 'Inbox', href: '/inbox', order: 1 },
   { id: 'library', label: 'Library', href: '/library', order: 2 },
-  { id: 'inbox', label: 'Inbox', href: '/inbox', order: 3 },
-  { id: 'health', label: 'Health', href: '/health', order: 4 },
-  { id: 'activity', label: 'Activity', href: '/activity', order: 5 },
-  { id: 'context', label: 'Context', href: '/context', order: 6 },
-  { id: 'inspector', label: 'Inspector', href: '/inspector', order: 7 },
-  { id: 'trust', label: 'Trust', href: '/trust', order: 8 },
-  { id: 'settings', label: 'Settings', href: '/settings', order: 9 }
+  { id: 'health', label: 'Health', href: '/health', order: 3 },
+  { id: 'settings', label: 'Settings', href: '/settings', order: 4 },
+  { id: 'overview', label: 'Overview', href: '/', order: 5, advanced: true },
+  { id: 'activity', label: 'Activity', href: '/activity', order: 6, advanced: true },
+  { id: 'context', label: 'Context', href: '/context', order: 7, advanced: true },
+  { id: 'inspector', label: 'Inspector', href: '/inspector', order: 8, advanced: true },
+  { id: 'trust', label: 'Trust', href: '/trust', order: 9, advanced: true }
 ]);
+const NAV_LABELS_IT = { start: 'Inizia', inbox: 'Inbox', library: 'Libreria', health: 'Salute', settings: 'Impostazioni', overview: 'Panoramica', activity: 'Attività', context: 'Contesto', inspector: 'Ispettore', trust: 'Fiducia' };
 
 const SHORTCUTS = [['g g', 'Getting started'], ['g o', 'Overview'], ['g l', 'Library'], ['g i', 'Inbox'], ['g h', 'Health'], ['g a', 'Activity'], ['g c', 'Context'], ['g n', 'Inspector'], ['g t', 'Trust'], ['g s', 'Settings'], ['/', 'Focus search'], ['?', 'This help']];
 
@@ -89,8 +93,11 @@ export function renderPage({ title, section, csrf, index, heading, description, 
   language = languageFromValue(language);
   const it = language === 'it';
   const currentTheme = themeFromValue(theme);
-  const navLabels = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Ispettore', 'Fiducia', 'Impostazioni'] : NAV.map(item => item.label);
-  const items = NAV.map((item, i) => `<li><a href="${esc(item.href)}"${item.id === section ? ' aria-current="page"' : ''}>${esc(navLabels[i])}</a></li>`).join('');
+  const navItem = item => `<li><a href="${esc(item.href)}"${item.id === section ? ' aria-current="page"' : ''}>${esc(it ? NAV_LABELS_IT[item.id] : item.label)}</a></li>`;
+  const primaryItems = NAV.filter(item => !item.advanced).map(navItem).join('');
+  const advancedItems = NAV.filter(item => item.advanced).map(navItem).join('');
+  // Open on an advanced page, so the current link is never hidden. Native details: no script needed.
+  const advancedCurrent = NAV.some(item => item.advanced && item.id === section);
   const shortcutText = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Ispettore', 'Fiducia', 'Impostazioni', 'Vai alla ricerca', 'Apri questo aiuto'] : SHORTCUTS.map(([, text]) => text);
   const shortcuts = SHORTCUTS.map(([keys], i) => `<dt>${keys.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(shortcutText[i])}</dd>`).join('');
   const themeOptions = THEMES.map(value => `<option value="${value}"${value === currentTheme ? ' selected' : ''}>${value === 'system' ? (it ? 'Sistema' : 'System') : value === 'light' ? (it ? 'Chiaro' : 'Light') : (it ? 'Scuro' : 'Dark')}</option>`).join('');
@@ -121,7 +128,7 @@ export function renderPage({ title, section, csrf, index, heading, description, 
     ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Blocca la firma' : 'Block signing'}</button></form>` : ''}
     ${nativeWrapper ? '' : `<form method="post" action="/close">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Fatto (chiudi il server)' : 'Done (close server)'}</button></form>`}
   </div>
-  <nav class="site-nav" aria-label="${it ? 'Principale' : 'Main'}"><ul>${items}</ul></nav>
+  <nav class="site-nav" aria-label="${it ? 'Principale' : 'Main'}"><ul>${primaryItems}</ul><details${advancedCurrent ? ' class="has-current" open' : ''}><summary>${it ? 'Avanzate' : 'Advanced'}</summary><ul>${advancedItems}</ul></details></nav>
 </header>
 <main id="main" class="page" tabindex="-1">
   <header class="page-heading">

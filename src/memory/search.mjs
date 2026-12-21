@@ -2,7 +2,7 @@
 import {MemoryError,authorize,strict,currentRows,factView,isCurrent,getFact} from './ledger.mjs';
 import {namespace,vectorId} from './vectors.mjs';
 import {chunkCount,MAX_CHUNKS} from './chunks.mjs';
-import {lexicalRanks} from './lexical.mjs';
+import {lexicalRanks,contentTerms,partialRanks} from './lexical.mjs';
 import {indexedSearch} from './indexed-search.mjs';
 import {DerivedIndexUnavailable,missingLexicalSchema,hydrateCandidates} from './lexical-index.mjs';
 import {applyAbstentionGate,gateResponseFields,normalizeAbstentionPolicy} from './abstention.mjs';
@@ -27,11 +27,21 @@ const pendingCount=async(db,owner,collection,fingerprint)=>{
 };
 const response=(candidates,method,pending,extra={})=>({candidates,method,pending_current_facts:pending,source:'D1',vector_visibility_verified:false,
  evidence:candidates.length?'candidates':'no_candidates',note:'Candidates are not verified answers. Empty results do not prove that the source lacks an answer. Current versions, validity and grants are checked in D1.',...extra});
+const PARTIAL_LIMIT=3;
+const PARTIAL_NOTE='Partial matches: these matched only some words of the query and may be unrelated.';
+export const EMPTY_HINT='No match. Retry with one or two keywords, or call list_facts.';
+/** Local runtime wording: the canonical store is a SQLite file, not D1. Only the response envelope changes. */
+const localView=result=>({...result,source:'local-sqlite',note:result.note.replace('checked in D1','checked in the local SQLite database'),
+ ...(!result.candidates.length&&{hint:EMPTY_HINT})});
 /**
- * exactLookup=false is for evaluation only: it measures BM25 or semantic search alone, without the exact-ID channel
+ * partialFallback and localStore are set by the local runtime only. exactLookup=false is for evaluation only: it measures BM25 or semantic search alone, without the exact-ID channel
  * that every client request uses. Mode "exact" always looks up IDs: the whole query, or IDs mentioned in it.
  */
-export async function searchFacts(db,principal,args,{embedding,vectors,minSimilarity=0,defaultSearchMode='semantic',semanticCollections,lexicalIndex=false,exactLookup=true,abstentionPolicy=null}={}){
+export async function searchFacts(db,principal,args,options={}){
+ const result=await search(db,principal,args,options);
+ return options.localStore?localView(result):result;
+}
+async function search(db,principal,args,{embedding,vectors,minSimilarity=0,defaultSearchMode='semantic',semanticCollections,lexicalIndex=false,exactLookup=true,abstentionPolicy=null,partialFallback=false}){
  strict(args,['collection','query','limit','mode'],['collection','query']);const[owner,collection]=authorize(principal,args.collection,'memory:read');
  const limit=args.limit??5,mode=args.mode??defaultSearchMode,lookup=exactLookup||mode==='exact';
  if(!Number.isInteger(limit)||limit<1||limit>10||!SEARCH_MODES.includes(mode))throw new MemoryError('INVALID_ARGUMENTS');
@@ -53,7 +63,18 @@ export async function searchFacts(db,principal,args,{embedding,vectors,minSimila
  }
  if(mode==='exact')return withMentions(response([],'exact',await pendingCount(db,owner,collection,embedding?.fingerprint),{degraded:false}));
  const result=await ranked();
- return gate(lookup?await withMentions(result):result);
+ const found=gate(lookup?await withMentions(result):result);
+ // Never alongside strict results, never around a calibrated abstention, never for semantic-only search.
+ return partialFallback&&!found.candidates.length&&(mode==='lexical'||(mode==='hybrid'&&!policy))?partial(found):found;
+ /** Second pass over a fresh canonical snapshot: facts matching at least one topic word. */
+ async function partial(result){
+  const terms=contentTerms(args.query);if(!terms.length)return result;
+  rows=await load();
+  const hits=partialRanks(rows,terms,payload).slice(0,Math.min(PARTIAL_LIMIT,limit));
+  if(!hits.length)return result;
+  return {...result,match:'partial',evidence:'partial_matches',note:`${PARTIAL_NOTE} ${result.note}`,
+   candidates:hits.map(({row,score})=>({...factView(row),retrieval:{channels:['lexical'],lexical_score:score,match:'partial'}}))};
+ }
  /** Last step, after mention merging and every external await, so exact_id candidates are known and always pass. A lexical fallback has no semantic evidence to calibrate: it is returned as is, still reported as degraded. */
  function gate(result){
   if(!policy||!['hybrid','semantic'].includes(result.method))return result;

@@ -53,7 +53,7 @@ export async function serveStdio({ databasePath = defaultDatabasePath(), keysDir
       const by = attestationSource === 'SHARED_MEMORY_ATTESTATION' ? 'SHARED_MEMORY_ATTESTATION' : '--attestation';
       log(`attestation verification disabled by ${by}`);
     }
-    const context = createLocalContext(db, { client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, anchorVerifier });
+    const context = createLocalContext(db, { databasePath, keysDir, compactTrust: true, client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, anchorVerifier });
     // The effective mode is computed once; restart after keys init.
     log(`attestation mode: ${context.attestationMode}${attestationSource !== 'default' ? ` (${attestationSource})` : ''}${attestationSource === 'default' ? ` (default${configured ? '' : '; no keys or attestations yet'})` : ''}`);
     const lines = createInterface({ input, crlfDelay: Infinity });

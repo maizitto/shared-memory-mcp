@@ -3,7 +3,7 @@ import { esc, englishText, text, factHref, link, pill, emptyState, tableWrap, te
 import { noticeFrom } from '../layout.mjs';
 import { queryOne } from '../http.mjs';
 
-export const nav = { id: 'health', label: 'Health', href: '/health', order: 4 };
+export const nav = { id: 'health', label: 'Health', href: '/health', order: 3 };
 
 const idLink = (col, item) => `${link(factHref(col, item.id), item.id)} <span class="mono small">v${esc(item.version)}</span>`;
 
@@ -85,7 +85,7 @@ export function mount(router, deps) {
       ? `<p class="notice" role="note"><strong>${t('Attestation verification', 'Verifica delle attestazioni')}: ${esc(a.mode)}.</strong> ${a.unavailable ? t('Receipt tables are not available in this file.', 'Le tabelle delle ricevute non sono disponibili in questo file.') : t(`${a.unsigned_count} unsigned of ${a.receipt_count} receipt/purge event(s) (${a.signed_count} signed, signatures are checked by "shared-memory verify" and strict reads).`, `${a.unsigned_count} non firmati su ${a.receipt_count} evento/i di ricevuta/eliminazione (${a.signed_count} firmati; le firme sono controllate da "shared-memory verify" e dalle letture strict).`)}${a.unsigned_count > 0 ? ' ' + t(`Unsigned breakdown: ${a.unsigned_observed_failure_count ?? 0} observed signing failure(s), ${a.unsigned_voluntary_count ?? 0} intentional CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/unknown (including a crash before the failure was recorded). They stay visible in advisory mode and strict mode blocks them.`, `Dettaglio dei non firmati: ${a.unsigned_observed_failure_count ?? 0} errore/i di firma osservato/i, ${a.unsigned_voluntary_count ?? 0} voluti con CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/sconosciuti (incluso un arresto anomalo prima che l’errore fosse registrato). Restano visibili in modalità advisory e la modalità strict li blocca.`) : ''}</p>`
       : '';
     const body = `${form}${model ? `<p class="notice" role="note"><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${englishText(model.note, t)} ${t('Items are questions for you, not conclusions.', 'Gli elementi sono domande per te, non conclusioni.')}</p>${attestationSummary}${model.reports.map(r => report(r, t)).join('')}` : ''}`;
-    return deps.render({ title: t('Health', 'Salute'), section: 'health', index: `(04) ${t('Health', 'Salute')}`, heading: t('Health', 'Salute'),
+    return deps.render({ title: t('Health', 'Salute'), section: 'health', index: `(03) ${t('Health', 'Salute')}`, heading: t('Health', 'Salute'),
       description: t('<span class="marker">Hints, not verdicts.</span> Duplicates, possible conflicts and facts that may be out of date. Studio changes nothing here.', '<span class="marker">Suggerimenti, non verdetti.</span> Duplicati, possibili conflitti e fatti che potrebbero essere obsoleti. Studio qui non modifica nulla.'), body, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
   });
 }

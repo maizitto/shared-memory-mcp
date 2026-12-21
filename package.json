@@ -2,7 +2,7 @@
   "name": "shared-memory-mcp",
   "version": "1.0.0",
   "private": true,
-  "description": "Shared memory for AI assistants over MCP: assistants propose facts, only you approve them. Runs locally on one SQLite file or in your own Cloudflare account.",
+  "description": "Shared memory for AI assistants over MCP: assistants propose facts, you review them. Runs locally on one SQLite file or in your own Cloudflare account.",
   "repository": {
     "type": "git",
     "url": "https://github.com/maizitto/shared-memory-mcp.git"

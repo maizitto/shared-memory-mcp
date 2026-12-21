@@ -3,7 +3,7 @@ import { esc, englishText, hidden, text, link, pill, metaList, tableWrap, emptyS
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { redirect } from '../http.mjs';
 
-export const nav = { id: 'settings', label: 'Settings', href: '/settings', order: 9 };
+export const nav = { id: 'settings', label: 'Settings', href: '/settings', order: 4 };
 
 const tr = language => (en, it) => (language === 'it' ? it : en);
 
@@ -38,7 +38,7 @@ export function mount(router, deps) {
         : `<p>${t('Not configured. Start Studio with', 'Non configurato. Avvia Studio con')} <span class="mono">--ollama &lt;model&gt;</span> (${t('and', 'e')} <span class="mono">--ollama-host</span>) ${t('to enable hybrid search. Facts and lexical search do not need it.', 'per abilitare la ricerca ibrida. Fatti e ricerca lessicale non ne hanno bisogno.')}</p>`}</section>`;
     const transfer = `<section class="panel" aria-labelledby="tr-h"><h2 id="tr-h">${t('Import and export', 'Importa ed esporta')}</h2>
       <p>${t('Import a Markdown file as proposals you review, or export a collection.', 'Importa un file Markdown come proposte da rivedere, oppure esporta una collection.')}</p><div class="actions">${link('/settings/import', t('Import and export', 'Importa ed esporta'))}</div></section>`;
-    return deps.render({ title: t('Settings', 'Impostazioni'), section: 'settings', index: t('(09) Settings', '(09) Impostazioni'), heading: t('Settings', 'Impostazioni'),
+    return deps.render({ title: t('Settings', 'Impostazioni'), section: 'settings', index: t('(04) Settings', '(04) Impostazioni'), heading: t('Settings', 'Impostazioni'),
       description: t('<span class="marker">Your local setup.</span> Collections, how assistants connect, optional Ollama, import and export.', '<span class="marker">La tua configurazione locale.</span> Collection, collegamento degli assistenti, Ollama facoltativo, importazione ed esportazione.'), body: `${collections}${config}${keys}${ollama}${transfer}`, notice: notice ?? noticeFrom(url.searchParams, deps.language), error }, { status });
   }
 

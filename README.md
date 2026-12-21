@@ -6,9 +6,13 @@
 
 You tell Claude Code that Aurora uses `pnpm`. Tomorrow you open Codex in a fresh session. How does it know which command to run?
 
-Shared Memory gives your assistants a shared notebook through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Claude Code proposes a note. You review the exact text. Codex can then look up the decision and its source without needing yesterday’s conversation.
+Shared Memory gives your assistants a shared notebook through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). One assistant proposes a note. You review the exact text. Another assistant can then look up the decision and its source without needing yesterday’s conversation.
+
+MCP clients get no approval tool. In local mode, though, an agent with shell access as your user could run the review command or edit the database. [Cloud review](docs/deployment.md) gives a separate boundary.
 
 ![Illustrated example: Claude Code proposes “Aurora uses pnpm”, you approve it, and Codex looks it up to suggest pnpm test.](docs/flow.gif)
+
+*The animation is an illustration. The same Claude Code to Codex handoff was [tested locally](docs/verification.md) with fictional data.*
 
 ## What goes in the notebook?
 
@@ -22,24 +26,42 @@ You decide what lasts. In **[Memory Studio](docs/studio.md)**, review proposals 
 
 ## Quick start
 
-Run locally with **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. No account, API key or `npm install` required for the local server.
+You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs no account, API key or `npm install`.
 
-**1. Check your setup.** The self-test uses fictional data in memory and leaves your own database alone.
+**Client status:** OpenCode (local and cloud), ChatGPT (cloud only), and Antigravity, Claude Code and Codex (local) were tested live. Claude Desktop and Cursor were not. [Verification](docs/verification.md)
+
+**1. Connect an assistant.** The fastest way prints the setup without cloning first:
+
+```sh
+npx -y github:maizitto/shared-memory-mcp config claude-code
+```
+
+Run the command it prints, or paste its configuration into your client. Replace `claude-code` with `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` or `json`. For a second client on the same machine, use the same database and collection. [Client guide](docs/clients.md)
+
+To work from a clone instead:
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
 node bin/shared-memory.mjs self-test
+node bin/shared-memory.mjs config claude-code
 ```
 
-**2. Connect an assistant.** Run the command that `config` prints, or paste its configuration into your client. Add the output of `instructions` to your client’s instructions file so it knows when to consult memory.
+The self-test uses fictional data in memory and leaves your own database alone. Cloning does not add `shared-memory` to your `PATH`. The commands below are written for the clone; without one, replace `node bin/shared-memory.mjs` with `npx -y github:maizitto/shared-memory-mcp`.
+
+**2. Tell the assistant when to use memory.** Add the output of this command to your client’s instructions file:
 
 ```sh
-node bin/shared-memory.mjs config claude-code
 node bin/shared-memory.mjs instructions
 ```
 
-Replace `claude-code` with `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` or `json`. Repeat for a second client on the same machine using the same database and collection. [Client guide](docs/clients.md)
+For Claude Code, `config claude-code-hook` also prints an optional `SessionStart` hook that loads approved notes when a session starts.
+
+**Already have a CLAUDE.md or AGENTS.md?** Turn it into proposals to review. Nothing is saved until you approve it.
+
+```sh
+node bin/shared-memory.mjs import /path/to/your/project/CLAUDE.md
+```
 
 **3. Try the handoff.** Ask the first assistant:
 
@@ -63,21 +85,32 @@ Approve the note in **Inbox**, then ask the second assistant: *“Check shared m
 | Review | Memory Studio or your terminal | Browser, signed in with your designated GitHub account |
 | Search | ID and keywords; optional Ollama embeddings | ID and keywords; optional Workers AI and Vectorize |
 
-Local and cloud are separate stores. Connecting a remote client does not upload your local notes. See [signed sync](docs/evolution-0.9.md), [access controls](docs/oauth.md) and [cloud costs](docs/costs.md).
+Local search matches words. If strict word matching finds nothing, it returns up to three results that match only some of the words, marked as partial. [Ollama embeddings](docs/local.md#search) help with paraphrases and other languages.
+
+Local and cloud are separate stores. Connecting a remote client does not upload your local notes. See [access controls](docs/oauth.md) and [cloud costs](docs/costs.md).
 
 **Desktop builds:** [macOS app and DMG](docs/macos-app.md) · [Ubuntu 24.04 amd64 package](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/docs/linux-app.md). The Ubuntu build was exercised in Docker with a virtual display. Native desktop notifications remain unverified.
 
 ## When your notebook grows
 
 - **Find the right context.** Search by ID or keywords, add semantic search for paraphrases, or [build a context block](docs/living-memory.md) within an estimated token budget.
-- **Check what changed.** Inspect sources and history, compare evidence with workspace files, and [verify signed receipts](docs/trust-anchors.md) against keys you trust.
-- **Take your notes with you.** [Import Markdown](docs/local.md) as proposals, export readable Markdown or JSON, and use [encrypted recovery archives](docs/encrypted-recovery.md) to preserve verification history.
+- **Check what changed.** Inspect each note’s source and history.
+- **Take your notes with you.** [Import Markdown](docs/local.md) as proposals and export readable Markdown or JSON.
 
 ## Honest limits
 
-Assistants need to call the tools to use memory. An MCP client can propose a change, but has no tool to approve it. Pending proposals are stored for review and stay out of approved search results.
+Assistants need to call the tools to use memory; the optional Claude Code hook only loads approved notes at session start. An MCP client can propose a change, but has no tool to approve it. Pending proposals are stored for review and stay out of approved search results.
 
-A program with shell access as your local OS user can also access your files. For a separate approval boundary, use cloud review and keep the owner’s browser session private. Treat retrieved text as data. Signatures help detect changes; they cannot establish whether a note is true. [Security model](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
+A program with shell access as your local OS user can also access your files. For a separate approval boundary, use cloud review and keep the owner’s browser session private. Treat retrieved text as data. [Security model](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
+
+## Advanced
+
+You do not need any of this to get started.
+
+- [Signed receipts and trust anchors](docs/trust-anchors.md): signing is optional. Signatures help detect changes; they cannot establish whether a note is true.
+- [Signed sync](docs/evolution-0.9.md) between a local database and your cloud deployment.
+- Evidence links and workspace checks with [`verify-evidence`](docs/evolution-0.9.md).
+- [Encrypted recovery archives](docs/encrypted-recovery.md) that preserve verification history.
 
 ## Explore the project
 
@@ -89,6 +122,8 @@ A program with shell access as your local OS user can also access your files. Fo
 ## Retrieval evals (v2)
 
 These are retrieval tests on fictional data with precomputed embeddings, not live inference or a measure of assistant answers. [Method and limitations](docs/retrieval-evaluation.md)
+
+**Read this first:** the default local setup uses keywords only. There, BM25 recall@3 was 0.59 on the 22-question holdout and 0.215 on holdout v3. Overall recall@3 figures of 0.95 and above need BGE-M3 embeddings. These tables do not measure the new partial-word fallback.
 
 <!-- eval-results:start -->
 **On the 22 answerable holdout questions, hybrid search (exact + BM25 + BGE-M3) puts the relevant fact in the top 3 for 95% of them, against 59% for BM25 alone and 91% for BGE-M3 embeddings alone.**

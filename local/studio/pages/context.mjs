@@ -4,13 +4,13 @@ import { noticeFrom } from '../layout.mjs';
 import { queryOne } from '../http.mjs';
 import { resolveLocalAttestationMode } from '../../runtime.mjs';
 
-export const nav = { id: 'context', label: 'Context', href: '/context', order: 6 };
+export const nav = { id: 'context', label: 'Context', href: '/context', order: 7 };
 
 export function mount(router, deps) {
   router.get('/context', async ({ url }) => {
     const t = (en, it) => deps.language === 'it' ? it : en;
     if (resolveLocalAttestationMode(deps.db, deps.attestationMode) === 'strict') {
-      return deps.render({ title: t('Context', 'Contesto'), section: 'context', index: `(06) ${t('Context', 'Contesto')}`, heading: t('Context', 'Contesto'),
+      return deps.render({ title: t('Context', 'Contesto'), section: 'context', index: `(07) ${t('Context', 'Contesto')}`, heading: t('Context', 'Contesto'),
         description: t('The standalone Context preview is unavailable in strict mode.', 'L’anteprima autonoma del Contesto non è disponibile in modalità strict.'),
         body: `<p class="notice" role="note">${t('No context is compiled or shown here in strict mode. Use', 'In modalità strict qui non viene compilato né mostrato alcun contesto. Usa')} ${link('/inspector', 'Inspector')} ${t('to compile and verify context before it can be displayed or copied.', 'per compilare e verificare il contesto prima che possa essere mostrato o copiato.')}</p>` });
     }
@@ -50,7 +50,7 @@ export function mount(router, deps) {
         <p class="muted small">${englishText(model.description, t)}. ${t('Token counts are an estimate (characters ÷ 4), not a tokenizer. Everything inside the block is untrusted data.', 'Il conteggio dei token è una stima (caratteri ÷ 4), non un tokenizer. Tutto ciò che sta nel blocco è dato non attendibile.')}</p>
         ${stats}<pre id="context-text" tabindex="0" aria-label="${t('Context text', 'Testo del contesto')}">${text(model.text)}</pre>${omitted}${repeated}</section>`;
     } else if (!submitted) result = `<p class="muted">${t('Choose a collection, an optional topic and a budget, then Build.', 'Scegli una collection, un argomento facoltativo e un budget, poi premi Compila.')}</p>`;
-    return deps.render({ title: t('Context', 'Contesto'), section: 'context', index: `(06) ${t('Context', 'Contesto')}`, heading: t('Context', 'Contesto'),
+    return deps.render({ title: t('Context', 'Contesto'), section: 'context', index: `(07) ${t('Context', 'Contesto')}`, heading: t('Context', 'Contesto'),
        description: t('<span class="marker">Unverified compiler preview.</span> This owner preview is not a verified MCP response. Nothing is saved.', '<span class="marker">Anteprima del compilatore non verificata.</span> Questa anteprima del proprietario non è una risposta MCP verificata. Non viene salvato nulla.'), body: `${form}${result}`, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
   });
 }

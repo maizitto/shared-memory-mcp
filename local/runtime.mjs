@@ -11,8 +11,10 @@ import { cleanText } from '../src/memory/context.mjs';
 import { projectReadFacts, signatureFromAttestation, applySignatureToTrust } from '../src/memory/trust.mjs';
 import { recordFactRead, recordSearchHits } from './usage.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore } from './ollama.mjs';
+import { EMPTY_HINT } from '../src/memory/search.mjs';
+import { reviewCommand } from './config.mjs';
+import { approvalHintText } from './instructions.mjs';
 
-export const APPROVAL_HINT = 'Ask the owner to run "shared-memory review" in their own terminal and approve the proposal there.';
 export const LOCAL_PROPOSAL_TTL_MS = 7 * 86400000;
 
 /** Assistant side. Scopes are fixed here and never taken from tool arguments. */
@@ -61,6 +63,8 @@ export function createLocalContext(db, options = {}) {
   const attestationMode = resolveLocalAttestationMode(db, options.attestationMode);
   const context = buildLocalContext(db, options);
   context.attestationMode = attestationMode;
+  // Opt-in for the assistant-facing server only: Studio and other readers keep the full trust bundle.
+  if (options.compactTrust && attestationMode === 'off') context.compactTrust = true;
   if (options.anchorVerifier !== undefined) {
     if (typeof options.anchorVerifier !== 'function') throw new Error('INVALID_ANCHOR_VERIFIER');
     context.anchorVerifier = options.anchorVerifier;
@@ -70,6 +74,7 @@ export function createLocalContext(db, options = {}) {
 
 function buildLocalContext(db, options) {
   const cols = parseCollections(options.collections);
+  const approvalHint = approvalHintText(reviewCommand({ database: options.databasePath ?? db?.path, keysDir: options.keysDir, collection: cols }));
   if (options.ollamaModel || options.embedding?.fingerprint) {
     const embedding = options.embedding ?? ollamaEmbeddingProvider({
       model: options.ollamaModel,
@@ -83,7 +88,8 @@ function buildLocalContext(db, options) {
       db,
       principal: assistantPrincipal({ client: options.client, collections: cols }),
       allowedOrigins: [],
-      approvalHint: APPROVAL_HINT,
+      approvalHint,
+      localSearch: true,
       proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
       defaultSearchMode: options.defaultSearchMode ?? 'hybrid',
       minSimilarity: options.minSimilarity ?? 0.35,
@@ -97,7 +103,8 @@ function buildLocalContext(db, options) {
     db,
     principal: assistantPrincipal({ client: options.client, collections: cols }),
     allowedOrigins: [],
-    approvalHint: APPROVAL_HINT,
+    approvalHint,
+    localSearch: true,
     proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
     defaultSearchMode: 'lexical',
     lexicalIndex: false,
@@ -458,7 +465,11 @@ export async function applyAttestation(text, line, context, mode, initialEpoch) 
       const out = { ...data, [key]: kept };
       if (mode === 'strict' || blockedCount) {
         out.tampered_blocked_count = blockedCount;
-        if (tool === 'search_facts' && kept.length === 0) out.evidence = 'no_candidates';
+        if (tool === 'search_facts' && kept.length === 0) {
+          out.evidence = 'no_candidates';
+          if (context.localSearch) out.hint = EMPTY_HINT;
+          if (out.match) { delete out.match; out.note = 'No verified candidates. Empty results do not prove that the source lacks an answer.'; }
+        }
       }
       return reply(out);
     }

@@ -118,7 +118,7 @@ function renderPage({ collections, pending, facts, csrf, message, sessionNotice 
     <div>
       <div class="eyebrow">(01) Local Review · ${esc(collections.join(', '))}</div>
       <h1>Shared Memory<i>.</i></h1>
-      <p class="page-description"><span class="marker">Assistants propose, only you approve.</span> Changes write directly to your local SQLite file.</p>
+      <p class="page-description"><span class="marker">Assistants propose, you review.</span> Changes write directly to your local SQLite file.</p>
     </div>
     <div class="actions">
       ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button-outline">Block signing</button></form>` : ''}

@@ -179,3 +179,27 @@ test('the audit itself catches the defects it claims to', () => {
   const found = audit(bad, { language: 'en' }).join('\n');
   for (const expected of [/heading jump/, /no label/, /without an accessible name/, /without scope/, /positive tabindex/, /svg neither/, /no skip link/, /no nav/, /footer count/, /no live region/]) assert.match(found, expected);
 });
+
+test('navigation shows five primary sections and keeps the rest under an Advanced disclosure', async () => {
+  const t = await studio({ pages });
+  try {
+    const primary = ['/start', '/inbox', '/library', '/health', '/settings'];
+    const advanced = ['/', '/activity', '/context', '/inspector', '/trust'];
+    const labels = { en: [['Start', 'Inbox', 'Library', 'Health', 'Settings'], ['Overview', 'Activity', 'Context', 'Inspector', 'Trust'], 'Advanced'],
+      it: [['Inizia', 'Inbox', 'Libreria', 'Salute', 'Impostazioni'], ['Panoramica', 'Attività', 'Contesto', 'Ispettore', 'Fiducia'], 'Avanzate'] };
+    for (const [language, [first, rest, summary]] of Object.entries(labels)) {
+      const headers = language === 'it' ? { cookie: `${t.cookie}; sm_studio_language=it` } : {};
+      for (const path of [...primary, ...advanced]) {
+        const html = await (await t.get(path, { headers })).text();
+        const nav = /<nav class="site-nav"[^>]*>([\s\S]*?)<\/nav>/.exec(html)[1];
+        const [shown, more] = nav.split('<details');
+        const links = part => [...part.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(m => [m[1], decode(m[2])]);
+        assert.deepEqual(links(shown), primary.map((href, i) => [href, first[i]]), `${language} ${path}`);
+        assert.deepEqual(links(more), advanced.map((href, i) => [href, rest[i]]), `${language} ${path}`);
+        assert.ok(more.includes(`<summary>${summary}</summary>`));
+        assert.equal(/^[^>]*\sopen>/.test(more), advanced.includes(path), `${language} ${path}: open only on an advanced page`);
+        assert.ok(nav.includes(`<a href="${path}" aria-current="page">`), `${language} ${path}: current link`);
+      }
+    }
+  } finally { await t.cleanup(); }
+});

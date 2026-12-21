@@ -167,3 +167,15 @@ test('methods and unknown routes: wrong method 405, missing fact 404, hostile ID
   assert.equal((await t.post('/library/save', {}, { csrf: 'bad' })).status, 403);
   assert.equal((await t.get('/library/restore')).status, 404);
 });
+
+test('Library shows the owner audit notice only when attestation is advisory or strict', async () => {
+  for (const [attestationMode, shown] of [[undefined, false], ['off', false], ['advisory', true], ['strict', true]]) {
+    const t = await studio({ pages: [library], attestationMode });
+    try {
+      for (const [cookie, notice] of [[t.cookie, /Owner audit view/], [`${t.cookie}; sm_studio_language=it`, /Vista di audit del proprietario/]]) {
+        const html = await (await t.get('/library', { headers: { cookie } })).text();
+        assert.equal(notice.test(html), shown, String(attestationMode));
+      }
+    } finally { await t.cleanup(); }
+  }
+});

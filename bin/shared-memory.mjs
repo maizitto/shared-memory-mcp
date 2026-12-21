@@ -205,7 +205,7 @@ const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal, assistantPrincipal } = await import('../local/runtime.mjs');
 const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
-const { clientConfig, CLIENTS } = await import('../local/config.mjs');
+const { clientConfig, claudeCodeHookConfig, reviewCommand, CLIENTS } = await import('../local/config.mjs');
 const { instructionsText } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
@@ -226,11 +226,39 @@ const { exportCollectionToGitLedger, diffGitLedgerWithDb, proposeGitLedgerSync, 
 const { pullSignedDelta, pullVerifiedToAnchor, pushSignedDelta, normalizeAnchor, SYNC_CHECKPOINT_FORMAT } = await import('../local/sync.mjs');
 const signNowMod = await import('../local/sign-now.mjs');
 
-const usageText = () => `shared-memory: memory your assistants can read and propose to, and only you can approve.
+const shortUsageText = () => `shared-memory: memory your assistants can read and propose to, and you review.
+
+Commands
+  serve                Run the MCP server on stdio (an assistant starts this)
+  config <client>      Setup to paste: ${CLIENTS.join(', ')}
+  config claude-code-hook  Snippet that loads approved facts when a Claude Code session starts
+  instructions         Block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
+  ui [--no-open]       Memory Studio, a local browser UI (needs a terminal)
+  review [--all|--web] Approve, edit or reject what assistants proposed (needs a terminal)
+  import <file.md>     Turn a markdown file into proposals to review (nothing is saved yet)
+  facts                List approved facts
+  search <query>       Find approved facts by ID or words
+  set <id> <text> [--source <text>] [--links <json>]  Save or update a fact (needs a terminal)
+  history <id>         Show every saved version of a fact
+  context [--topic <t>] [--budget N]  Print a memory block for an assistant
+  export [--format markdown|json] [--out FILE]
+  status               Where the data is and how much there is
+  self-test [--json]   Local preflight in memory; never opens your data
+  doctor [--json] [--workspace <dir>] [--usage] [--unused-days <n>]  Read-only health check
+  purge <fact-id>      Erase a fact for good (needs a terminal)
+
+Options
+  --db <path>          SQLite file (default ${defaultDatabasePath()})
+  --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
+
+All commands and options (keys anchor-status, verify, sync, git, ...): shared-memory --help --all
+`;
+const usageText = () => `shared-memory: memory your assistants can read and propose to, and you review.
 
 Commands
   serve                Run the MCP server on stdio (an assistant starts this)
   config <client>      Print ready-to-paste setup: ${CLIENTS.join(', ')}
+  config claude-code-hook  Print a Claude Code settings.json SessionStart hook that runs context (never edits settings)
   instructions         Print a block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   review [--all]       Approve, edit or reject what assistants proposed (needs a terminal)
   review --web         Open an ephemeral local web UI on 127.0.0.1 to review and edit (needs a terminal)
@@ -264,7 +292,8 @@ Commands
   git import --in <file> [--collection <name>] [--json]
                        Propose ledger changes for owner review (never writes approved facts directly)
   changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
-  context --topic <t> [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens
+  context [--topic <t>] [--budget N]  Print a memory block for an assistant, whole facts within ~N estimated tokens;
+                       without --topic, the approved facts
   purge <fact-id>      Erase a fact for good (needs a terminal)
   sign-now <request-id> | --fact <fact-id> --version <n> | --proposal <proposal-id> [--collection <name>]
                        Attest ONE existing committed non-attested receipt with a local file key (interactive terminal
@@ -292,6 +321,7 @@ Commands
                        pull then push). The bearer token is never printed
 
 Options
+  --all                with --help: show this full text
   --db <path>          SQLite file (default ${defaultDatabasePath()})
   --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
   --client <label>     Name recorded as the proposer when serving
@@ -341,7 +371,7 @@ Options
 `;
 
 if (parseError) {
-  console.error(parseError.message + '\n\n' + usageText());
+  console.error(parseError.message + '\n\n' + shortUsageText());
   process.exit(1);
 }
 const { values, positionals } = parsed;
@@ -475,6 +505,7 @@ async function sessionSigner(rl, db) {
 const sessionNoticeFor = result => result.status === 'locked'
   ? `Signing is locked (${sanitize(result.code ?? 'SIGNER_FAILED')}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`
   : null;
+const nothingSavedText = col => `Nothing is saved yet. Within 7 days, run this yourself to approve or reject them (assistants must not run it):\n${reviewCommand({ database: databasePath, keysDir, collection: col })}`;
 const owner = (cols = collections) => ownerPrincipal({ collections: cols });
 const singleCollection = () => {
   if (collections.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
@@ -646,7 +677,7 @@ async function search(terms) {
       ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama })
       : { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } };
     const vectors = useOllama ? sqliteVectorStore(db, { embedding }) : undefined;
-    const hits = [];
+    const hits = [], partialHits = [];
     let degraded = false;
     for (const col of cols) {
       const res = await searchFacts(db, active, { collection: col, query, mode: useOllama ? 'hybrid' : 'lexical', limit: 10 }, {
@@ -655,15 +686,21 @@ async function search(terms) {
         semanticCollections: useOllama ? cols : undefined,
         lexicalIndex: false,
         embedding,
-        vectors
+        vectors,
+        partialFallback: true
       });
       if (res.degraded) degraded = true;
       res.candidates.forEach((fact, rank) => {
-        hits.push({ fact, rank, exact: fact.retrieval.channels.includes('exact_id') });
+        (res.match === 'partial' ? partialHits : hits).push({ fact, rank, exact: fact.retrieval.channels.includes('exact_id') });
       });
     }
     if (degraded) console.error('Semantic search unavailable for one or more collections. Using BM25 for those collections.');
     const multi = cols.length > 1;
+    // Partial matches are shown only when no collection has a real one.
+    if (!hits.length && partialHits.length) {
+      hits.push(...partialHits);
+      console.log('Partial matches: these matched only some words and may be unrelated.\n');
+    }
     // BM25 scores are collection-specific. Interleave by rank, with exact IDs first.
     hits.sort((a, b) => Number(b.exact) - Number(a.exact) || a.rank - b.rank);
     let shown = 0;
@@ -681,7 +718,7 @@ async function search(terms) {
       console.log(`${tag}${sanitize(fact.id)} (v${fact.version}, ${sanitize(fact.actor)})\n${sanitize(fact.content)}\n  source: ${sanitize(fact.source)}\n`);
       if (++shown === 10) break;
     }
-    if (!shown) console.log('No matching facts.');
+    if (!shown) console.log('No matching facts. Retry with one or two keywords, or list everything with the "facts" command.');
   } finally { db.close(); }
 }
 
@@ -877,7 +914,7 @@ async function gitCommand(args) {
     else {
       console.log(`collection ${sanitize(result.collection)}: ${result.proposed.length} proposal(s) created (${result.counts.added} added, ${result.counts.updated} updated, ${result.counts.removed} removed).`);
       for (const p of result.proposed) console.log(`  ${sanitize(p.change)} ${sanitize(p.fact_id)} [${sanitize(p.operation)}, ${sanitize(p.status)}]`);
-      if (result.proposed.length) console.log('Nothing is saved yet. Run "shared-memory review" within 7 days to approve or reject them.');
+      if (result.proposed.length) console.log(nothingSavedText(col));
     }
   } finally { db.close(); }
 }
@@ -895,9 +932,11 @@ async function context() {
   if (!values.topic && values.topic !== undefined) { console.error('--topic needs text.'); process.exit(2); }
   let budget;
   try { budget = parseBudget(values.budget) ?? undefined; } catch { console.error('--budget is an integer from 200 to 32000 (estimated tokens).'); process.exit(2); }
-  const db = await openLocalDb(databasePath);
+  // Without a topic (the session-start hook) a missing database is just an empty memory: create nothing.
+  const db = await openLocalDb(!values.topic && !existsSync(databasePath) ? ':memory:' : databasePath);
   try {
-    const cols = explicitCollections ?? await discoverCollections(db);
+    let cols = explicitCollections ?? await discoverCollections(db);
+    if (!values.topic && !cols.length) cols = [DEFAULT_COLLECTION];
     if (cols.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
     const useOllama = Boolean(ollamaModel);
     const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, ollamaModel: useOllama ? ollamaModel : undefined, ollamaHost, allowRemoteOllama });
@@ -1271,7 +1310,7 @@ async function importFile(file) {
     const result = await importMarkdown(db, await readFile(file, 'utf8'), { name: basename(file), collection: col });
     console.log(`${result.proposed} proposal(s) created, ${result.already_known} already known.`);
     for (const skip of result.skipped) console.log(`skipped${skip.line ? ` line ${skip.line}` : ''}: ${skip.reason}`);
-    if (result.proposed) console.log('Nothing is saved yet. Run "shared-memory review" within 7 days to approve or reject them.');
+    if (result.proposed) console.log(nothingSavedText(col));
   } finally { db.close(); }
 }
 
@@ -1323,11 +1362,15 @@ async function showStatus() {
 }
 
 try {
-  if (values.help || !command) { console.log(usageText()); process.exit(command || values.help ? 0 : 1); }
+  if (values.help || !command) { console.log(values.help && values.all ? usageText() : shortUsageText()); process.exit(command || values.help ? 0 : 1); }
   switch (command) {
     case 'serve': await serveStdio({ databasePath, keysDir, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource, noAnchors: Boolean(values['no-anchors']) }); break;
     case 'config': {
-      if (!rest[0]) { console.error(`Usage: shared-memory config <${CLIENTS.join('|')}>`); process.exit(2); }
+      if (!rest[0]) { console.error(`Usage: shared-memory config <${[...CLIENTS, 'claude-code-hook'].join('|')}>`); process.exit(2); }
+      if (rest[0] === 'claude-code-hook') {
+        const hook = claudeCodeHookConfig({ database: values.db, collection: values.collection });
+        console.log(`# ${hook.title}\n${hook.text}`); break;
+      }
       const { title, text } = clientConfig(rest[0], {
         database: values.db,
         collection: values.collection,
@@ -1337,7 +1380,7 @@ try {
       });
       console.log(`# ${title}\n${text}`); break;
     }
-    case 'instructions': process.stdout.write(instructionsText({ collections })); break;
+    case 'instructions': process.stdout.write(instructionsText({ collections, database: databasePath, keysDir })); break;
     case 'review': await review(); break;
     case 'ui': await ui(); break;
     case 'set': await setDirect(rest[0], rest.slice(1)); break;
@@ -1362,7 +1405,7 @@ try {
     case 'verify': await verify(); break;
     case 'migrate-legacy': await migrateLegacyCommand(); break;
     case 'sync': await syncCommand(); break;
-    default: console.error(`Unknown command: ${command}\n\n${usageText()}`); process.exit(1);
+    default: console.error(`Unknown command: ${command}\n\n${shortUsageText()}`); process.exit(1);
   }
 } catch (error) {
   if (error?.saved) console.error(`${error?.code ?? 'SIGNING_FAILED'}: the change was saved, but its signature failed; the record is unsigned and is not a pending proposal.`);

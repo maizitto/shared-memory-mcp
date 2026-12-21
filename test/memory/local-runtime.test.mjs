@@ -30,11 +30,11 @@ const propose = (fact_id, content, extra = {}) => call('propose_fact', { collect
 
 test('a proposal stays pending until the owner approves it, and tells the assistant how', async () => {
   const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
-  assert.match(init.result.instructions, /shared-memory review/);
+  assert.match(init.result.instructions, /shared-memory\.mjs'? review/);
   assert.doesNotMatch(init.result.instructions, /review_url/);
   const proposal = await propose('project.preference', 'In the fictional Aurora project, I prefer training in the morning.');
   assert.equal(proposal.status, 'pending');
-  assert.match(proposal.next_step, /shared-memory review/);
+  assert.match(proposal.next_step, /shared-memory\.mjs'? review/);
   assert.equal(proposal.review_url, undefined);
   assert.equal((await call('list_facts', { collection: 'shared' })).facts.length, 0);
   const early = await call('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id });
@@ -49,7 +49,7 @@ test('local MCP metadata and hints name the authorized collection and omit cloud
 
   const tools = (await rpc('tools/list')).result.tools;
   const proposeTool = tools.find(tool => tool.name === 'propose_fact');
-  assert.match(proposeTool.description, /shared-memory review/);
+  assert.match(proposeTool.description, /shared-memory\.mjs'? review/);
   assert.doesNotMatch(proposeTool.description, /review_url/);
   assert.match(proposeTool.inputSchema.properties.collection.description, /"shared"/);
   for (const tool of tools) assert.doesNotMatch(tool.description, /\bD1\b/, tool.name);
@@ -62,7 +62,7 @@ test('local MCP metadata and hints name the authorized collection and omit cloud
   const proposal = await propose('project.hint', 'Fictional hint check.');
   const early = await call('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id });
   assert.equal(early.error, 'APPROVAL_REQUIRED');
-  assert.match(early.hint, /shared-memory review/);
+  assert.match(early.hint, /shared-memory\.mjs'? review/);
   assert.doesNotMatch(early.hint, /review_url/);
 });
 

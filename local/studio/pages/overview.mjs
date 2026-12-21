@@ -2,7 +2,7 @@
 import { esc, text, factHref, link, pill, emptyState, metaList, tableWrap, clip } from '../components.mjs';
 import { noticeFrom } from '../layout.mjs';
 
-export const nav = { id: 'overview', label: 'Overview', href: '/', order: 1 };
+export const nav = { id: 'overview', label: 'Overview', href: '/', order: 5 };
 
 const bytesText = (n, t) => n === null ? t('unknown', 'sconosciuta') : n < 1024 ? `${n} ${t('bytes', 'byte')}` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(1)} MiB`;
 
@@ -141,7 +141,7 @@ export function mount(router, deps) {
         <li><a href="/inspector">${t('Inspector', 'Inspector')}<small>${t('Explicit read-only search and context', 'Ricerca e contesto espliciti, in sola lettura')}</small></a></li>
         <li><a href="/trust">${t('Trust Center', 'Trust Center')}<small>${t('Chain, unsigned counts, keys, anchors', 'Catena, conteggi non firmati, chiavi, ancore')}</small></a></li>
         <li><a href="/settings">${t('Settings', 'Impostazioni')}<small>${t('Config, Ollama, import, export', 'Configurazione, Ollama, importazione, esportazione')}</small></a></li></ul></section>`;
-    return deps.render({ title: t('Overview', 'Panoramica'), section: 'overview', index: `(01) ${t('Overview', 'Panoramica')}`, heading: 'Memory Studio',
-      description: t('<span class="marker">Assistants propose, only you approve.</span> Everything here reads your local SQLite file.', '<span class="marker">Gli assistenti propongono, solo tu approvi.</span> Tutto ciò che vedi qui legge il tuo file SQLite locale.'), body, notice: noticeFrom(url.searchParams, deps.language) });
+    return deps.render({ title: t('Overview', 'Panoramica'), section: 'overview', index: `(05) ${t('Overview', 'Panoramica')}`, heading: 'Memory Studio',
+      description: t('<span class="marker">Assistants propose, you review.</span> Everything here reads your local SQLite file.', '<span class="marker">Gli assistenti propongono, tu controlli.</span> Tutto ciò che vedi qui legge il tuo file SQLite locale.'), body, notice: noticeFrom(url.searchParams, deps.language) });
   });
 }

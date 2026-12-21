@@ -1,7 +1,8 @@
 # Connecting clients
 
-For [local mode](local.md) (stdio, no account) run `node bin/shared-memory.mjs config <client>`. The rest of this page
-is about the cloud service.
+For [local mode](local.md) (stdio, no account) run `npx -y github:maizitto/shared-memory-mcp config <client>`, or
+`node bin/shared-memory.mjs config <client>` from a clone. For Claude Code, `config claude-code-hook` prints an optional
+`SessionStart` hook that loads approved notes when a session starts. The rest of this page is about the cloud service.
 
 Use `https://YOUR_HOST/memory/mcp`. It supports registered `pmm_` bearer tokens
 and optional OAuth. Choose the method supported by your application; both end

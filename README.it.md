@@ -6,9 +6,13 @@
 
 Spieghi a Claude Code che per il progetto Aurora usate `pnpm`. Domani apri una nuova sessione in Codex. Come fa a sapere quale comando usare?
 
-Shared Memory mette a disposizione dei tuoi assistenti un taccuino comune tramite il [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Claude Code propone una nota. Tu ne controlli il testo e la approvi. Codex può consultare la decisione e citarne la fonte senza leggere la conversazione di ieri.
+Shared Memory mette a disposizione dei tuoi assistenti un taccuino comune tramite il [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Un assistente propone una nota. Tu ne controlli il testo e la approvi. Un altro assistente può poi consultare la decisione e citarne la fonte senza leggere la conversazione di ieri.
+
+I client MCP non hanno uno strumento per approvare. In locale, però, un agente con accesso alla shell con il tuo utente potrebbe eseguire il comando di revisione o modificare il database. La [revisione nel cloud](docs/deployment.md) tiene l’approvazione separata dal computer.
 
 ![Esempio illustrato: Claude Code propone «Aurora usa pnpm», tu approvi e Codex consulta la nota per suggerire pnpm test.](docs/flow.it.gif)
+
+*L’animazione è illustrativa. Lo stesso passaggio da Claude Code a Codex è stato [provato in locale](docs/verification.md) con dati fittizi.*
 
 ## Cosa vale la pena ricordare?
 
@@ -22,24 +26,42 @@ In **[Memory Studio](docs/studio.it.md)** decidi cosa conservare. Puoi modificar
 
 ## Inizia qui
 
-Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per avviare il server locale non servono account, chiavi API o `npm install`.
+Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server locale non servono account, chiavi API o `npm install`.
 
-**1. Verifica la configurazione.** Il test usa dati fittizi in memoria, senza aprire il tuo database.
+**Client provati:** OpenCode (locale e cloud), ChatGPT (solo cloud), Antigravity, Claude Code e Codex (locale) sono stati provati dal vivo. Claude Desktop e Cursor no. [Verifiche](docs/verification.md)
+
+**1. Collega un assistente.** Il modo più rapido mostra la configurazione senza clonare il repository:
+
+```sh
+npx -y github:maizitto/shared-memory-mcp config claude-code
+```
+
+Esegui il comando stampato oppure incolla la configurazione nel client. Al posto di `claude-code` puoi usare `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` o `json`. Per un secondo client sullo stesso computer, usa lo stesso database e la stessa raccolta. [Guida ai client](docs/clients.md)
+
+Se preferisci lavorare da una copia del repository:
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
 node bin/shared-memory.mjs self-test
+node bin/shared-memory.mjs config claude-code
 ```
 
-**2. Collega un assistente.** Esegui il comando che `config` stampa oppure incolla la configurazione nel client. Aggiungi il testo prodotto da `instructions` alle istruzioni dell’assistente per indicargli quando consultare la memoria.
+Il test usa dati fittizi in memoria, senza aprire il tuo database. Clonare non aggiunge `shared-memory` al `PATH`. I comandi qui sotto valgono dalla cartella clonata; senza, sostituisci `node bin/shared-memory.mjs` con `npx -y github:maizitto/shared-memory-mcp`.
+
+**2. Spiega all’assistente quando usare la memoria.** Aggiungi alle sue istruzioni il testo prodotto da questo comando:
 
 ```sh
-node bin/shared-memory.mjs config claude-code
 node bin/shared-memory.mjs instructions
 ```
 
-Al posto di `claude-code` puoi usare `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` o `json`. Ripeti la configurazione per un secondo client sullo stesso computer, usando lo stesso database e la stessa raccolta. [Guida ai client](docs/clients.md)
+Per Claude Code, `config claude-code-hook` stampa anche un hook `SessionStart` opzionale che carica le note approvate all’avvio di una sessione.
+
+**Hai già un CLAUDE.md o un AGENTS.md?** Trasformalo in proposte da rivedere. Non viene salvato nulla finché non approvi.
+
+```sh
+node bin/shared-memory.mjs import /percorso/del/progetto/CLAUDE.md
+```
 
 **3. Prova a cambiare assistente.** Chiedi al primo:
 
@@ -51,7 +73,7 @@ Apri Studio dal terminale:
 node bin/shared-memory.mjs ui
 ```
 
-Approva la proposta in arrivo, poi chiedi al secondo assistente: *«Consulta la memoria condivisa. Come lancio i test di Aurora? Citami la fonte.»* Ora può usare la nota per suggerirti `pnpm test`. Se preferisci approvare dal terminale, usa `review` al posto di `ui`.
+Approva la proposta in **Inbox**, poi chiedi al secondo assistente: *«Consulta la memoria condivisa. Come lancio i test di Aurora? Citami la fonte.»* Ora può usare la nota per suggerirti `pnpm test`. Se preferisci il terminale, usa `review` al posto di `ui`.
 
 ## Dove tenere la memoria
 
@@ -63,21 +85,32 @@ Approva la proposta in arrivo, poi chiedi al secondo assistente: *«Consulta la 
 | Approvazione | Memory Studio o terminale | Browser con l’account GitHub che hai autorizzato |
 | Ricerca | ID e parole chiave, con Ollama opzionale | ID e parole chiave, con Workers AI e Vectorize opzionali |
 
-Gli archivi sono separati. Collegare un client remoto non carica automaticamente le note locali. Approfondisci [sincronizzazione firmata](docs/evolution-0.9.md), [permessi](docs/oauth.md) e [costi del cloud](docs/costs.md).
+La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova nulla, restituisce fino a tre risultati che contengono solo alcune delle parole, indicati come parziali. Gli [embedding di Ollama](docs/local.md#search) aiutano con le parafrasi e con altre lingue.
+
+Gli archivi sono separati. Collegare un client remoto non carica automaticamente le note locali. Approfondisci [permessi](docs/oauth.md) e [costi del cloud](docs/costs.md).
 
 **App desktop:** [macOS e DMG](docs/macos-app.it.md) · [Pacchetto Ubuntu 24.04 amd64](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/docs/linux-app.md). La versione Ubuntu è stata provata in Docker con uno schermo virtuale. Le notifiche su desktop nativo restano da verificare.
 
 ## Quando le note aumentano
 
 - **Trova il contesto giusto.** Cerca per ID o parole chiave, attiva la ricerca semantica per le parafrasi o [prepara un riepilogo di note](docs/living-memory.md) entro un limite stimato di token.
-- **Controlla cosa è cambiato.** Consulta fonti e cronologia, confronta i riferimenti con i file del progetto e [verifica le ricevute firmate](docs/trust-anchors.md) con le chiavi di cui ti fidi.
-- **Porta con te le note.** [Importa Markdown](docs/local.md) come proposte, esporta in Markdown o JSON e conserva la cronologia verificabile con [archivi di ripristino cifrati](docs/encrypted-recovery.md).
+- **Controlla cosa è cambiato.** Consulta la fonte e la cronologia di ogni nota.
+- **Porta con te le note.** [Importa Markdown](docs/local.md) come proposte ed esporta in Markdown o JSON.
 
 ## Chi può approvare?
 
-Gli assistenti devono consultare gli strumenti per usare la memoria. Un client MCP può proporre una modifica, ma non ha uno strumento per approvarla. Le proposte restano in attesa di revisione e sono escluse dai risultati di ricerca delle note approvate.
+Per usare la memoria gli assistenti devono richiamarne gli strumenti; l’hook opzionale di Claude Code si limita a caricare le note approvate all’avvio della sessione. Un client MCP può proporre una modifica, ma non ha uno strumento per approvarla. Le proposte restano in attesa di revisione e sono escluse dai risultati di ricerca delle note approvate.
 
-Un programma che esegue comandi con il tuo utente locale può anche accedere ai tuoi file. Per separare l’approvazione dall’accesso al computer, usa il cloud e mantieni privata la sessione del proprietario nel browser. Tratta le note come dati: una firma aiuta a rilevare modifiche, ma non certifica che il contenuto sia vero. [Modello di sicurezza](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
+Un programma che esegue comandi con il tuo utente locale può anche accedere ai tuoi file. Per separare l’approvazione dall’accesso al computer, usa il cloud e mantieni privata la sessione del proprietario nel browser. Tratta le note come dati. [Modello di sicurezza](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
+
+## Funzioni avanzate
+
+Per iniziare non ti serve niente di tutto questo.
+
+- [Ricevute firmate e chiavi fidate](docs/trust-anchors.md): la firma è opzionale. Aiuta a rilevare modifiche, ma non certifica che il contenuto sia vero.
+- [Sincronizzazione firmata](docs/evolution-0.9.md) tra un database locale e il tuo cloud.
+- Riferimenti alle prove e controlli sui file del progetto con [`verify-evidence`](docs/evolution-0.9.md).
+- [Archivi di ripristino cifrati](docs/encrypted-recovery.md) che conservano la cronologia verificabile.
 
 ## Esplora il progetto
 
@@ -89,6 +122,8 @@ Un programma che esegue comandi con il tuo utente locale può anche accedere ai 
 ## Valutazione della ricerca (v2)
 
 Le prove misurano il recupero di note su dati fittizi con vettori precalcolati. Non misurano l’inferenza dal vivo o la qualità delle risposte degli assistenti. [Metodo e limiti](docs/retrieval-evaluation.md)
+
+**Da leggere prima:** la configurazione locale predefinita usa solo parole chiave. In quel caso il recall@3 di BM25 è stato 0,59 sulle 22 domande del primo holdout e 0,215 sull’holdout v3. I valori complessivi di recall@3 da 0,95 in su richiedono gli embedding BGE-M3. Queste tabelle non misurano il nuovo ripiego sulle corrispondenze parziali.
 
 <!-- eval-results:start -->
 **On the 22 answerable holdout questions, hybrid search (exact + BM25 + BGE-M3) puts the relevant fact in the top 3 for 95% of them, against 59% for BM25 alone and 91% for BGE-M3 embeddings alone.**

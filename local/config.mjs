@@ -1,14 +1,57 @@
 /** Ready-to-paste client configuration with resolved absolute paths. Nothing here touches a client's own settings. */
 import { fileURLToPath } from 'node:url';
 import { realpathSync, existsSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
-import { DEFAULT_COLLECTION, parseCollections } from './db.mjs';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { DEFAULT_COLLECTION, defaultDatabasePath, defaultKeysDir, parseCollections } from './db.mjs';
 
 export const CLIENTS = ['claude-code', 'claude-desktop', 'cursor', 'codex', 'opencode', 'antigravity', 'json'];
 export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import.meta.url));
 
 const shellQuote = value => /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 const tomlString = value => JSON.stringify(value);
+
+/** What "npx" runs when this copy lives in npm's temporary cache, whose path does not survive. */
+export const NPX_SPEC = 'github:maizitto/shared-memory-mcp';
+export const isNpxCachePath = path => String(path).split(/[\\/]/).includes('_npx');
+
+/** The program and leading arguments that start this CLI again later: node + bin, or npx from a temporary cache. */
+export function launcher({ execPath = stableNodePath(), binPath = BIN_PATH } = {}) {
+  if (!isNpxCachePath(binPath)) return { command: execPath, prefix: [binPath] };
+  const npx = join(dirname(execPath), process.platform === 'win32' ? 'npx.cmd' : 'npx');
+  return { command: existsSync(npx) ? npx : 'npx', prefix: ['-y', NPX_SPEC] };
+}
+
+const shellCommand = words => words.map(shellQuote).join(' ');
+
+/**
+ * The command the owner can paste to review proposals. Options are added only when they differ from what a plain
+ * "review" would use in a shell without SHARED_MEMORY_* variables, and paths are made absolute.
+ */
+export function reviewCommand({ binPath, execPath, database, collection, keysDir } = {}) {
+  const { command, prefix } = launcher({ execPath, binPath });
+  const words = [command, ...prefix, 'review'];
+  if (database && database !== ':memory:' && resolve(database) !== resolve(defaultDatabasePath({}))) words.push('--db', resolve(database));
+  // Without the same keystore, a review would not find the signing key.
+  if (keysDir && resolve(keysDir) !== resolve(defaultKeysDir({}))) words.push('--keys-dir', resolve(keysDir));
+  if (collection) {
+    const cols = parseCollections(collection);
+    if (cols.length > 1 || cols[0] !== DEFAULT_COLLECTION) words.push('--collection', cols.join(','));
+  }
+  return shellCommand(words);
+}
+
+export const CONTEXT_HOOK_BUDGET = 1500;
+
+/** A Claude Code settings.json snippet that loads approved facts when a session starts. Printed only, never written. */
+export function claudeCodeHookConfig({ execPath, binPath, database, collection } = {}) {
+  const { command, prefix } = launcher({ execPath, binPath });
+  const db = database ? ['--db', database === ':memory:' ? database : resolve(database)] : [];
+  // One hook per collection, always named: "context" serves a single collection.
+  const hooks = (collection ? parseCollections(collection) : [DEFAULT_COLLECTION]).map(name => ({ type: 'command',
+    command: shellCommand([command, ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name]) }));
+  return { title: 'Claude Code: merge into ~/.claude/settings.json (all projects) or .claude/settings.json (one project)',
+    text: JSON.stringify({ hooks: { SessionStart: [{ hooks }] } }, null, 2) };
+}
 
 /** Manual one-shot stdio client for the disposable Studio demo, never a personal client setup. */
 export function fictionalDemoProposal(database, keysDir) {
@@ -52,22 +95,23 @@ export function serverArgs({ binPath = BIN_PATH, client, database, collection, o
 export function clientConfig(kind, { execPath = stableNodePath(), binPath = BIN_PATH, database, collection, ollama, ollamaHost, allowRemoteOllama } = {}) {
   if (!CLIENTS.includes(kind)) throw new Error(`Unknown client "${kind}". Choose one of: ${CLIENTS.join(', ')}.`);
   const client = kind === 'json' ? 'my-assistant' : kind;
-  const args = serverArgs({ binPath, client, database, collection, ollama, ollamaHost, allowRemoteOllama });
-  const json = JSON.stringify({ mcpServers: { 'shared-memory': { command: execPath, args } } }, null, 2);
+  const { command, prefix } = launcher({ execPath, binPath });
+  const args = [...prefix, ...serverArgs({ binPath, client, database, collection, ollama, ollamaHost, allowRemoteOllama }).slice(1)];
+  const json = JSON.stringify({ mcpServers: { 'shared-memory': { command, args } } }, null, 2);
   switch (kind) {
     case 'claude-code':
       return { title: 'Claude Code (run once in a terminal; --scope user makes it available in every project)',
-        text: `claude mcp add --scope user shared-memory -- ${[execPath, ...args].map(shellQuote).join(' ')}` };
+        text: `claude mcp add --scope user shared-memory -- ${shellCommand([command, ...args])}` };
     case 'claude-desktop':
       return { title: 'Claude Desktop: add to claude_desktop_config.json (Settings > Developer > Edit Config), then restart', text: json };
     case 'cursor':
       return { title: 'Cursor: add to ~/.cursor/mcp.json (all projects) or .cursor/mcp.json (one project)', text: json };
     case 'codex':
-      return { title: 'Codex: add to ~/.codex/config.toml (written from Codex documentation, not tested here)',
-        text: `[mcp_servers.shared-memory]\ncommand = ${tomlString(execPath)}\nargs = [${args.map(tomlString).join(', ')}]` };
+      return { title: 'Codex: add to ~/.codex/config.toml',
+        text: `[mcp_servers.shared-memory]\ncommand = ${tomlString(command)}\nargs = [${args.map(tomlString).join(', ')}]` };
     case 'opencode':
       return { title: 'OpenCode: add to opencode.json (one project) or ~/.config/opencode/opencode.json (all projects)',
-        text: JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { 'shared-memory': { type: 'local', command: [execPath, ...args], enabled: true } } }, null, 2) };
+        text: JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { 'shared-memory': { type: 'local', command: [command, ...args], enabled: true } } }, null, 2) };
     case 'antigravity':
       return { title: 'Antigravity: add to ~/.gemini/config/mcp_config.json', text: json };
     default:

@@ -1,7 +1,7 @@
 /** Trust Center: read-only local attestation modes, chain status, unsigned counts, conflicts, public keys and safe CLI actions. */
 import { esc, hidden, text, factHref, link, pill, tableWrap, metaList, emptyState, preText } from '../components.mjs';
 
-export const nav = { id: 'trust', label: 'Trust', href: '/trust', order: 8 };
+export const nav = { id: 'trust', label: 'Trust', href: '/trust', order: 9 };
 
 const tr = language => (en, it) => (language === 'it' ? it : en);
 
@@ -183,7 +183,7 @@ export function mount(router, deps) {
     const model = await deps.readModel.trustCenterModel(deps.db, principal, {
       attestationMode: deps.attestationMode, verify
     });
-    return deps.render({ title: t('Trust Center', 'Centro di fiducia'), section: 'trust', index: `(08) ${t('Trust Center', 'Centro di fiducia')}`, heading: t('Trust Center', 'Centro di fiducia'),
+    return deps.render({ title: t('Trust Center', 'Centro di fiducia'), section: 'trust', index: `(09) ${t('Trust Center', 'Centro di fiducia')}`, heading: t('Trust Center', 'Centro di fiducia'),
       description: t('<span class="marker">What is actually signed, verified and contested</span> in this local file, with explicit not-checked states and no key or biometric access.', '<span class="marker">Cosa è davvero firmato, verificato e contestato</span> in questo file locale, con stati espliciti di non verificato e senza accesso a chiavi o biometria.'),
       body: renderTrust(t, { csrf: deps.csrf, model, demo: deps.options.demo }), error }, { status });
   };

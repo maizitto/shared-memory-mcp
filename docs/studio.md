@@ -2,7 +2,7 @@
 
 Published release: [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0).
 
-Memory Studio is a local web app for the owner of a shared-memory SQLite file. Assistants propose facts; only you approve them. It adds no schema change, no runtime dependency and no cloud mode: it reads and writes the same local file as the CLI. [Italiano](studio.it.md).
+Memory Studio is a local web app for the owner of a shared-memory SQLite file. Assistants propose facts; you review them. It adds no schema change, no runtime dependency and no cloud mode: it reads and writes the same local file as the CLI. [Italiano](studio.it.md).
 
 ## Start
 
@@ -18,18 +18,20 @@ For a manual walkthrough on a disposable fictional database, see the [smoke test
 
 ## Sections
 
+The navigation shows **Start**, **Inbox**, **Library**, **Health** and **Settings** first. **Overview**, **Activity**, **Context**, **Inspector** and **Trust** are under the **Advanced** disclosure in the same navigation; it is open, and highlighted, when you are on one of those pages. It is a native `details` element, so it works without JavaScript. URLs and keyboard shortcuts are unchanged.
+
 | Section | What it does |
 | --- | --- |
 | Start (Getting started) | Non-blocking, read-only manual onboarding guide: connect a supported client with existing copyable CLI examples, propose a fictional preference, review it in Inbox and find it in Inspector, with a clear distinction between the current database and an isolated fictional demo. See the [client compatibility matrix](#client-compatibility-matrix). |
-| Overview | Dashboard: Needs attention with real counts/links, totals, limited recent eligible current facts, chain outcome separated from trust signals, health summary, collections, file info and shortcuts including Start/Inspector/Trust. |
-| Library | Search and filter facts, read details and history, create, edit (version-checked), delete, and permanently erase (preview, then confirmation). |
 | Inbox | Pending proposals with their digest and advisory suggestions; approve (bound to the exact digest), edit then approve, reject, approve all in a collection. Conflicts show a 409 page, never a silent overwrite. |
+| Library | Search and filter facts, read details and history, create, edit (version-checked), delete, and permanently erase (preview, then confirmation). |
 | Health | The 0.7 `doctor` report: duplicates, possible conflicts, expired, expiring, not yet valid, stale. Read-only; lexical hints. |
+| Settings | Collections, read-only client configuration and instructions, optional Ollama check and reindex, and Import/Export. Snippets and their local test limits are summarized in the [client compatibility matrix](#client-compatibility-matrix). |
+| Overview | Dashboard: Needs attention with real counts/links, totals, limited recent eligible current facts, chain outcome separated from trust signals, health summary, collections, file info and shortcuts including Start/Inspector/Trust. |
 | Activity | The 0.7 changes feed with a baseline, cursors, line diffs, and tombstones without text. It is a change feed, not an audit log, and it does not survive a restore. |
 | Context | Unverified owner preview of the context compiler for a topic and budget. Disabled in Studio strict mode; use Inspector for verified output. |
 | Inspector | Memory Inspector: an explicit read-only search in one authorized collection through the real local runtime search pipeline, showing ranking, effective channels, provenance, version, trust/signature/evidence/conflict state actually returned, plus the separate real context compiler output with its token estimate. |
 | Trust | Local Trust Center: effective attestation mode, lightweight unsigned counts and explicit conflicts per authorized collection, public keys/fingerprints/revocations (thresholds only for authorized collections), explicit not-checked anchors, and an explicit read-only full chain verification POST. |
-| Settings | Collections, read-only client configuration and instructions, optional Ollama check and reindex, and Import/Export. Snippets and their local test limits are summarized in the [client compatibility matrix](#client-compatibility-matrix). |
 
 Import turns Markdown bullets or sections into pending proposals after a preview; nothing is approved by importing. Export downloads JSON (full history, including versions of deleted facts and erase records) or Markdown (current facts). There is no restore in Studio.
 

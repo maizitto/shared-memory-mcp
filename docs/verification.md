@@ -1,5 +1,23 @@
 # Verification
 
+## Unreleased: local Claude Code to Codex handoff, 2026-12-21
+
+Evidence type: live local clients over stdio, a temporary SQLite database and fictional data, on macOS arm64
+from the working tree after 1.0.0.
+
+- Claude Code 2.1.354 (`claude -p`, Sonnet 5.6) called `propose_fact` for `aurora.package-manager`, reported it as
+  not saved, and relayed the full review command.
+- The proposal was approved with that `review` command in a pseudo-terminal driven by a script. This stands in for the
+  owner; it also shows that a local process with shell access can operate the review.
+- Codex CLI 0.179.0 (`codex exec`, read-only sandbox) called `list_facts` in a new session, suggested `pnpm test`, and
+  cited the fact ID, version 1 and its source.
+
+- In a separate session without the MCP server, the snippet from `config claude-code-hook` loaded the fact and Claude Code
+  answered from it without calling a tool.
+
+The server and hook were passed through one-off command options, not through saved client configuration. This was one run.
+Not covered: installation through `npx`, Claude Desktop, Cursor, or the Claude cloud connector. Earlier sections describe the state at their own dates.
+
 ## 1.0.0 — released 2026-12-21
 
 The operator accepted the agreed test coverage, including two local

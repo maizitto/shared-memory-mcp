@@ -15,7 +15,7 @@ export function queryDocument(row,terms,payload,wanted=queryPattern(terms)){
  for(const word of text.match(wanted)??[])frequency.set(word,(frequency.get(word)??0)+1);
  return {row,length:(text.match(WORDS)??[]).length,frequency};
 }
-export function rankDocuments(docs,terms){
+export function rankDocuments(docs,terms,minimum=Math.ceil(terms.length/2)){
  if(!terms.length)return [];
  const df=new Map(terms.map(t=>[t,0]));
  for(const d of docs)for(const word of d.frequency.keys())df.set(word,df.get(word)+1);
@@ -25,7 +25,7 @@ export function rankDocuments(docs,terms){
  for(const d of docs){
   let matched=0,score=0;
   for(const term of terms){const tf=d.frequency.get(term)??0;if(!tf)continue;matched++;score+=idf.get(term)*tf*2.2/(tf+1.2*(0.25+0.75*d.length/Math.max(1,avg)));}
-  if(matched>=Math.ceil(terms.length/2))results.push({row:d.row,score});
+  if(matched>=minimum)results.push({row:d.row,score});
  }
  return results.sort((a,b)=>b.score-a.score||a.row.id.localeCompare(b.row.id));
 }
@@ -34,4 +34,19 @@ export function lexicalRanks(rows,query,payload){
  if(!terms.length)return [];
  const wanted=queryPattern(terms);
  return rankDocuments(rows.map(row=>queryDocument(row,terms,payload,wanted)),terms);
+}
+/** Used only by the opt-in partial fallback, never by strict ranking: English and Italian words that carry no topic. */
+const FUNCTION_WORDS=new Set(('am are was were be been being do does did done doing have has had having can could shall should will would may might must '+
+ 'me my mine we us our ours you your yours he him his she her hers it its they them their theirs this that these those there here who whom whose which why '+
+ 'if then than so as at by on from with without about into over under between after before not no nor but any some all each more most other such only own same too very just also '+
+ 'mio mia miei mie tuo tua tuoi tue suo sua suoi sue nostro nostra nostri nostre vostro vostra vostri vostre loro lui lei egli essi esse ci vi ti li ne '+
+ 'questo questa questi queste quello quella quelli quelle cosa cui dove perche poi anzi pero quindi allora ancora gia solo sempre mai molto poco tutto tutta tutti tutte '+
+ 'sto sta stai stiamo stanno sei siamo siete ero eri erano abbiamo avete avevo aveva faccio fai fanno facciamo posso puoi puo possiamo possono devo devi deve dobbiamo devono voglio vuoi vuole '+
+ 'nei sui dai coi fra senza sopra sotto dopo prima').split(' '));
+export const contentTerms=text=>queryTerms(text).filter(t=>!/^\p{L}$/u.test(t)&&!FUNCTION_WORDS.has(t));
+/** BM25 over facts matching at least one term. */
+export function partialRanks(rows,terms,payload){
+ if(!terms.length)return [];
+ const wanted=queryPattern(terms);
+ return rankDocuments(rows.map(row=>queryDocument(row,terms,payload,wanted)),terms,1);
 }

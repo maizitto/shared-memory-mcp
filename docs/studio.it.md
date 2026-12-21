@@ -2,7 +2,7 @@
 
 Versione pubblicata: [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0).
 
-Memory Studio è un'app web locale per chi possiede un file SQLite di shared-memory. Gli assistenti propongono fatti; li approvi solo tu. Non cambia lo schema, non aggiunge dipendenze a runtime e non esiste in cloud: legge e scrive lo stesso file locale della CLI. [English](studio.md).
+Memory Studio è un'app web locale per chi possiede un file SQLite di shared-memory. Gli assistenti propongono fatti; tu li controlli. Non cambia lo schema, non aggiunge dipendenze a runtime e non esiste in cloud: legge e scrive lo stesso file locale della CLI. [English](studio.md).
 
 ## Avvio
 
@@ -18,18 +18,20 @@ Per una prova manuale su un database fittizio usa-e-getta, vedi la [guida smoke]
 
 ## Sezioni
 
+La navigazione mostra per prime **Start**, **Inbox**, **Libreria**, **Salute** e **Impostazioni**. **Panoramica**, **Attività**, **Contesto**, **Ispettore** e **Fiducia** stanno sotto il menu a comparsa **Avanzate** nella stessa navigazione, che è aperto ed evidenziato quando ti trovi in una di queste pagine. È un elemento nativo `details`, quindi funziona senza JavaScript. URL e scorciatoie da tastiera non cambiano.
+
 | Sezione | Cosa fa |
 | --- | --- |
 | Start (Getting started) | Onboarding manuale non bloccante e in sola lettura: collega un client supportato con esempi CLI copiabili esistenti, propone una preferenza fittizia, la revisiona in Inbox e la ritrova in Inspector, distinguendo il database corrente da una demo fittizia isolata. Vedi la [matrice di compatibilità client](#client-compatibility-matrix). |
-| Overview (Panoramica) | Dashboard: Needs attention con conteggi e link reali, totali, pochi fatti correnti recenti eleggibili, esito catena separato dai segnali di fiducia, riepilogo Health, collection, file e scorciatoie incluse Start/Inspector/Trust. |
-| Library | Cerca e filtra i fatti, leggi dettaglio e storia, crea, modifica (con controllo versione), elimina e cancella definitivamente (anteprima, poi conferma). |
 | Inbox | Proposte in attesa con digest e suggerimenti consultivi; approva (legato al digest esatto), modifica e approva, rifiuta, approva tutte in una collection. I conflitti mostrano una pagina 409, mai una sovrascrittura silenziosa. |
+| Library | Cerca e filtra i fatti, leggi dettaglio e storia, crea, modifica (con controllo versione), elimina e cancella definitivamente (anteprima, poi conferma). |
 | Health | Il report `doctor` della 0.7: duplicati, possibili conflitti, scaduti, in scadenza, non ancora validi, vecchi. Sola lettura; indizi lessicali. |
+| Settings | Collection, configurazione client e istruzioni in sola lettura, verifica e reindex Ollama opzionali, Import/Export. Snippet e limiti dei test locali sono riassunti nella [matrice di compatibilità client](#client-compatibility-matrix). |
+| Overview (Panoramica) | Dashboard: Needs attention con conteggi e link reali, totali, pochi fatti correnti recenti eleggibili, esito catena separato dai segnali di fiducia, riepilogo Health, collection, file e scorciatoie incluse Start/Inspector/Trust. |
 | Activity | Il feed `changes` della 0.7 con baseline, cursori, diff per riga e tombstone senza testo. È un feed di cambiamenti, non un registro di audit, e non sopravvive a un restore. |
 | Context | Anteprima owner non verificata del compilatore per argomento e budget. Non disponibile in strict: usare Inspector per ottenere output verificato. |
 | Inspector | Memory Inspector: ricerca esplicita in sola lettura in una collection autorizzata tramite la vera pipeline di ricerca del runtime locale, con ranking, canali effettivi, provenienza, versione, stato fiducia/firma/evidenze/conflitti realmente restituito, più l'output separato del vero compilatore di contesto con la sua stima token. |
 | Trust | Trust Center locale: modalità effettiva, conteggi unsigned e conflitti espliciti per collection autorizzata, chiavi pubbliche/impronte/revoche (soglie solo per collection autorizzate), ancore esplicitamente non controllate e verifica completa della catena in POST esplicito in sola lettura. |
-| Settings | Collection, configurazione client e istruzioni in sola lettura, verifica e reindex Ollama opzionali, Import/Export. Snippet e limiti dei test locali sono riassunti nella [matrice di compatibilità client](#client-compatibility-matrix). |
 
 L'import trasforma elenchi o sezioni Markdown in proposte in attesa dopo un'anteprima; importare non approva nulla. L'export scarica JSON (storia completa, comprese versioni di fatti eliminati e record di cancellazione) o Markdown (fatti correnti). In Studio non esiste il restore.
 

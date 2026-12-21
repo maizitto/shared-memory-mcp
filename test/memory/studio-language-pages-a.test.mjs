@@ -20,12 +20,12 @@ const main = html => /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? html;
 
 test('Overview: empty state, stats and sections are Italian; English is unchanged', async () => {
   const html = main(await it('/'));
-  for (const s of [/Panoramica/, /Gli assistenti propongono, solo tu approvi/, /Ancora niente qui/, /Richiede attenzione/, /Proposte in attesa/, /Non applicabili/,
+  for (const s of [/Panoramica/, /Gli assistenti propongono, tu controlli/, /Ancora niente qui/, /Richiede attenzione/, /Proposte in attesa/, /Non applicabili/,
     /Integrità del registro/, /Fatti correnti recenti/, /Segnali di fiducia/, /File di memoria locale/, /Vai a/, /Solo locale/, /Apri Health|Apri Salute/]) assert.match(html, s);
   assert.doesNotMatch(html, /Needs attention|Nothing here yet|Waiting proposals|Ledger integrity|Go to</);
   const english = await en('/');
   assert.match(english, /Needs attention/);
-  assert.match(english, /Assistants propose, only you approve\./);
+  assert.match(english, /Assistants propose, you review\./);
   assert.match(english, /Ledger integrity/);
   assert.doesNotMatch(main(english), /Richiede attenzione|Panoramica/);
   for (const href of ['/start', '/library', '/inbox', '/health', '/activity', '/context', '/inspector', '/trust', '/settings']) assert.match(html, new RegExp(`href="${href}"`));

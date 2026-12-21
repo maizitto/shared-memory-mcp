@@ -7,6 +7,9 @@ versions, approval digests and MCP tools as the cloud service.
 node bin/shared-memory.mjs --help
 ```
 
+Cloning does not put `shared-memory` on your `PATH`. Where this page writes `shared-memory <command>`, run
+`node bin/shared-memory.mjs <command>` from the clone. `--help` prints a short summary; `--help --all` prints every command and option.
+
 Needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ for `node:sqlite`. Zero runtime npm dependencies: local mode imports nothing outside Node and this repository.
 
 Data lives in `~/.shared-memory-mcp/memory.db` (mode 0600, folder 0700). Use `--db PATH` or `SHARED_MEMORY_DB` for
@@ -18,11 +21,22 @@ another file and `--collection NAME` (or comma-separated names like `--collectio
 node bin/shared-memory.mjs config claude-code     # or claude-desktop, cursor, codex, opencode, antigravity, json
 ```
 
+`config` also works without cloning: `npx -y github:maizitto/shared-memory-mcp config claude-code`. The package is
+not published on npm.
+
 It prints the exact command or file snippet with absolute paths (and the stable Node path on your PATH when your Node
 lives in a versioned folder such as Homebrew's Cellar, which disappears on upgrade). `opencode` and `antigravity`
 configs were verified live over stdio (`opencode` ignores generic `mcpServers` JSON and needs `mcp.<name>.type = "local"`);
-the Claude Code command was checked against `claude mcp add --help`; Codex, Cursor and Claude Desktop snippets follow
+the Claude Code command was checked against `claude mcp add --help`; Claude Code and Codex later passed a [local handoff](verification.md); Cursor and Claude Desktop snippets follow
 their documentation and were not run in live app sessions here.
+
+For Claude Code there is also an optional `SessionStart` hook that loads approved notes when a session starts:
+
+```sh
+node bin/shared-memory.mjs config claude-code-hook
+```
+
+It only prints the configuration; you decide whether to add it.
 
 Each assistant starts its own `serve` process on the same file. The `--client` label is recorded as the proposer and is
 shown when you review.
@@ -45,11 +59,14 @@ For a file-backed database, `serve` coordinates local trust anchors with attesta
 - **`serve --no-anchors`** explicitly starts without anchors in any attestation mode, with a warning on stderr. It is never a silent fallback. `keys anchor` and `keys anchor-status` remain fail-closed and unchanged.
 - **Windows:** local anchors are unsupported (no POSIX `geteuid`): `off` or `--no-anchors` start with a warning; `advisory`/`strict` refuse.
 
+When signing is off, local trust information is shown in a compact form.
+
 See [local trust anchors](trust-anchors.md) for the full contract and limits.
 
 ## How a fact gets saved
 
-1. The assistant calls `propose_fact`. Nothing is memory yet; the reply tells it to ask you to run `review`.
+1. The assistant calls `propose_fact`. Nothing is memory yet; the reply tells it to ask you to run `review`, and gives the
+   full command you can paste into a terminal.
 2. `shared-memory review` shows each proposal: proposer, source, validity and the exact text; for a change, the current
    text too. You approve, edit (`[e]dit` opens `$VISUAL` / `$EDITOR` for multi-line edits when set, or prompts in the terminal), reject or skip. Approving (or saving an edited `put`) saves it in the same step, bound to the digest you saw.
 3. Any assistant reads it with `get_fact`, `list_facts`, `search_facts`, or the MCP resources (`memory://<collection>` and `memory://<collection>/<fact_id>`).
@@ -101,7 +118,7 @@ the backup.
 
 ## Search
 
-Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required.
+Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required. If strict word matching finds nothing, up to three results that match only some of the words are returned, marked as partial: check them before relying on them. Word search does not handle paraphrases or other languages well; embeddings help with both.
 
 If you run [Ollama](https://ollama.com) locally, you can opt into local semantic and hybrid (RRF) search with zero npm dependencies:
 
@@ -158,6 +175,6 @@ On macOS, the same local Studio can be packaged as an optional self-contained Sw
 
 ## Living memory (0.7.0)
 
-`shared-memory doctor` (read-only health check), `changes --since 7d` / `--cursor`, `context --topic T --budget N`, advisory
+`shared-memory doctor` (read-only health check), `changes --since 7d` / `--cursor`, `context [--topic T] --budget N`, advisory
 `suggestions` on proposals and the `budget` argument of the `memory-context` prompt are described in
 [Living memory](living-memory.md), with their limits and an eval.

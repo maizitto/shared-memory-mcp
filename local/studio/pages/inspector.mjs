@@ -2,7 +2,7 @@
 import { esc, englishText, hidden, text, factHref, link, pill, emptyState, metaList, textInput, selectInput } from '../components.mjs';
 import { one } from '../http.mjs';
 
-export const nav = { id: 'inspector', label: 'Inspector', href: '/inspector', order: 7 };
+export const nav = { id: 'inspector', label: 'Inspector', href: '/inspector', order: 8 };
 
 const tr = language => (en, it) => (language === 'it' ? it : en);
 
@@ -221,7 +221,7 @@ export function mount(router, deps) {
     const principal = await deps.principal();
     const all = [...principal.collections].sort((a, b) => a === 'shared' ? -1 : b === 'shared' ? 1 : a.localeCompare(b));
     const t = tr(deps.language);
-    return deps.render({ title: t('Inspector', 'Ispettore'), section: 'inspector', index: `(07) ${t('Inspector', 'Ispettore')}`, heading: t('Memory Inspector', 'Ispettore della memoria'),
+    return deps.render({ title: t('Inspector', 'Ispettore'), section: 'inspector', index: `(08) ${t('Inspector', 'Ispettore')}`, heading: t('Memory Inspector', 'Ispettore della memoria'),
       description: t('<span class="marker">See what the engine really returns</span> for one explicit search: ranking, effective channels, provenance, version, signature/evidence/conflict states, and separately the verbatim context compiler output.', '<span class="marker">Guarda cosa restituisce davvero il motore</span> per una ricerca esplicita: classifica, canali effettivi, provenienza, versione, stati di firma/evidenze/conflitti e, separatamente, l\'output alla lettera del compilatore di contesto.'),
       body: `<p class="notice" role="note"><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${t('Search runs on POST with CSRF and', 'La ricerca viene eseguita via POST con CSRF e')} <span class="mono">no-store</span>${t(', so the query never appears in the URL, browser history or server logs. Nothing is saved, no ledger row changes and local usage counters are not updated. No new LLM or external service is added: only modes really available in this local session are offered (optional Ollama only if you configured it locally).', ', quindi la query non compare mai nell\'URL, nella cronologia del browser o nei log del server. Non viene salvato nulla, nessuna riga del registro cambia e i contatori d\'uso locali non vengono aggiornati. Non viene aggiunto alcun nuovo LLM o servizio esterno: sono offerte solo le modalità realmente disponibili in questa sessione locale (Ollama opzionale solo se lo hai configurato in locale).')}</p>
         ${renderForm(t, { all, collection: all[0] ?? '', budget: '2000' })}
@@ -248,7 +248,7 @@ export function mount(router, deps) {
     const body = `${error ? '' : `<p class="notice" role="note"><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${t('This search ran through the local runtime pipeline with its grants, strict policy, canonical hydration and trust projection. The query was sent by POST only and nothing was saved or counted.', 'Questa ricerca è passata dalla pipeline del runtime locale con i suoi permessi, la politica strict, la rilettura canonica e la proiezione di fiducia. La query è stata inviata solo via POST e nulla è stato salvato o conteggiato.')}</p>`}
       ${renderForm(t, { all, collection: selected, q, mode, budget })}
       ${model ? resultBody(t, model.publish()) : ''}`;
-    return deps.render({ title: t('Inspector', 'Ispettore'), section: 'inspector', index: `(07) ${t('Inspector', 'Ispettore')}`, heading: t('Memory Inspector', 'Ispettore della memoria'),
+    return deps.render({ title: t('Inspector', 'Ispettore'), section: 'inspector', index: `(08) ${t('Inspector', 'Ispettore')}`, heading: t('Memory Inspector', 'Ispettore della memoria'),
       description: t('<span class="marker">See what the engine really returns</span> for one explicit search: ranking, effective channels, provenance, version, signature/evidence/conflict states, and separately the verbatim context compiler output.', '<span class="marker">Guarda cosa restituisce davvero il motore</span> per una ricerca esplicita: classifica, canali effettivi, provenienza, versione, stati di firma/evidenze/conflitti e, separatamente, l\'output alla lettera del compilatore di contesto.'),
       body, error }, { status });
   });

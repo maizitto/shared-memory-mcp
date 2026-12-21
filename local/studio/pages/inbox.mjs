@@ -4,7 +4,7 @@ import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, many, redirect } from '../http.mjs';
 import { MAX_CONTENT } from '../../../src/memory/ledger.mjs';
 
-export const nav = { id: 'inbox', label: 'Inbox', href: '/inbox', order: 3 };
+export const nav = { id: 'inbox', label: 'Inbox', href: '/inbox', order: 1 };
 const SHOWN_MAX = 60;
 const RELATION = { unchanged: 'same text', identical: 'identical', possible_conflict: 'possible conflict', near_duplicate: 'near duplicate' };
 const RELATION_IT = { unchanged: 'stesso testo', identical: 'identico', possible_conflict: 'possibile conflitto', near_duplicate: 'quasi duplicato' };
@@ -83,14 +83,14 @@ export function mount(router, deps) {
       ${deps.presenceOnly ? `<p class="muted small">${t('Presence confirmation is available for one unedited proposal at a time. Requests are not queued.', 'La conferma di presenza è disponibile per una sola proposta non modificata alla volta. Le richieste non vengono messe in coda.')}</p>` : ''}
       ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t)).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
       ${bulk ? `<h2>${t('Approve everything shown', 'Approva tutto ciò che è mostrato')}</h2><p class="muted small">${t('Only the proposals listed above, exactly as displayed. A proposal that changed meanwhile is skipped.', 'Solo le proposte elencate sopra, esattamente come mostrate. Una proposta cambiata nel frattempo viene saltata.')}</p><div class="actions">${bulk}</div>` : ''}`;
-    return deps.render({ title: 'Inbox', section: 'inbox', index: '(03) Inbox', heading: 'Inbox',
+    return deps.render({ title: 'Inbox', section: 'inbox', index: '(01) Inbox', heading: 'Inbox',
       description: t('<span class="marker">Nothing is memory until you approve it.</span> Each approval is bound to the exact text and digest you see.', '<span class="marker">Nulla diventa memoria finché non lo approvi.</span> Ogni approvazione è legata al testo e al digest esatti che vedi.'), body, notice: noticeFrom(url.searchParams, deps.language) });
   });
 
   const fail = (result, extra = '') => {
     const t = tr(deps.language);
     const back = `<p><a class="button button-outline" href="/inbox">${t('Back to Inbox', 'Torna all’Inbox')}</a></p>`;
-    return deps.render({ title: t('Not done', 'Non eseguito'), section: 'inbox', index: '(03) Inbox', heading: t('Not done', 'Non eseguito'), error: deps.errors.resultError(result, deps.language), body: `${extra}${back}` }, { status: result.status });
+    return deps.render({ title: t('Not done', 'Non eseguito'), section: 'inbox', index: '(01) Inbox', heading: t('Not done', 'Non eseguito'), error: deps.errors.resultError(result, deps.language), body: `${extra}${back}` }, { status: result.status });
   };
   const ids = form => ({ collection: one(form, 'collection') ?? '', proposal_id: one(form, 'proposal_id') ?? '', expected_digest: one(form, 'expected_digest') ?? '' });
 

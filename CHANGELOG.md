@@ -3,6 +3,19 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## Unreleased
+
+- `config <client>` also works through `npx -y github:maizitto/shared-memory-mcp config <client>`. The package is not published on npm.
+- Local assistants give the owner a full, runnable review command, since cloning does not put `shared-memory` on `PATH`.
+- `config claude-code-hook` prints an optional `SessionStart` hook that loads approved notes when a session starts.
+- `context` works without `--topic`.
+- Local search: when strict word matching finds nothing, up to three results that match only some words are returned, marked as partial.
+- Local output change: trust information is compact when signing is off.
+- `--help` is shorter; `--help --all` prints the full text.
+- Studio navigation shows Start, Inbox, Library, Health and Settings, with the rest under Advanced.
+- Tested a local handoff from Claude Code to Codex with fictional data; see [verification](docs/verification.md).
+- README reorganized, with the local approval limit and search benchmark scope stated up front.
+
 ## [1.0.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.0.0) — 2026-12-21
 
 - Share approved facts across MCP clients, locally with SQLite or on your own Cloudflare deployment. Review changes in the terminal, Memory Studio or the cloud owner page.

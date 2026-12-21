@@ -3,7 +3,7 @@ import { esc, hidden, text, enc, factHref, link, pill, emptyState, metaList, pre
 import { noticeFrom } from '../layout.mjs';
 import { queryOne } from '../http.mjs';
 
-export const nav = { id: 'activity', label: 'Activity', href: '/activity', order: 5 };
+export const nav = { id: 'activity', label: 'Activity', href: '/activity', order: 6 };
 
 const qs = params => `/activity?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''))}`;
 
@@ -58,7 +58,7 @@ export function mount(router, deps) {
           <div class="actions">${link(next, model.has_more ? t('Next page', 'Pagina successiva') : t('Keep this point and check again later', 'Conserva questo punto e ricontrolla più tardi'))}</div><p class="mono small muted">${t('next cursor', 'cursore successivo')}: ${esc(model.next_cursor)}</p>`;
       }
     } else if (restart) result = `<p>${link(qs({ collection }), t('Start a new baseline', 'Crea un nuovo punto di partenza'))}</p>`;
-    return deps.render({ title: t('Activity', 'Attività'), section: 'activity', index: `(05) ${t('Activity', 'Attività')}`, heading: t('Activity', 'Attività'),
+    return deps.render({ title: t('Activity', 'Attività'), section: 'activity', index: `(06) ${t('Activity', 'Attività')}`, heading: t('Activity', 'Attività'),
        description: t('<span class="marker">What changed.</span> An owner view of the ledger feed, before any strict filtering applied to MCP responses.', '<span class="marker">Cosa è cambiato.</span> Una vista del proprietario sul registro delle modifiche, prima di qualsiasi filtro strict applicato alle risposte MCP.'), body: `${banner}${form}${result}`, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
   });
 }
