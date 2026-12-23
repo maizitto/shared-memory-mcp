@@ -256,3 +256,14 @@ test('CSS includes review fixes for diff alignment, control contrast, filters, q
   assert.match(mobile, /\.filters > \.button, \.filters > button \{[^}]*margin-top: 0;/);
   assert.match(mobile, /table\.data td\.cell-text \{ min-width: 240px; \}/);
 });
+
+test('CSS includes word diff, 240px form-row minimum, nav-count and quiet about-view disclosure', () => {
+  assert.match(css, /\.form-row \{[^}]*minmax\(min\(100%, 240px\), 1fr\)/);
+  assert.match(css, /del, ins \{[^}]*background: var\(--accent-soft\);[^}]*color: var\(--accent-ink\);/);
+  assert.match(css, /del \{[^}]*text-decoration: line-through;/);
+  assert.match(css, /ins \{[^}]*text-decoration: underline;/);
+  assert.match(css, /\.nav-count \{[^}]*display: inline;[^}]*font-family: var\(--mono\);[^}]*font-size: 12px;[^}]*color: inherit;[^}]*margin-left: 6px;[^}]*background: transparent;/);
+  assert.match(css, /details\.about-view \{[^}]*margin: 0 0 16px;[^}]*border: 0;/);
+  assert.match(css, /details\.about-view > summary \{[^}]*color: var\(--muted\);[^}]*font-size: 13px;[^}]*min-height: 44px;/);
+  assert.match(css, /details\.about-view > :not\(summary\) \{[^}]*max-width: 65ch;/);
+});

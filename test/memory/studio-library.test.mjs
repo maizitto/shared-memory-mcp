@@ -101,14 +101,17 @@ test('search: lexical hits, exact ID, no matches, bad query, hostile query is es
   const badLimit = await t.get('/library?limit=999');
   assert.equal(badLimit.status, 400);
   const badLimitHtml = await badLimit.text();
-  assert.match(badLimitHtml, /\(limit\)/);
+  assert.match(badLimitHtml, /The limit is not valid\. \(limit\)/);
+  assert.match(badLimitHtml, /<a[^>]*href="\/library">Back to Library<\/a>/);
   assert.doesNotMatch(badLimitHtml, /No matching facts|No facts yet/);
   assert.doesNotMatch(badLimitHtml, /<details class="panel" open>/);
   const badLimitIt = await t.get('/library?limit=999', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } });
   const badLimitItHtml = await badLimitIt.text();
-  assert.match(badLimitItHtml, /\(limit\)/);
+  assert.match(badLimitItHtml, /Il limite non è valido\. \(limit\)/);
+  assert.match(badLimitItHtml, /<a[^>]*href="\/library">Torna alla Libreria<\/a>/);
   assert.doesNotMatch(badLimitItHtml, /Nessun fatto corrispondente|Ancora nessun fatto/);
   assert.doesNotMatch(badLimitItHtml, /<details class="panel" open>/);
+  assert.match(badHtml, /<a[^>]*href="\/library">Back to Library<\/a>/);
   const hostile = await t.get('/library?q=' + encodeURIComponent(XSS));
   assertNoRawXss(assert, await hostile.text());
   assert.equal((await t.get('/library?mode=semantic')).status, 400);
@@ -211,10 +214,38 @@ test('Library shows the owner audit notice only when attestation is advisory or 
   for (const [attestationMode, shown] of [[undefined, false], ['off', false], ['advisory', true], ['strict', true]]) {
     const t = await studio({ pages: [library], attestationMode });
     try {
-      for (const [cookie, notice] of [[t.cookie, /Owner audit view/], [`${t.cookie}; sm_studio_language=it`, /Vista di audit del proprietario/]]) {
+      for (const [cookie, notice] of [[t.cookie, /Owner view\./], [`${t.cookie}; sm_studio_language=it`, /Vista del proprietario\./]]) {
         const html = await (await t.get('/library', { headers: { cookie } })).text();
         assert.equal(notice.test(html), shown, String(attestationMode));
       }
     } finally { await t.cleanup(); }
   }
+});
+
+test('fact page shows pending proposal notice linking to the Inbox card anchor', async () => {
+  await create({ fact_id: 'traced.fact', content: 'Version 1 text.' });
+  const p1 = await t.propose('traced.fact', 'Version 2 candidate.', { expected_version: 1 });
+  await t.call('propose_fact', { collection: 'aurora', fact_id: 'traced.fact', operation: 'put', expected_version: 0, content: 'Other collection.' });
+  await t.propose('unrelated.fact', 'Unrelated.');
+  const en1 = await (await t.get('/library/fact/shared/traced.fact')).text();
+  assert.match(en1, /1 pending proposal for this fact\./);
+  assert.match(en1, new RegExp(`<a href="/inbox\\?collection=shared#p-${p1.proposal_id}-h">Review in Inbox</a>`));
+  const it1 = await (await t.get('/library/fact/shared/traced.fact', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(it1, /1 proposta in attesa per questo fatto\./);
+  assert.match(it1, new RegExp(`<a href="/inbox\\?collection=shared#p-${p1.proposal_id}-h">Esamina nell’Inbox</a>`));
+
+  await t.propose('traced.fact', 'Another candidate.', { expected_version: 1 });
+  const en2 = await (await t.get('/library/fact/shared/traced.fact')).text();
+  assert.match(en2, /2 pending proposals for this fact\./);
+  const it2 = await (await t.get('/library/fact/shared/traced.fact', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(it2, /2 proposte in attesa per questo fatto\./);
+});
+
+test('Italian library has_more message uses collezione instead of collection', async () => {
+  for (let i = 1; i <= 51; i++) {
+    await create({ fact_id: `more.f${String(i).padStart(2, '0')}`, content: `Fictional fact number ${i}.` });
+  }
+  const html = await (await t.get('/library?collection=shared', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(html, /Restringi per collezione o con la ricerca\./);
+  assert.doesNotMatch(html, /Restringi per collection/);
 });

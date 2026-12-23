@@ -66,6 +66,12 @@ test('empty file shows no-data states and is not reported healthy', async () => 
   assert.match(html, /No facts to check yet\./);
   assert.match(html, /Trust signals \(separate from chain outcome\)/);
   assert.doesNotMatch(html, /Nothing is broken|status-pill[^"]*">verified/);
+  const integrity = /<section class="panel" aria-labelledby="trust-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+  assert.match(integrity, /<h3 id="chain-h">Chain outcome<\/h3>/);
+  assert.match(integrity, /<h3 id="trust-signals-h">Trust signals \(separate from chain outcome\)<\/h3>/);
+  assert.equal([...integrity.matchAll(/href="\/trust"/g)].length, 1, 'single Trust Center link in Ledger integrity panel');
+  const goTo = /<section aria-labelledby="go-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+  assert.deepEqual([...goTo.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]), ['/start', '/inbox', '/library']);
   for (const href of ['/start', '/library', '/inbox', '/health', '/activity', '/context', '/inspector', '/trust', '/settings', '/settings/import']) assert.ok(html.includes(`href="${href}"`), href);
 });
 

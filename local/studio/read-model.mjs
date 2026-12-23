@@ -290,8 +290,11 @@ export async function factDetail(db, principal, { collection, id, valid_at, reco
     : v);
   const wantsAsOf = typeof valid_at === 'string' && valid_at.trim() !== '';
   const asOfRequest = { valid_at: wantsAsOf ? valid_at.trim() : null, recorded_at: typeof recorded_at === 'string' && recorded_at.trim() !== '' ? recorded_at.trim() : null };
+  const pending = (await listPending(db, { ...principal, collections: [col] }))
+    .filter(p => p.collection === col && p.command?.fact_id === id)
+    .map(p => ({ id: p.id, operation: p.command.operation, problem: p.problem }));
   if (deleted) return { fact: null, state: 'deleted', id, collection: col, current_version: history.current_version, history: versions, relations: { duplicates: [], conflicts: [] },
-    links: [], witnesses: [], asOf: wantsAsOf ? { ...asOfRequest, fact: null, error: 'NOT_FOUND' } : null };
+    links: [], witnesses: [], asOf: wantsAsOf ? { ...asOfRequest, fact: null, error: 'NOT_FOUND' } : null, pending };
   const rows = await currentRows(db, owner, col);
   const head = rows.find(row => row.id === id);
   if (!head) throw new StudioError('NOT_FOUND');
@@ -307,7 +310,7 @@ export async function factDetail(db, principal, { collection, id, valid_at, reco
   }
   return { fact: view, state: isCurrent(head) ? 'current' : 'inactive', id, collection: col, current_version: history.current_version, history: versions,
     relations: { duplicates: all.duplicates.filter(mine), conflicts: all.conflicts.filter(mine) },
-    links: view.links ?? [], witnesses: view.witnesses ?? [], asOf };
+    links: view.links ?? [], witnesses: view.witnesses ?? [], asOf, pending };
 }
 
 export async function inboxModel(db, principal, { collection } = {}) {
@@ -315,10 +318,28 @@ export async function inboxModel(db, principal, { collection } = {}) {
   const scoped = { ...principal, collections: cols };
   const pending = await listPending(db, scoped);
   const cache = new Map();
+  const contentCache = new Map();
   const items = [];
   for (const p of pending) {
-    if (!cache.has(p.collection)) cache.set(p.collection, await liveCurrent(db, principal.owner_id, p.collection));
-    items.push({ ...p, suggestions: p.problem ? null : suggestForProposal(p.command, cache.get(p.collection)) });
+    if (!cache.has(p.collection)) {
+      const rows = await liveCurrent(db, principal.owner_id, p.collection);
+      cache.set(p.collection, rows);
+      const byId = new Map();
+      for (const row of rows) {
+        try {
+          const payload = row.payload ?? JSON.parse(row.payload_json);
+          if (typeof payload?.content === 'string') byId.set(row.id, payload.content);
+        } catch { /* skip unreadable payload */ }
+      }
+      contentCache.set(p.collection, byId);
+    }
+    const raw = p.problem ? null : suggestForProposal(p.command, cache.get(p.collection));
+    const byId = contentCache.get(p.collection);
+    const suggestions = raw ? {
+      ...raw,
+      matches: raw.matches.map(m => byId.has(m.id) ? { ...m, content: byId.get(m.id) } : m)
+    } : null;
+    items.push({ ...p, suggestions });
   }
   return { items, collections: cols };
 }
@@ -348,6 +369,65 @@ export async function healthModel(db, principal, { collection, staleDays, expiri
   } : null;
   return { reports, collections: cols, stale_days: stale, expiring_days: expiring, read_only: true, attestation,
     note: 'Lexical hints only: paraphrases and other languages are not compared. Nothing was changed; the owner decides.' };
+}
+
+/** Word diff by longest common subsequence on tokens preserving whitespace. Pure, bounded; returns null above the token cap or when common words are too few. */
+export function wordDiff(previous, current, { maxTokens = 600, minCommonRatio = 0.3 } = {}) {
+  const prevStr = String(previous ?? ''), currStr = String(current ?? '');
+  const a = prevStr.match(/\s+|\S+/g) ?? [];
+  const b = currStr.match(/\s+|\S+/g) ?? [];
+  if (a.length > maxTokens || b.length > maxTokens) return null;
+  const n = a.length, m = b.length;
+  const stride = m + 1;
+  const dp = new Uint32Array((n + 1) * stride);
+  for (let i = n - 1; i >= 0; i--) {
+    const row = i * stride, nextRow = (i + 1) * stride, tokA = a[i];
+    for (let j = m - 1; j >= 0; j--) {
+      dp[row + j] = tokA === b[j]
+        ? dp[nextRow + j + 1] + 1
+        : Math.max(dp[nextRow + j], dp[row + j + 1]);
+    }
+  }
+  const prevSegs = [], currSegs = [];
+  const push = (list, type, token) => {
+    const last = list[list.length - 1];
+    if (last && last.type === type) last.text += token;
+    else list.push({ type, text: token });
+  };
+  let i = 0, j = 0, commonWords = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      if (/\S/.test(a[i])) commonWords++;
+      push(prevSegs, 'same', a[i]);
+      push(currSegs, 'same', b[j]);
+      i++; j++;
+    } else if (dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)]) {
+      push(prevSegs, 'del', a[i++]);
+    } else {
+      push(currSegs, 'add', b[j++]);
+    }
+  }
+  while (i < n) push(prevSegs, 'del', a[i++]);
+  while (j < m) push(currSegs, 'add', b[j++]);
+  const prevWords = a.reduce((k, tok) => k + (/\S/.test(tok) ? 1 : 0), 0);
+  const currWords = b.reduce((k, tok) => k + (/\S/.test(tok) ? 1 : 0), 0);
+  const maxWords = Math.max(prevWords, currWords);
+  if (maxWords > 0 && commonWords / maxWords < minCommonRatio) return null;
+  const mergeChanged = (segs, kind) => {
+    const out = [];
+    for (let k = 0; k < segs.length; k++) {
+      const s = segs[k];
+      if (s.type === 'same' && !/\S/.test(s.text) && out.length && out[out.length - 1].type === kind && k + 1 < segs.length && segs[k + 1].type === kind) {
+        out[out.length - 1].text += s.text + segs[++k].text;
+      } else if (out.length && out[out.length - 1].type === s.type) {
+        out[out.length - 1].text += s.text;
+      } else {
+        out.push({ ...s });
+      }
+    }
+    return out;
+  };
+  return { previous: mergeChanged(prevSegs, 'del'), current: mergeChanged(currSegs, 'add') };
 }
 
 /** Line diff by longest common subsequence. Pure, dependency-free, bounded (returns null beyond the cap). */

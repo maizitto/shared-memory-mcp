@@ -28,6 +28,7 @@ export const MAX_IMPORT_BYTES = 1024 * 1024;
 const isImportPath = pathname => pathname === '/settings/import' || pathname === '/settings/import/preview';
 const noStore = { 'cache-control': 'no-store' };
 const READ_ONLY_POST_PATHS = new Set(['/language', '/lock', '/close', '/inspector', '/trust/verify', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check']);
+const NON_PAGE_PATHS = new Set(['/language', '/lock', '/close', '/settings/export']);
 const PRESENCE_APPROVAL_PATH = '/inbox/approve';
 const PRESENCE_OTHER_WRITES = new Set(['/inbox/reject', '/settings/import', '/settings/ollama/reindex']);
 const sessionNoticeFor = code => `Signing is locked (${code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`;
@@ -83,6 +84,17 @@ export function createStudioApp(db, {
   };
   const requestTheme = new AsyncLocalStorage();
   const requestLanguage = new AsyncLocalStorage();
+  const requestInboxCount = new AsyncLocalStorage();
+  async function countPendingProposals() {
+    try {
+      const current = await principal();
+      if (!current.collections.length) return 0;
+      const row = await db.prepare(
+        `SELECT COUNT(*) AS n FROM (SELECT 1 FROM memory_proposals WHERE owner_id=? AND collection_id IN (SELECT value FROM json_each(?)) AND status='pending' AND expires_at_ms>? LIMIT 100)`
+      ).bind(current.owner_id, JSON.stringify(current.collections), Date.now()).first();
+      return Number.isInteger(row?.n) ? row.n : null;
+    } catch { return null; }
+  }
   const presenceOnly = presence !== undefined;
   const configuredPresence = presenceOnly && !session && !signer ? presenceConfig(presence) : null;
   let activePresence = null, presenceLocked = false, disposed = false;
@@ -108,10 +120,10 @@ export function createStudioApp(db, {
       const audit = ['library', 'activity', 'health'].includes(page.section)
         && !(page.section === 'library' && resolveLocalAttestationMode(db, attestationMode) === 'off')
         ? (requestLanguage.getStore() === 'it'
-          ? '<p class="notice" role="note"><strong>Vista di audit del proprietario.</strong> Può mostrare record non firmati o non verificati entro i tuoi permessi, anche quando Studio è in modalità strict. Non è una risposta MCP filtrata in modalità strict. <a href="/trust">Vai al Trust Center</a>.</p>'
-          : '<p class="notice" role="note"><strong>Owner audit view.</strong> May show unsigned or unverified records within your grants, even when Studio is in strict mode. This is not a strict-filtered MCP response. <a href="/trust">See Trust Center</a>.</p>')
+          ? '<div class="notice" role="note"><p><strong>Vista del proprietario.</strong> Può mostrare record non firmati o non verificati entro i tuoi permessi, anche quando Studio è in modalità strict.</p><details class="about-view"><summary>Informazioni su questa vista</summary><p>Non è una risposta MCP filtrata in modalità strict. <a href="/trust">Vai al Trust Center</a>.</p></details></div>'
+          : '<div class="notice" role="note"><p><strong>Owner view.</strong> May show unsigned or unverified records within your grants, even when Studio is in strict mode.</p><details class="about-view"><summary>About this view</summary><p>This is not a strict-filtered MCP response. <a href="/trust">See Trust Center</a>.</p></details></div>')
         : '';
-      return htmlResponse(renderPage({ csrf, theme: requestTheme.getStore()?.theme ?? 'system', language: requestLanguage.getStore() ?? 'en', nativeWrapper, lockable: lockableNow(), ...page,
+      return htmlResponse(renderPage({ csrf, theme: requestTheme.getStore()?.theme ?? 'system', language: requestLanguage.getStore() ?? 'en', inboxCount: requestInboxCount.getStore() ?? null, nativeWrapper, lockable: lockableNow(), ...page,
         body: (demo ? (requestLanguage.getStore() === 'it' ? '<p class="notice notice-warn" role="note"><strong>Demo fittizia isolata.</strong> SQLite e keystore temporanei; fatti non firmati, nessun Ollama e nessuna configurazione personale del client.</p>' : '<p class="notice notice-warn" role="note"><strong>Isolated fictional demo.</strong> Temporary SQLite and keystore; unsigned facts, no Ollama and no personal client setup.</p>') : '') +
           audit + (page.body ?? ''), sessionNotice: sessionNoticeNow() }), { status });
     } };
@@ -227,7 +239,8 @@ export function createStudioApp(db, {
           }
         }
       }
-      return await match.handler({ request, url, params: match.params, form, section });
+      const inboxCount = NON_PAGE_PATHS.has(url.pathname) ? null : await countPendingProposals();
+      return await requestInboxCount.run(inboxCount, () => match.handler({ request, url, params: match.params, form, section }));
     } catch (error) {
       const described = describeError(error, requestLanguage.getStore() ?? 'en');
       return errorPage(described, { csrf: guard.authenticated(request) ? csrf : undefined, theme });

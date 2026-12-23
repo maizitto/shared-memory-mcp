@@ -270,7 +270,9 @@ export const inboxApprove = guarded(undefined, async (db, principal, input, opti
   if (outcome === 'saved') {
     const signed = await proposalAttested(db, principal.owner_id, p.collection, p.id);
     if ((usingPresence || signer) && !signed) throw postCommitSigningError(new MemoryError('SIGNING_FAILED'), { id: p.command?.fact_id ?? p.id, collection: p.collection, version: (p.command?.expected_version ?? 0) + 1 });
-    return withSigning({ ok: true, outcome: 'saved' }, { signed }, options);
+    const out = withSigning({ ok: true, outcome: 'saved' }, { signed }, options);
+    Object.defineProperty(out, 'fact', { value: { collection: p.collection, id: p.command.fact_id }, enumerable: false, configurable: true });
+    return out;
   }
   if (outcome.startsWith('approved but not written')) {
     return withSigning({ ok: true, outcome: 'approved_not_written' }, { signed: false }, options);
@@ -301,7 +303,9 @@ export const inboxEdit = guarded(undefined, async (db, principal, input, options
   if (outcome === 'edited and saved') {
     const signed = await versionAttested(db, principal.owner_id, p.collection, p.command.fact_id, expectedVersion);
     if (signer && !signed) throw postCommitSigningError(new MemoryError('SIGNING_FAILED'), { id: p.command.fact_id, collection: p.collection, version: expectedVersion });
-    return withSigning({ ok: true, outcome: 'edited' }, { signed }, options);
+    const out = withSigning({ ok: true, outcome: 'edited' }, { signed }, options);
+    Object.defineProperty(out, 'fact', { value: { collection: p.collection, id: p.command.fact_id }, enumerable: false, configurable: true });
+    return out;
   }
   throw new StudioError('VERSION_CONFLICT');
 });
@@ -328,7 +332,7 @@ export const inboxApproveAll = guarded(undefined, async (db, principal, input, o
     shown.add(`${id}:${digest}`);
   }
   const pending = await listPending(db, { ...principal, collections: [collection] });
-  const matched = pending.filter(p => p.collection === collection && !p.problem && shown.has(`${p.id}:${p.digest}`));
+  const matched = pending.filter(p => p.collection === collection && !p.problem && p.command?.operation === 'put' && shown.has(`${p.id}:${p.digest}`));
   const signer = await requiredSigner(db, principal, options);
   let out;
   try { out = await approveShown(db, matched, principal, { ...options, signer }); }

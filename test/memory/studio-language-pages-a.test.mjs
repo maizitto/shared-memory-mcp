@@ -28,7 +28,9 @@ test('Overview: empty state, stats and sections are Italian; English is unchange
   assert.match(english, /Assistants propose, you review\./);
   assert.match(english, /Ledger integrity/);
   assert.doesNotMatch(main(english), /Richiede attenzione|Panoramica/);
-  for (const href of ['/start', '/library', '/inbox', '/health', '/activity', '/context', '/inspector', '/trust', '/settings']) assert.match(html, new RegExp(`href="${href}"`));
+  for (const href of ['/start', '/library', '/inbox', '/health', '/trust', '/settings']) assert.match(html, new RegExp(`href="${href}"`));
+  const goSection = /<section aria-labelledby="go-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+  assert.deepEqual([...goSection.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]), ['/start', '/inbox', '/library']);
 });
 
 test('Overview: facts, collection names and ids are identical in both languages and injection stays escaped', async () => {
@@ -103,7 +105,7 @@ test('Activity: invalid cursor shows Italian restart link', async () => {
 
 test('Context: form, empty prompt, result and stats are Italian; text block unchanged', async () => {
   let html = main(await it('/context'));
-  for (const s of [/Anteprima del compilatore non verificata/, /Argomento \(facoltativo\)/, /Budget \(token stimati\)/, />Compila</, /Scegli una collection, un argomento facoltativo/, /Impostazioni del contesto/]) assert.match(html, s);
+  for (const s of [/Anteprima del compilatore non verificata/, /Argomento \(facoltativo\)/, /Budget \(token stimati\)/, />Compila</, /Scegli una collezione, un argomento facoltativo/, /Impostazioni del contesto/]) assert.match(html, s);
   await save('ctx.one', 'Fictional gardening note for the context preview.');
   const path = '/context?collection=shared&topic=&budget=2000';
   html = await it(path);

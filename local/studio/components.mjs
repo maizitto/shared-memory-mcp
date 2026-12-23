@@ -25,9 +25,9 @@ export function textInput({ id, name = id, value = '', type = 'text', label, hin
   return field({ id, label, hint, error, control: `<input type="${type}" id="${esc(id)}" name="${esc(name)}" value="${esc(value)}"${required ? ' required' : ''}${maxlength ? ` maxlength="${maxlength}"` : ''}${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}${attrs ? ' ' + attrs : ''}>` });
 }
 
-export function textArea({ id, name = id, value = '', label, hint, error, rows = 6, maxlength, required = false }) {
+export function textArea({ id, name = id, value = '', label, hint, error, rows = 6, maxlength, required = false, readonly = false }) {
   const desc = describedBy(id, { hint, error });
-  return field({ id, label, hint, error, control: `<textarea id="${esc(id)}" name="${esc(name)}" rows="${rows}"${maxlength ? ` maxlength="${maxlength}"` : ''}${required ? ' required' : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}>${esc(value)}</textarea>` });
+  return field({ id, label, hint, error, control: `<textarea id="${esc(id)}" name="${esc(name)}" rows="${rows}"${maxlength ? ` maxlength="${maxlength}"` : ''}${required ? ' required' : ''}${readonly ? ' readonly' : ''}${desc ? ` aria-describedby="${desc}"` : ''}${error ? ' aria-invalid="true"' : ''}>${esc(value)}</textarea>` });
 }
 
 export function selectInput({ id, name = id, label, options, selected, hint }) {

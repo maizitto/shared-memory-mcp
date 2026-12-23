@@ -52,7 +52,11 @@ export function mount(router, deps) {
     const mode = queryOne(url, 'mode') ?? '';
     let result, error, status = 200;
     try {
-      intParam(queryOne(url, 'limit'), { name: 'limit', fallback: 50, min: 1, max: 50 });
+      try { intParam(queryOne(url, 'limit'), { name: 'limit', fallback: 50, min: 1, max: 50 }); }
+      catch (e) {
+        if (e instanceof deps.errors.StudioError && e.field === 'limit') throw new deps.errors.StudioError('INVALID_LIMIT', { field: 'limit' });
+        throw e;
+      }
       result = await readModel.libraryList(db, principal, { collection: collection || undefined, query: q, mode, ollama: deps.ollama() });
     } catch (e) {
       const d = deps.errors.describeError(e, deps.language);
@@ -66,12 +70,12 @@ export function mount(router, deps) {
       ${result.modes.length > 1 ? selectInput({ id: 'mode', label: t('Mode', 'Modalità'), selected: result.mode, options: [['hybrid', t('Hybrid (Ollama)', 'Ibrida (Ollama)')], ['lexical', t('Lexical (BM25)', 'Lessicale (BM25)')]] }) : ''}
       <button class="button button-dark">${t('Search', 'Cerca')}</button></form>`;
     const list = error
-      ? ''
+      ? `<p><a class="button button-outline" href="/library">${t('Back to Library', 'Torna alla Libreria')}</a></p>`
       : (result.facts.length
         ? `<h2 class="visually-hidden">${t('Facts', 'Fatti')}</h2><ul class="fact-list" aria-label="${t('Facts', 'Fatti')}">${result.facts.map(factCard).join('')}</ul>`
         : (q ? emptyState(t('No matching facts', 'Nessun fatto corrispondente'), t('Search finds words and exact IDs. Paraphrases and other languages are not matched without Ollama.', 'La ricerca trova parole e ID esatti. Parafrasi e altre lingue non vengono trovate senza Ollama.'))
           : emptyState(t('No facts yet', 'Ancora nessun fatto'), t('Add one below, or approve a proposal in the <a href="/inbox">Inbox</a>.', 'Aggiungine uno qui sotto, oppure approva una proposta nell’<a href="/inbox">Inbox</a>.'))));
-    const notes = `${result.degraded ? `<p class="notice notice-warn" role="status">${t('Semantic search is unavailable. These results use lexical matching only.', 'La ricerca semantica non è disponibile. Questi risultati usano solo la corrispondenza lessicale.')}</p>` : ''}${result.has_more ? `<p class="muted small">${t('More facts exist than shown. Narrow by collection or search.', 'Esistono più fatti di quelli mostrati. Restringi per collection o con la ricerca.')}</p>` : ''}`;
+    const notes = `${result.degraded ? `<p class="notice notice-warn" role="status">${t('Semantic search is unavailable. These results use lexical matching only.', 'La ricerca semantica non è disponibile. Questi risultati usano solo la corrispondenza lessicale.')}</p>` : ''}${result.has_more ? `<p class="muted small">${t('More facts exist than shown. Narrow by collection or search.', 'Esistono più fatti di quelli mostrati. Restringi per collezione o con la ricerca.')}</p>` : ''}`;
     const create = deps.presenceOnly ? `<p class="muted small">${t('Approve a pending proposal in the <a href="/inbox">Inbox</a> to save a fact with presence confirmation.', 'Approva una proposta in attesa nell’<a href="/inbox">Inbox</a> per salvare un fatto con conferma di presenza.')}</p>`
       : `<h2>${t('Add a fact', 'Aggiungi un fatto')}</h2><details class="panel"><summary>${t('New fact', 'Nuovo fatto')}</summary>${factForm({ csrf: deps.csrf, collections: all, values: emptyValues(collection || all[0]), creating: true, idPrefix: 'new', t })}</details>`;
     return deps.render({ title: t('Library', 'Libreria'), section: 'library', index: t('(02) Library', '(02) Libreria'), heading: t('Library', 'Libreria'),
@@ -195,12 +199,24 @@ function timeTravelPanel(d, t) {
     <p class="muted small">${t('Read-only. Nothing is changed by looking.', 'Sola lettura. Guardare non cambia nulla.')}</p></details>`;
 }
 
+function pendingNotice(d, t) {
+  const pending = Array.isArray(d.pending) ? d.pending : [];
+  if (!pending.length) return '';
+  const href = `/inbox?collection=${enc(d.collection)}#p-${enc(pending[0].id)}-h`;
+  const count = pending.length;
+  const label = count === 1
+    ? t('1 pending proposal for this fact.', '1 proposta in attesa per questo fatto.')
+    : t(`${count} pending proposals for this fact.`, `${count} proposte in attesa per questo fatto.`);
+  return `<p class="notice notice-warn" role="status">${esc(label)} ${link(href, t('Review in Inbox', 'Esamina nell’Inbox'))}</p>`;
+}
+
 function detailPage(d, { csrf, notice, presenceOnly, t }) {
   const crumb = `<p class="breadcrumb">${link('/library', t('Library', 'Libreria'))} / ${text(d.collection)} / ${text(d.id)}</p>`;
+  const pending = pendingNotice(d, t);
   if (d.state === 'deleted') {
     return { title: d.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: d.id, headingIsId: true, notice,
       description: t('<span class="marker">Deleted.</span> The ID stays reserved. No text is shown for a deleted fact.', '<span class="marker">Eliminato.</span> L’ID resta riservato. Di un fatto eliminato non viene mostrato alcun testo.'),
-      body: `${crumb}<section class="panel"><div class="panel-head"><h2>${t('Tombstone', 'Lapide')}</h2>${pill(t('deleted', 'eliminato'), 'deleted')}</div>
+      body: `${crumb}${pending}<section class="panel"><div class="panel-head"><h2>${t('Tombstone', 'Lapide')}</h2>${pill(t('deleted', 'eliminato'), 'deleted')}</div>
         ${metaList([[t('Collection', 'Collezione'), text(d.collection)], [t('Last version', 'Ultima versione'), `v${d.current_version}`]])}
         ${presenceOnly ? '' : `<form method="post" action="/library/purge/preview">${hidden({ csrf, collection: d.collection, fact_id: d.id, expected_version: String(d.current_version) })}
         <div class="actions"><button class="button button-danger">${t('Erase history for good…', 'Cancella la cronologia definitivamente…')}</button></div></form>`}</section>
@@ -210,7 +226,7 @@ function detailPage(d, { csrf, notice, presenceOnly, t }) {
   const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at), links: f.links !== undefined ? JSON.stringify(f.links, null, 1) : '' };
   return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, headingIsId: true, notice,
     description: `${d.state === 'inactive' ? t('<span class="marker">Not valid right now</span> (expired or not yet valid). ', '<span class="marker">Non valido in questo momento</span> (scaduto o non ancora valido). ') : ''}${t('Version', 'Versione')} ${f.version} ${t('of', 'di')} ${esc(d.history.length)}.`,
-    body: `${crumb}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">${t('Current text', 'Testo corrente')}</h2>${pill(`v${f.version}`, 'current')}</div>
+    body: `${crumb}${pending}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">${t('Current text', 'Testo corrente')}</h2>${pill(`v${f.version}`, 'current')}</div>
       ${preText(f.content, 'proposed-text')}
       ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), timestamp(f.recorded_at_utc)], [t('Observed', 'Osservato'), timestamp(f.observed_at, { exact: true })], [t('Valid from', 'Valido dal'), timestamp(f.valid_from, { exact: true })], [t('Valid until', 'Valido fino al'), f.expires_at != null ? timestamp(f.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))]])}</section>
       ${relationsPanel(d, t)}${evidencePanel(d, t)}

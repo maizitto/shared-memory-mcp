@@ -278,7 +278,7 @@ test('extracted package demo supports one-time session, approval, Inspector and 
 
       const approved = await post('/inbox/approve', { csrf, collection: 'shared', proposal_id: proposalId, expected_digest: digest });
       assert.equal(approved.status, 303);
-      assert.ok(approved.headers.location === '/inbox?notice=approved', 'Inbox did not report approval');
+      assert.ok(approved.headers.location === `/inbox?notice=approved&fact_collection=shared&fact_id=${encodeURIComponent(fact.id)}`, 'Inbox did not report approval');
       const inspected = await post('/inspector', query);
       assert.equal(inspected.status, 200);
       const candidate = /<article class="panel" aria-labelledby="candidate-1">([\s\S]*?)<\/article>/.exec(inspected.text)?.[1];

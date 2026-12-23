@@ -104,6 +104,13 @@ test('hostile text is escaped in entries and diffs; GET and POST rules hold', as
   assert.equal(location(await t.post('/activity', {}, { csrf: 'x' })).pathname === '/activity', false);
 });
 
+test('Activity caveat moves details into a closed about-view disclosure in both languages', async () => {
+  const enHtml = await (await t.get('/activity')).text();
+  assert.match(enHtml, /<strong>Activity is a change feed, not an audit log\.<\/strong><\/p><details class="about-view"><summary>About this view<\/summary><p>It is read from the ledger and proves nothing forensically:/);
+  const itHtml = await (await t.get('/activity', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(itHtml, /<strong>Attività è un registro delle modifiche, non un audit\.<\/strong><\/p><details class="about-view"><summary>Informazioni su questa vista<\/summary><p>È letto dal registro e non prova nulla a livello forense:/);
+});
+
 test('activity metadata uses exact timestamps for validity dates and keeps No expiry', async () => {
   const baseline = cursorOf(await (await t.get('/activity')).text());
   await save('ts.exact', 'Exact validity', 0, { valid_from: '2026-06-02T04:05:06.250Z', expires_at: '2099-01-01T00:00:00.000Z' });

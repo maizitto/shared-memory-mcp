@@ -3,6 +3,17 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## Unreleased
+
+- Studio Inbox marks the words that change between the current and the proposed text.
+- Advice about similar facts is written for the owner, in English and Italian, and shows the text of the similar fact.
+- "Approve everything shown" no longer includes deletions, also when the request does not come from the page. Each deletion needs its own approval. The CLI is unchanged.
+- If saving an edited proposal fails, the edited text is shown again instead of being lost.
+- A fact page shows when a proposal is waiting for that fact, Inbox cards link to the current fact, and the confirmation links to the saved fact.
+- The Inbox link in the navigation shows how many proposals are waiting.
+- Notices on Health, Activity, Inspector and Trust Center are shorter; the full text is under "About this view". Overview is shorter too.
+- Clearer message for an invalid Library limit, and dates in the edit form are no longer cut off on medium screens.
+
 ## [1.2.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.2.0) — 2026-12-23
 
 - Studio Inbox shows the proposed text before its metadata. Current and proposed text use the same size and wrapping, so changes are easier to compare.

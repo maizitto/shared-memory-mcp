@@ -69,7 +69,7 @@ test('GET only shows a POST form; POST returns real engine, trust and context ou
   assert.doesNotMatch(form, /id="inspector-mode"/, 'no mode choice without Ollama');
   assert.doesNotMatch(form, /Hybrid \(Ollama/);
   assert.match(form, /Read-only/);
-  assert.match(form, /query never appears in the URL/);
+  assert.match(form, /<details class="about-view"><summary>About this view<\/summary>[\s\S]*POST with CSRF and <span class="mono">no-store<\/span>, so the query never appears in the URL/);
   assert.doesNotMatch(form, /Search result|Context compiler output/);
   assert.equal((await t.get('/inspector?q=green+tea')).status, 200);
   assert.doesNotMatch(await (await t.get('/inspector?q=green+tea')).text(), /Prefers green tea|Search result/);
@@ -307,8 +307,8 @@ test('Studio strict labels owner audit views and never compiles or offers its st
       const res = await s.get(path);
       assert.equal(res.status, 200, path);
       const html = await res.text();
-      assert.match(html, /Owner audit view/);
-      assert.match(html, /not a strict-filtered MCP response/);
+      assert.match(html, /Owner view\./);
+      assert.match(html, /<details class="about-view"><summary>About this view<\/summary>[\s\S]*not a strict-filtered MCP response/);
       if (path.startsWith('/library')) assert.match(html, /Fictional unsigned audit evidence/);
     }
     const trust = await (await s.get('/trust')).text();

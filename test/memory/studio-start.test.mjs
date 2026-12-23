@@ -55,6 +55,7 @@ test('GET is a read-only guide with real links, copyable minimal examples, isola
     assert.match(html, /start-cfg-claude-code/);
     assert.match(html, /start-cfg-opencode/);
     assert.match(html, /start-instructions/);
+    assert.match(html, /<details><summary>Assistant instructions<\/summary>[\s\S]*data-copy-target="start-instructions"[\s\S]*<pre id="start-instructions"/);
     assert.match(html, /shared-memory MCP server/);
     assert.doesNotMatch(html, /--ollama/);
     assert.match(html, /onboarding\.preference/);

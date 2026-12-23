@@ -52,12 +52,12 @@ export function mount(router, deps) {
         'Copia uno snippet nella configurazione del tuo client. Studio non modifica mai quella configurazione e non può sapere se un client è già collegato. Gli snippet riutilizzano l’output esistente di <span class="mono">shared-memory config &lt;client&gt;</span> usando solo il database corrente e lo stesso sottoinsieme effettivo di collezioni mostrato in <span class="mono">Collezioni negli esempi di configurazione</span> qui sopra: nessuna collezione aggiuntiva, nessun segreto e nessuna opzione Ollama in questi esempi minimali.'
       )}</p>
       ${model.setupAvailable ? `${clientBlocks}
-        <h3>${t('Assistant instructions', 'Istruzioni per l’assistente')}</h3>
+        <details><summary>${t('Assistant instructions', 'Istruzioni per l’assistente')}</summary>
         <p class="muted small">${t(
           "Paste this block into your assistant's instructions (for example <span class=\"mono\">AGENTS.md</span> or <span class=\"mono\">CLAUDE.md</span>). It explains propose, owner review and safe use and mentions only the setup collection(s).",
           'Incolla questo blocco nelle istruzioni del tuo assistente (per esempio <span class="mono">AGENTS.md</span> o <span class="mono">CLAUDE.md</span>). Spiega come proporre, la revisione del proprietario e l’uso sicuro, citando solo la/le collezione/i configurata/e.'
         )}</p>
-        ${copyBlock('start-instructions', t('assistant instructions', 'istruzioni per l’assistente'), model.instructions, language)}` : setupNote}
+        ${copyBlock('start-instructions', t('assistant instructions', 'istruzioni per l’assistente'), model.instructions, language)}</details>` : setupNote}
       <p class="muted small">${t('Need a different client option or optional local Ollama? Use', 'Ti serve un’altra opzione client o Ollama locale opzionale? Usa')} ${link('/settings', t('Settings', 'Impostazioni'))} ${t('for the full read-only setup list. This page does not run these commands or contact a client. Snippets and local stdio tests are validated separately from real client versions: see the compatibility matrix in <span class="mono">docs/studio.md</span> (<span class="mono">docs/studio.it.md</span> in Italian).', 'per l’elenco completo di configurazione in sola lettura. Questa pagina non esegue questi comandi né contatta un client. Gli snippet e i test stdio locali sono verificati separatamente rispetto alle versioni reali dei client: consulta la matrice di compatibilità in <span class="mono">docs/studio.md</span> (<span class="mono">docs/studio.it.md</span> in italiano).')}</p>
     </section>`;
     const proposeSection = `<section class="panel" aria-labelledby="propose-h"><div class="panel-head"><h2 id="propose-h">${t('2. Propose a fictional preference', '2. Proponi una preferenza fittizia')}</h2>${pill(t('manual', 'manuale'))}</div>

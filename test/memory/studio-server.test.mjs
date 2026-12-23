@@ -19,7 +19,7 @@ let dir, db, app;
 const probe = {
   nav: { id: 'probe', label: 'Probe', href: '/probe', order: 99 },
   mount(router, deps) {
-    router.get('/', async () => deps.render({ title: 'Overview', section: 'overview', index: '(01) Overview', heading: 'Memory Studio', body: '<p>hello</p>' }));
+    router.get('/', async ({ url }) => deps.render({ title: 'Overview', section: 'overview', index: '(01) Overview', heading: 'Memory Studio', body: '<p>hello</p>', notice: noticeFrom(url.searchParams, deps.language) }));
     router.get('/boom', async () => { throw new Error('secret SQL /home/someone/file.db'); });
     router.get('/thing/:id', async ({ params }) => deps.render({ title: 'Thing', index: '(x)', heading: 'Thing', body: `<p>${deps.http.esc(params.id)}</p>` }));
     router.post('/echo', async ({ form }) => new Response(`got:${form.get('value')}`, { status: 200 }));
@@ -147,7 +147,7 @@ test('pages carry landmarks, skip link, ten-item navigation, CSRF form and all s
   assert.match(html, /<meta name="viewport"/);
   assert.match(html, /<meta name="referrer" content="same-origin">/, 'no-referrer makes browsers send Origin: null on form POSTs');
   assert.doesNotMatch(html, /no-referrer/);
-  for (const label of ['Start', 'Overview', 'Library', 'Inbox', 'Health', 'Activity', 'Context', 'Inspector', 'Trust', 'Settings']) assert.match(html, new RegExp(`<a href="[^"]*"[^>]*>${label}</a>`));
+  for (const label of ['Start', 'Overview', 'Library', 'Inbox', 'Health', 'Activity', 'Context', 'Inspector', 'Trust Center', 'Settings']) assert.match(html, new RegExp(`<a href="[^"]*"[^>]*>${label}</a>`));
   assert.equal([...html.matchAll(/<li><a href=/g)].length, 10);
   assert.match(html, /aria-current="page">Overview/);
   assert.match(html, new RegExp(`<form method="post" action="/close"><input type="hidden" name="csrf" value="${app.csrf}">`));
@@ -225,7 +225,7 @@ test('untrusted values are escaped and errors show a generic message without int
   assert.doesNotMatch(notFound, /restore/i, 'the path is not reflected back');
 });
 
-test('notice codes come from an allowlist with integer counts only', () => {
+test('notice codes come from an allowlist with integer counts and validated fact links only', async () => {
   assert.equal(noticeFrom(new URLSearchParams('notice=saved')), 'Fact saved.');
   assert.equal(noticeFrom(new URLSearchParams('notice=<script>')), null);
   assert.equal(noticeFrom(new URLSearchParams('notice=constructor')), null);
@@ -233,6 +233,110 @@ test('notice codes come from an allowlist with integer counts only', () => {
   assert.equal(noticeFrom(new URLSearchParams('notice=bulk&written=2&approved_not_written=x&skipped=1')), 'Saved 2, approved but not written 0, skipped 1.');
   assert.equal(noticeUrl('/inbox', 'bulk', { written: 3, skipped: 1 }), '/inbox?notice=bulk&written=3&approved_not_written=0&skipped=1');
   assert.equal(noticeFrom(new URLSearchParams('')), null);
+
+  for (const code of ['saved', 'saved_unsigned', 'deleted', 'deleted_unsigned', 'approved', 'approved_unsigned', 'edited']) {
+    const built = noticeUrl('/inbox', code, {}, { collection: 'shared', id: 'fact.one_2:3-4' });
+    const params = new URL(built, ORIGIN).searchParams;
+    assert.equal(params.get('fact_collection'), 'shared', code);
+    assert.equal(params.get('fact_id'), 'fact.one_2:3-4', code);
+    const parsed = noticeFrom(params, 'en');
+    assert.equal(typeof parsed, 'object', code);
+    assert.deepEqual(parsed.fact, { collection: 'shared', id: 'fact.one_2:3-4' }, code);
+  }
+  const itParsed = noticeFrom(new URLSearchParams('notice=saved&fact_collection=shared&fact_id=fact.one'), 'it');
+  assert.deepEqual(itParsed, { text: 'Fatto salvato.', fact: { collection: 'shared', id: 'fact.one' } });
+
+  // Disallowed code ignores fact ref in both noticeUrl and noticeFrom.
+  assert.equal(noticeUrl('/inbox', 'rejected', {}, { collection: 'shared', id: 'fact.one' }), '/inbox?notice=rejected');
+  assert.equal(noticeFrom(new URLSearchParams('notice=rejected&fact_collection=shared&fact_id=fact.one')), 'Proposal rejected.');
+
+  // Invalid, HTML-like, path-like, missing-half and repeated identifiers fall back to the plain message.
+  for (const bad of [
+    { collection: '../etc', id: 'fact.one' },
+    { collection: 'shared', id: '../etc/passwd' },
+    { collection: 'shared', id: 'a/b' },
+    { collection: 'shared', id: '<script>alert(1)</script>' },
+    { collection: '<b>x</b>', id: 'fact.one' },
+    { collection: 'shared', id: '' },
+    { collection: '', id: 'fact.one' },
+    { collection: 'shared', id: 'a'.repeat(129) },
+    { collection: 'shared', id: '.leading-dot' }
+  ]) {
+    assert.equal(noticeUrl('/inbox', 'saved', {}, bad), '/inbox?notice=saved', JSON.stringify(bad));
+    const sp = new URLSearchParams({ notice: 'saved', fact_collection: bad.collection, fact_id: bad.id });
+    assert.equal(noticeFrom(sp), 'Fact saved.', JSON.stringify(bad));
+  }
+  assert.equal(noticeFrom(new URLSearchParams('notice=saved&fact_collection=shared')), 'Fact saved.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=saved&fact_id=fact.one')), 'Fact saved.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=saved&fact_collection=shared&fact_id=a&fact_id=b')), 'Fact saved.');
+
+  // Rendered page includes escaped link to the fact, and ignores HTML-like params.
+  const cookie = await session();
+  const rendered = await (await req('/?notice=saved&fact_collection=shared&fact_id=fact.one', { headers: { cookie } })).text();
+  assert.match(rendered, /<p class="notice" role="status">Fact saved\. <a href="\/library\/fact\/shared\/fact\.one">fact\.one<\/a><\/p>/);
+  const badRendered = await (await req('/?notice=saved&fact_collection=shared&fact_id=%3Cscript%3E', { headers: { cookie } })).text();
+  assert.match(badRendered, /<p class="notice" role="status">Fact saved\.<\/p>/);
+  assert.doesNotMatch(badRendered, /<script>|\/library\/fact\//);
+});
+
+test('navigation shows waiting proposal count, caps at 99+, hides on zero/error, and localizes header wording', async () => {
+  const cookie = await session();
+  // Zero waiting: no nav-count badge.
+  const emptyHtml = await (await req('/', { headers: { cookie } })).text();
+  assert.match(emptyHtml, /<a href="\/inbox">Inbox<\/a>/);
+  assert.doesNotMatch(emptyHtml, /nav-count/);
+  assert.match(emptyHtml, /<dt><kbd>g<\/kbd> <kbd>t<\/kbd><\/dt><dd>Trust Center<\/dd>/);
+  const itEmpty = await (await req('/', { headers: { cookie: `${cookie}; sm_studio_language=it` } })).text();
+  assert.match(itEmpty, /data-open-help[^>]*>Scorciatoie <kbd>\?<\/kbd><\/button>/);
+  assert.doesNotMatch(itEmpty, /data-open-help[^>]*>Aiuto /);
+
+  // Add 3 pending proposals and 1 expired proposal (expired must not be counted).
+  const insert = db.prepare('INSERT INTO memory_proposals(id,owner_id,collection_id,request_id,fact_id,operation,expected_version,payload_json,digest,status,creator,created_at_ms,expires_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  const now = Date.now();
+  for (let i = 1; i <= 3; i++) {
+    await insert.bind(`p-${i}`, 'local-owner', 'shared', `req-${i}`, `f.${i}`, 'put', 0, '{}', `d-${i}`, 'pending', 'ai', now, now + 60_000).run();
+  }
+  await insert.bind('p-expired', 'local-owner', 'shared', 'req-expired', 'f.exp', 'put', 0, '{}', 'd-exp', 'pending', 'ai', now - 60_000, now - 1000).run();
+  const threeHtml = await (await req('/', { headers: { cookie } })).text();
+  assert.match(threeHtml, /<a href="\/inbox">Inbox <span class="nav-count">3<\/span><span class="visually-hidden"> waiting<\/span><\/a>/);
+  const itThreeHtml = await (await req('/', { headers: { cookie: `${cookie}; sm_studio_language=it` } })).text();
+  assert.match(itThreeHtml, /<a href="\/inbox">Inbox <span class="nav-count">3<\/span><span class="visually-hidden"> in attesa<\/span><\/a>/);
+
+  // Over 99 waiting: caps at 99+.
+  for (let i = 4; i <= 105; i++) {
+    await insert.bind(`p-${i}`, 'local-owner', 'shared', `req-${i}`, `f.${i}`, 'put', 0, '{}', `d-${i}`, 'pending', 'ai', now, now + 60_000).run();
+  }
+  const cappedHtml = await (await req('/', { headers: { cookie } })).text();
+  assert.match(cappedHtml, /<a href="\/inbox">Inbox <span class="nav-count">99\+<\/span><span class="visually-hidden"> waiting<\/span><\/a>/);
+
+  // If the count query fails, the page still succeeds without the badge.
+  let countQueries = 0;
+  const brokenDb = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return sql => {
+        if (String(sql).includes('FROM memory_proposals')) {
+          countQueries++;
+          return { bind: () => ({ first: async () => { throw new Error('count failed'); } }) };
+        }
+        return target.prepare(sql);
+      };
+      const value = target[prop];
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+  const brokenApp = createStudioApp(brokenDb, { origin: ORIGIN, explicitCollections: ['shared'], mountPages: [probe] });
+  assert.equal((await brokenApp(new Request(`${ORIGIN}/`))).status, 403);
+  assert.equal(countQueries, 0, 'unauthenticated requests do not query waiting count');
+  const open = await brokenApp(new Request(`${ORIGIN}/open/${brokenApp.bootToken}`));
+  const brokenCookie = open.headers.get('set-cookie').split(';')[0];
+  assert.equal((await brokenApp(new Request(`${ORIGIN}/assets/studio.css`, { headers: { cookie: brokenCookie } }))).status, 200);
+  assert.equal(countQueries, 0, 'asset requests do not query waiting count');
+  const okRes = await brokenApp(new Request(`${ORIGIN}/`, { headers: { cookie: brokenCookie } }));
+  assert.equal(okRes.status, 200);
+  assert.equal(countQueries, 1);
+  const okHtml = await okRes.text();
+  assert.match(okHtml, /<a href="\/inbox">Inbox<\/a>/);
+  assert.doesNotMatch(okHtml, /nav-count/);
 });
 
 test('router decodes parameters once and refuses unsafe paths', () => {

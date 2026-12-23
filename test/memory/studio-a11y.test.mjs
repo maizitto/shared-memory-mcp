@@ -185,7 +185,7 @@ test('navigation shows five primary sections and keeps the rest under an Advance
   try {
     const primary = ['/start', '/inbox', '/library', '/health', '/settings'];
     const advanced = ['/', '/activity', '/context', '/inspector', '/trust'];
-    const labels = { en: [['Start', 'Inbox', 'Library', 'Health', 'Settings'], ['Overview', 'Activity', 'Context', 'Inspector', 'Trust'], 'Advanced'],
+    const labels = { en: [['Start', 'Inbox', 'Library', 'Health', 'Settings'], ['Overview', 'Activity', 'Context', 'Inspector', 'Trust Center'], 'Advanced'],
       it: [['Inizia', 'Inbox', 'Libreria', 'Salute', 'Impostazioni'], ['Panoramica', 'Attività', 'Contesto', 'Inspector', 'Trust Center'], 'Avanzate'] };
     for (const [language, [first, rest, summary]] of Object.entries(labels)) {
       const headers = language === 'it' ? { cookie: `${t.cookie}; sm_studio_language=it` } : {};

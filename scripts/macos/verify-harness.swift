@@ -187,7 +187,7 @@ final class SmokeRunner: NSObject {
         guard !finished else { return }
         if rapidPending {
             guard let url, url.path == "/inbox" else { return }
-            let js = "location.pathname === '/inbox' && document.querySelector('.site-nav a[aria-current=\"page\"]')?.textContent === 'Inbox' && document.documentElement.getAttribute('data-theme') === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)' && document.getElementById('theme-select').value === 'dark' && document.cookie.includes('sm_studio_theme=dark')"
+            let js = "location.pathname === '/inbox' && document.querySelector('.site-nav a[aria-current=\"page\"]')?.getAttribute('href') === '/inbox' && document.documentElement.getAttribute('data-theme') === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)' && document.getElementById('theme-select').value === 'dark' && document.cookie.includes('sm_studio_theme=dark')"
             waitUntil(js) {
                 self.rapidPending = false
                 self.rapidNavigationVerified = true
@@ -216,7 +216,7 @@ final class SmokeRunner: NSObject {
                                 }
                                 self.themeDarkVerified = true
                                 self.rapidPending = true
-                                let rapid = "(() => { const order=['Library','Inbox','Health','Activity','Context','Settings','Overview','Library','Inbox']; const links=[...document.querySelectorAll('.site-nav a')]; for (const name of order) links.find(a=>a.textContent===name).click(); return true; })()"
+                                let rapid = "(() => { const order=['/library','/inbox','/health','/activity','/context','/settings','/','/library','/inbox']; const links=[...document.querySelectorAll('.site-nav a')]; for (const href of order) links.find(a=>a.getAttribute('href')===href).click(); return true; })()"
                                 self.eval(rapid) { _ in }
                             }
                         }
