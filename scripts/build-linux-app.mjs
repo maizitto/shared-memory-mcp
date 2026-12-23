@@ -25,9 +25,10 @@ export const RUNTIME_FILES = [
     'anchor-operator', 'trust-anchors', 'config', 'db', 'external-signer', 'git-ledger',
     'import', 'instructions', 'keys', 'living', 'markdown', 'ollama', 'review', 'runtime',
     'status', 'stdio', 'sync', 'signing-trace', 'signer-session', 'sign-now',
-    'presence-signer', 'usage', 'witnesses', 'studio-server', 'web-review', 'web-security'
+    'presence-signer', 'usage', 'witnesses', 'studio-server', 'web-review', 'web-security',
+    'preview', 'preview-service'
   ].map(name => `local/${name}.mjs`),
-  ...['actions', 'components', 'errors', 'http', 'layout', 'read-model', 'router']
+  ...['actions', 'components', 'errors', 'http', 'layout', 'preview-jobs', 'preview-view', 'read-model', 'router']
     .map(name => `local/studio/${name}.mjs`),
   ...[
     'activity', 'context', 'health', 'inbox', 'index', 'inspector', 'library',

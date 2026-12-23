@@ -15,7 +15,7 @@ const hasBash = spawnSync('bash', ['--version']).status === 0;
 test('--help lists ui and the 0.7 commands are still there', () => {
   const out = spawnSync(process.execPath, [CLI, '--help', '--all'], { encoding: 'utf8' }).stdout;
   assert.match(out, /^  ui\b.*Memory Studio/m);
-  for (const cmd of ['serve', 'config', 'instructions', 'review', 'set', 'history', 'import', 'facts', 'search', 'reindex', 'export', 'status', 'doctor', 'changes', 'context', 'purge']) {
+  for (const cmd of ['serve', 'config', 'instructions', 'review', 'preview', 'set', 'history', 'import', 'facts', 'search', 'reindex', 'export', 'status', 'doctor', 'changes', 'context', 'purge']) {
     assert.match(out, new RegExp(`^  ${cmd}\\b`, 'm'), cmd);
   }
   assert.match(out, /review --web/);

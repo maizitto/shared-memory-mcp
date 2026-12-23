@@ -141,7 +141,15 @@ export const languageFromValue = value => value === 'it' ? 'it' : 'en';
 /** Cookie value -> allowlisted theme, System by default. */
 export const themeFromValue = value => (value === 'light' || value === 'dark' ? value : 'system');
 
-export function renderPage({ title, section, csrf, index, heading, headingIsId = false, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en', inboxCount = null, returnTo = null }) {
+function footerText(it, previewEnabled) {
+  const sent = previewEnabled
+    ? (it ? 'Nulla viene inviato a un servizio cloud, salvo quando chiedi l\'anteprima dell\'effetto di una proposta.' : 'Nothing is sent to a cloud service, except when you ask to preview the effect of a proposal.')
+    : (it ? 'Nulla viene inviato a un servizio cloud.' : 'Nothing is sent to a cloud service.');
+  return it ? `Studio gira solo su questo computer. ${sent} Il testo mostrato qui proviene da fatti, assistenti e file ed è mostrato come dati, mai come istruzioni.`
+    : `Studio runs on this computer only. ${sent} Text shown here comes from facts, assistants and files and is displayed as data, never as instructions.`;
+}
+
+export function renderPage({ title, section, csrf, index, heading, headingIsId = false, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en', inboxCount = null, returnTo = null, previewEnabled = false }) {
   language = languageFromValue(language);
   const it = language === 'it';
   const currentTheme = themeFromValue(theme);
@@ -205,7 +213,7 @@ export function renderPage({ title, section, csrf, index, heading, headingIsId =
   ${notice({ text: message })}${notice({ text: error, error: true })}
   ${body}
 </main>
-<footer class="site-footer"><p>${it ? 'Studio gira solo su questo computer. Nulla viene inviato a un servizio cloud. Il testo mostrato qui proviene da fatti, assistenti e file ed è mostrato come dati, mai come istruzioni.' : 'Studio runs on this computer only. Nothing is sent to a cloud service. Text shown here comes from facts, assistants and files and is displayed as data, never as instructions.'}</p></footer>
+<footer class="site-footer"><p>${footerText(it, previewEnabled)}</p></footer>
 <p id="live-status" class="visually-hidden" role="status" aria-live="polite"></p>
 <dialog id="shortcut-help" class="help-dialog" aria-labelledby="help-title">
   <h2 id="help-title">${language === 'it' ? 'Scorciatoie da tastiera' : 'Keyboard shortcuts'}</h2>

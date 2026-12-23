@@ -4,6 +4,7 @@ import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, many, redirect } from '../http.mjs';
 import { wordDiff } from '../read-model.mjs';
 import { MAX_CONTENT } from '../../../src/memory/ledger.mjs';
+import { mountPreview, previewBlock } from '../preview-view.mjs';
 
 export const nav = { id: 'inbox', label: 'Inbox', href: '/inbox', order: 1 };
 const SHOWN_MAX = 60;
@@ -93,7 +94,7 @@ function evidenceBlock(command, t) {
   return parts.length ? `<div class="evidence">${parts.join('')}</div>` : '';
 }
 
-function card(p, csrf, presenceOnly, t, returnCollection = '') {
+function card(p, csrf, presenceOnly, t, returnCollection = '', preview = '') {
   const c = p.command, put = c.operation === 'put';
   const statusPill = p.problem ? pill(t('cannot apply', 'non applicabile'), 'blocked') : pill(t('pending', 'in attesa'), 'pending');
   const badge = put ? statusPill : `<span>${statusPill} ${pill(t('deletion', 'eliminazione'), 'danger')}</span>`;
@@ -146,10 +147,11 @@ function card(p, csrf, presenceOnly, t, returnCollection = '') {
        ${put && !presenceOnly ? `<details><summary>${t('Edit text before saving', 'Modifica il testo prima di salvare')}</summary><form method="post" action="/inbox/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest, ...returnHidden })}
          ${textArea({ id: `${id}-content`, name: 'content', value: c.content, label: t('Edited text', 'Testo modificato'), rows: 5, maxlength: MAX_CONTENT, required: true })}
          <div class="actions"><button class="button button-dark">${t('Save edited fact', 'Salva il fatto modificato')}</button></div></form></details>` : ''}`;
-  return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${heading}</h3>${badge}</div>${body}${suggestionsBlock(p.suggestions, p.collection, t)}${evidence}${meta}${controls}</article>`;
+  return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${heading}</h3>${badge}</div>${body}${suggestionsBlock(p.suggestions, p.collection, t)}${evidence}${meta}${controls}${preview}</article>`;
 }
 
 export function mount(router, deps) {
+  if (deps.preview) mountPreview(router, deps);
   router.get('/inbox', async ({ url }) => {
     const t = tr(deps.language);
     const principal = await deps.principal();
@@ -172,11 +174,18 @@ export function mount(router, deps) {
       }).join('')}</ul></nav>`
       : '';
     const filters = all.length > 1 ? `<form class="filters" method="get" action="/inbox" aria-label="${t('Filter proposals', 'Filtra le proposte')}">${collectionSelect({ language: deps.language, id: 'filter-collection', collections: all, selected: collection, all: true, label: t('Collection', 'Collezione') }).replace('name="filter-collection"', 'name="collection"')}<button class="button button-outline">${t('Filter', 'Filtra')}</button></form>` : '';
-    const body = `${filters}
+    const previews = new Map();
+    for (const p of deps.preview ? model.items.filter(item => !item.problem) : []) {
+      previews.set(p.id, previewBlock(p, await deps.preview.view(deps.db, principal, p.collection, p.id), { csrf: deps.csrf, language: deps.language, returnCollection: collection }));
+    }
+    const unavailable = deps.previewUnavailable === 'presence'
+      ? t('Effect preview is not available in presence-only mode.', 'L’anteprima dell’effetto non è disponibile in modalità solo presenza.')
+      : deps.previewUnavailable === 'strict' ? t('Effect preview is not available in strict attestation mode.', 'L’anteprima dell’effetto non è disponibile in modalità di attestazione strict.') : '';
+    const body = `${filters}${unavailable ? `<p class="muted small">${unavailable}</p>` : ''}
       <h2>${t('Waiting', 'In attesa')} (${model.items.length})</h2>
       ${jumpList}
       ${deps.presenceOnly ? `<p class="muted small">${t('Presence confirmation is available for one unedited proposal at a time. Requests are not queued.', 'La conferma di presenza è disponibile per una sola proposta non modificata alla volta. Le richieste non vengono messe in coda.')}</p>` : ''}
-      ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t, collection)).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
+      ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t, collection, previews.get(p.id))).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
       ${bulk ? `<h2>${hasDeletions ? t('Approve all except deletions', 'Approva tutto tranne le eliminazioni') : t('Approve everything shown', 'Approva tutto ciò che è mostrato')}</h2><p class="muted small">${t('Only the proposals listed above, exactly as displayed. A proposal that changed meanwhile is skipped.', 'Solo le proposte elencate sopra, esattamente come mostrate. Una proposta cambiata nel frattempo viene saltata.')}${hasDeletions ? ` ${t('Deletions are not included: approve each one on its own.', 'Le eliminazioni non sono incluse: approva ognuna singolarmente.')}` : ''}</p><div class="actions">${bulk}</div>` : ''}`;
     return deps.render({ title: 'Inbox', section: 'inbox', index: '(01) Inbox', heading: 'Inbox',
       description: t('<span class="marker">Nothing is memory until you approve it.</span> Each approval is bound to the exact text and digest you see.', '<span class="marker">Nulla diventa memoria finché non lo approvi.</span> Ogni approvazione è legata al testo e al digest esatti che vedi.'), body, notice: noticeFrom(url.searchParams, deps.language) });

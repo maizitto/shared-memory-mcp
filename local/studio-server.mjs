@@ -20,6 +20,7 @@ import * as actions from './studio/actions.mjs';
 import * as layout from './studio/layout.mjs';
 import * as http from './studio/http.mjs';
 import { createSignerSession, sessionForSigner } from './signer-session.mjs';
+import { createPreviewJobs } from './studio/preview-jobs.mjs';
 
 export const COOKIE_NAME = 'sm_studio_session';
 export const DEFAULT_IDLE_MS = 15 * 60 * 1000;
@@ -27,19 +28,19 @@ export const MAX_FORM_BYTES = 256 * 1024;
 export const MAX_IMPORT_BYTES = 1024 * 1024;
 const isImportPath = pathname => pathname === '/settings/import' || pathname === '/settings/import/preview';
 const noStore = { 'cache-control': 'no-store' };
-const READ_ONLY_POST_PATHS = new Set(['/language', '/lock', '/close', '/inspector', '/trust/verify', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check']);
+const READ_ONLY_POST_PATHS = new Set(['/language', '/lock', '/close', '/inspector', '/trust/verify', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check', '/inbox/preview', '/inbox/preview/run']);
 const NON_PAGE_PATHS = new Set(['/language', '/lock', '/close', '/settings/export']);
 const PRESENCE_APPROVAL_PATH = '/inbox/approve';
 const PRESENCE_OTHER_WRITES = new Set(['/inbox/reject', '/settings/import', '/settings/ollama/reindex']);
 const sessionNoticeFor = code => `Signing is locked (${code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`;
 
-function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en' } = {}) {
+function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en', previewEnabled = false } = {}) {
   const it = language === 'it';
   const { status, message } = error instanceof Error ? describeError(error, language) : error;
   if (!csrf) return htmlResponse(bareDocument(status === 403 ? (it ? 'Non consentito' : 'Not allowed') : (it ? 'Errore' : 'Error'), message, language), { status });
   const title = it ? (status === 404 ? 'Non trovato' : status === 405 ? 'Metodo non consentito' : status === 409 ? 'Conflitto' : status === 403 ? 'Non consentito' : 'Qualcosa è andato storto')
     : (status === 404 ? 'Not found' : status === 405 ? 'Method not allowed' : status === 409 ? 'Conflict' : status === 403 ? 'Not allowed' : 'Something went wrong');
-  return htmlResponse(renderPage({ title, section, csrf, theme, language, nativeWrapper, sessionNotice, lockable, index: `(${status})`, heading: title, error: message,
+  return htmlResponse(renderPage({ title, section, csrf, theme, language, nativeWrapper, sessionNotice, lockable, previewEnabled, index: `(${status})`, heading: title, error: message,
     body: `<p><a class="button button-outline" href="/">${it ? 'Torna alla Panoramica' : 'Back to Overview'}</a></p>` }), { status });
 }
 
@@ -66,7 +67,7 @@ export function createStudioApp(db, {
   dbPath, collections, explicitCollections = null, ollamaModel, ollamaHost, allowRemoteOllama = false,
   origin, maxFormBytes = MAX_FORM_BYTES, maxImportBytes = MAX_IMPORT_BYTES, fetchImpl = fetch, onClose,
   nativeWrapper = false, mountPages = defaultPages, keysDir, signer = null, sessionNotice = null,
-  session = null, now, inactivityMs, sessionIdleMs, absoluteMs, presence, attestationMode, demo = false
+  session = null, now, inactivityMs, sessionIdleMs, absoluteMs, presence, attestationMode, demo = false, preview
 } = {}) {
   if (!origin) throw new Error('createStudioApp needs the loopback origin');
   if (attestationMode !== undefined && !['off', 'advisory', 'strict'].includes(attestationMode)) throw new Error('INVALID_ATTESTATION_MODE');
@@ -98,6 +99,11 @@ export function createStudioApp(db, {
   const presenceOnly = presence !== undefined;
   const configuredPresence = presenceOnly && !session && !signer ? presenceConfig(presence) : null;
   let activePresence = null, presenceLocked = false, disposed = false;
+  // EXPERIMENTAL, off unless asked for. Not in presence-only mode: that mode keeps a short list of requests that may
+  // act without the owner's presence, and a preview would send memory off this computer. Not in strict mode either:
+  // the preview reads approved notes without verifying their signatures, which strict reads would withhold.
+  const previewUnavailable = !preview ? null : presenceOnly ? 'presence' : attestationMode === 'strict' ? 'strict' : null;
+  const previewJobs = preview && !previewUnavailable ? createPreviewJobs(preview) : null;
   // File-backed signers given directly to the web app also get the session lifetime. External/hardware
   // signers have no unlocked session and are never wrapped. A pre-built controller takes precedence.
   let managedSession = session ?? (signer ? sessionForSigner(signer) : null);
@@ -114,7 +120,7 @@ export function createStudioApp(db, {
   };
   const lockableNow = () => presenceOnly ? !presenceLocked && !disposed : sessionState()?.status === 'unlocked';
   const signerOptions = () => ({ ...(keysDir ? { keysDir } : {}), ...(effectiveSigner ? { signer: effectiveSigner } : {}), ...(managedSession ? { session: managedSession } : {}) });
-  const deps = { db, csrf, options, principal, historyPrincipal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError, resultError }, fetchImpl, keysDir, signerOptions, presenceOnly, attestationMode,
+  const deps = { db, csrf, options, principal, historyPrincipal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError, resultError }, fetchImpl, keysDir, signerOptions, presenceOnly, attestationMode, preview: previewJobs, previewUnavailable,
     get language() { return requestLanguage.getStore() ?? 'en'; },
     render: (page, { status = 200 } = {}) => {
       const audit = ['library', 'activity', 'health'].includes(page.section)
@@ -123,7 +129,7 @@ export function createStudioApp(db, {
           ? '<div class="notice" role="note"><p><strong>Vista del proprietario.</strong> Può mostrare record non firmati o non verificati entro i tuoi permessi, anche quando Studio è in modalità strict.</p><details class="about-view"><summary>Informazioni su questa vista</summary><p>Non è una risposta MCP filtrata in modalità strict. <a href="/trust">Vai al Trust Center</a>.</p></details></div>'
           : '<div class="notice" role="note"><p><strong>Owner view.</strong> May show unsigned or unverified records within your grants, even when Studio is in strict mode.</p><details class="about-view"><summary>About this view</summary><p>This is not a strict-filtered MCP response. <a href="/trust">See Trust Center</a>.</p></details></div>')
         : '';
-      return htmlResponse(renderPage({ csrf, theme: requestTheme.getStore()?.theme ?? 'system', language: requestLanguage.getStore() ?? 'en', inboxCount: requestInboxCount.getStore() ?? null, nativeWrapper, lockable: lockableNow(), ...page,
+      return htmlResponse(renderPage({ csrf, theme: requestTheme.getStore()?.theme ?? 'system', language: requestLanguage.getStore() ?? 'en', inboxCount: requestInboxCount.getStore() ?? null, nativeWrapper, lockable: lockableNow(), previewEnabled: previewJobs !== null, ...page,
         body: (demo ? (requestLanguage.getStore() === 'it' ? '<p class="notice notice-warn" role="note"><strong>Demo fittizia isolata.</strong> SQLite e keystore temporanei; fatti non firmati, nessun Ollama e nessuna configurazione personale del client.</p>' : '<p class="notice notice-warn" role="note"><strong>Isolated fictional demo.</strong> Temporary SQLite and keystore; unsigned facts, no Ollama and no personal client setup.</p>') : '') +
           audit + (page.body ?? ''), sessionNotice: sessionNoticeNow() }), { status });
     } };
@@ -157,7 +163,7 @@ export function createStudioApp(db, {
 
   const handler = request => requestTheme.run({ theme: themeFromRequest(request) }, () =>
     requestLanguage.run(languageFromRequest(request), () => handle(request)));
-  const errorPage = (error, options = {}) => renderErrorPage(error, { language: requestLanguage.getStore() ?? 'en', nativeWrapper, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), ...options });
+  const errorPage = (error, options = {}) => renderErrorPage(error, { language: requestLanguage.getStore() ?? 'en', nativeWrapper, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), previewEnabled: previewJobs !== null, ...options });
 
   function dispose() {
     if (!disposed) {
@@ -165,7 +171,8 @@ export function createStudioApp(db, {
       activePresence?.controller.abort();
       managedSession?.dispose?.();
     }
-    return activePresence?.done ?? Promise.resolve();
+    const presenceDone = activePresence?.done ?? Promise.resolve();
+    return previewJobs ? Promise.all([presenceDone, previewJobs.close()]).then(() => {}) : presenceDone;
   }
 
   async function presenceApproval(match, ctx) {

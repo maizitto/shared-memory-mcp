@@ -24,6 +24,8 @@ MCP clients get no approval tool. In local mode, though, an agent with shell acc
 
 You decide what lasts. In **[Memory Studio](docs/studio.md)**, review proposals in the Inbox, edit or reject them, and browse approved facts in the Library. The Health view flags possible duplicates, conflicts and outdated notes. Studio runs locally in your browser, in English or Italian.
 
+Experimental and off by default: [preview how answers would change](docs/preview.md) before you approve a proposal.
+
 ## Quick start
 
 You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs no account, API key or `npm install`.

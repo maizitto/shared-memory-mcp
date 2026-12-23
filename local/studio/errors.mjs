@@ -75,6 +75,17 @@ const TABLE = {
   PAYLOAD_TOO_LARGE: [413, 'The text is too large.'],
   OLLAMA_UNAVAILABLE: [503, 'Ollama is not available.'],
   OLLAMA_INVALID: [400, 'Ollama is not configured or its host is not valid.'],
+  PREVIEW_PROVIDER_MISSING: [503, 'The claude command was not found. Install Claude Code and sign in, then try again.'],
+  PREVIEW_TIMEOUT: [503, 'The model call took too long and was stopped.'],
+  PREVIEW_CALL_LIMIT: [503, 'The preview reached its limit of model calls.'],
+  PREVIEW_BAD_OUTPUT: [503, 'The model returned output in an unexpected shape.'],
+  PREVIEW_PROVIDER_FAILED: [503, 'The model call failed. Check that the claude command is signed in and works.'],
+  PREVIEW_BUSY: [409, 'A preview is already running. Wait for it to finish.'],
+  PREVIEW_STRICT: [409, 'Effect preview is not available in strict attestation mode.'],
+  PROPOSAL_EXPIRED: [409, 'The proposal expired.'],
+  PROPOSAL_NOT_APPLICABLE: [409, 'The proposal cannot be applied to the current memory.'],
+  PROPOSAL_ENDED: [409, 'The validity of the proposed note has already ended, so it would not change any answer.'],
+  MEMORY_CHANGED: [409, 'The approved memory changed. Check again what would be sent.'],
   INTERNAL: [500, 'The operation did not finish. Nothing more is shown here.']
 };
 
@@ -152,6 +163,17 @@ const TABLE_IT = {
   PAYLOAD_TOO_LARGE: 'Il testo è troppo grande.',
   OLLAMA_UNAVAILABLE: 'Ollama non è disponibile.',
   OLLAMA_INVALID: 'Ollama non è configurato oppure il suo host non è valido.',
+  PREVIEW_PROVIDER_MISSING: 'Il comando claude non è stato trovato. Installa Claude Code, accedi e riprova.',
+  PREVIEW_TIMEOUT: 'La chiamata al modello ha richiesto troppo tempo ed è stata interrotta.',
+  PREVIEW_CALL_LIMIT: 'L\'anteprima ha raggiunto il limite di chiamate al modello.',
+  PREVIEW_BAD_OUTPUT: 'Il modello ha restituito una risposta in una forma inattesa.',
+  PREVIEW_PROVIDER_FAILED: 'La chiamata al modello non è riuscita. Controlla che il comando claude abbia effettuato l\'accesso e funzioni.',
+  PREVIEW_BUSY: 'Un\'anteprima è già in corso. Attendi che finisca.',
+  PREVIEW_STRICT: 'L\'anteprima dell\'effetto non è disponibile in modalità di attestazione strict.',
+  PROPOSAL_EXPIRED: 'La proposta è scaduta.',
+  PROPOSAL_NOT_APPLICABLE: 'La proposta non si può applicare alla memoria attuale.',
+  PROPOSAL_ENDED: 'La validità della nota proposta è già terminata: non cambierebbe nessuna risposta.',
+  MEMORY_CHANGED: 'La memoria approvata è cambiata. Ricontrolla che cosa verrebbe inviato.',
   INTERNAL: 'L\'operazione non è terminata. Qui non viene mostrato altro.'
 };
 

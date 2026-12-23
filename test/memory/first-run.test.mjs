@@ -171,7 +171,7 @@ test('help is short by default and complete with --all', () => {
   assert.ok(short.stdout.trimEnd().split('\n').length <= 40);
   assert.match(short.stdout, /--help --all\n/);
   assert.doesNotMatch(short.stdout, /migrate-legacy|--anchor-seq/);
-  for (const name of ['serve', 'config', 'instructions', 'ui', 'review', 'import', 'facts', 'search', 'set', 'history', 'context', 'export', 'status', 'self-test', 'doctor', 'purge']) assert.match(short.stdout, new RegExp(`^  ${name}\\b`, 'm'), name);
+  for (const name of ['serve', 'config', 'instructions', 'ui', 'review', 'preview', 'import', 'facts', 'search', 'set', 'history', 'context', 'export', 'status', 'self-test', 'doctor', 'purge']) assert.match(short.stdout, new RegExp(`^  ${name}\\b`, 'm'), name);
   for (const text of [/migrate-legacy/, /config claude-code-hook/, /keys anchor-status/, /^  reindex\b/m]) assert.match(full.stdout, text);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /Unknown command: bogus/); assert.doesNotMatch(unknown.stderr, /migrate-legacy/);

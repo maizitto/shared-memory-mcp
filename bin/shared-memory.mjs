@@ -74,7 +74,8 @@ const CLI_OPTIONS = {
   preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' }, demo: { type: 'boolean' },
   'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
   unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
-  all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' }
+  all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+  model: { type: 'string' }, yes: { type: 'boolean' }, 'preview-model': { type: 'string' }
 };
 const VALUE_OPTIONS = new Set(Object.entries(CLI_OPTIONS).filter(([, spec]) => spec.type === 'string').map(([name]) => name));
 const SHORT_OPTIONS = new Map(Object.entries(CLI_OPTIONS).filter(([, spec]) => spec.short).map(([name, spec]) => [spec.short, { name, ...spec }]));
@@ -235,6 +236,7 @@ Commands
   instructions         Block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   ui [--no-open]       Memory Studio, a local browser UI (needs a terminal)
   review [--all|--web] Approve, edit or reject what assistants proposed (needs a terminal)
+  preview <id>         Experimental: how answers would change if a proposal were approved
   import <file.md> [--workspace <dir>]  Turn markdown into proposals to review (nothing saved yet)
   facts                List approved facts
   search <query>       Find approved facts by ID or words
@@ -262,6 +264,10 @@ Commands
   instructions         Print a block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   review [--all]       Approve, edit or reject what assistants proposed (needs a terminal)
   review --web         Open an ephemeral local web UI on 127.0.0.1 to review and edit (needs a terminal)
+  preview <proposal-id> [--model <model>] [--yes] [--json]
+                       Experimental: how an assistant's answers would change if a pending proposal were approved.
+                       Sends approved notes and the proposal to a model through the "claude" command, after
+                       confirmation (--yes without a terminal). Writes nothing. Without an id, lists pending IDs
   ui                   Open Memory Studio, a local browser UI on 127.0.0.1 for library, inbox, health, activity, context and settings (needs a terminal)
   set <id> <text>      Save or update a fact directly from your terminal (needs a terminal)
   history <id>         Show every saved version of a fact
@@ -364,6 +370,10 @@ Options
                        serve strict refuses or withholds unsigned and tampered MCP reads.
                        ui strict filters Inspector and Overview recent facts; standalone Context is disabled.
                        Library, Activity, Health and exports are owner audit views, not strict-filtered MCP responses.
+  --preview            ui only: experimental "Preview effect" button in the Inbox (off by default)
+  --preview-model <m>  ui --preview: model for the preview (default claude-sonnet-5-6)
+  --model <model>      preview: model (default claude-sonnet-5-6)
+  --yes                preview: send without asking
   --demo               ui only: fresh temporary database and keystore, fictional unsigned demo, no Ollama;
                        ignores inherited memory settings, prints the URL without opening a browser
   --no-anchors         serve: start without local trust anchors in any attestation mode (warns on stderr; trusted_anchored is never true)
@@ -582,8 +592,72 @@ async function review() {
   } finally { rl.close(); db.close(); }
 }
 
+/** EXPERIMENTAL: what would an assistant answer differently if this proposal were approved? Writes nothing. */
+async function previewCommand(id) {
+  const { DEFAULT_PREVIEW_MODEL, MODEL_NAME, isStale, planPreview, runPreview } = await import('../local/preview-service.mjs');
+  const { claudeCliProvider } = await import('../local/preview.mjs');
+  const { messageFor } = await import('../local/studio/errors.mjs');
+  const model = values.model ?? DEFAULT_PREVIEW_MODEL;
+  if (!MODEL_NAME.test(model)) { console.error('--model needs a model name.'); process.exitCode = 2; return; }
+  const say = values.json ? console.error : console.log;
+  const db = await openLocalDb(databasePath);
+  try {
+    if (attestationMode === 'strict') throw Object.assign(new Error(), { code: 'PREVIEW_STRICT' });
+    const principal = owner(explicitCollections ?? await discoverCollections(db));
+    const pending = await listPending(db, principal);
+    const proposal = pending.find(p => p.id === id);
+    if (!proposal) {
+      console.error(id ? 'No pending proposal has that ID.' : 'Usage: shared-memory preview <proposal-id> [--model <model>] [--yes] [--json]');
+      for (const p of pending) console.error(`  ${p.id}  ${p.command.operation} ${sanitize(p.command.fact_id)} (collection ${sanitize(p.collection)})`);
+      process.exitCode = id ? 1 : 2;
+      return;
+    }
+    const request = { collection: proposal.collection, proposal_id: proposal.id, expected_digest: proposal.digest };
+    const plan = await planPreview(db, principal, request);
+    say(`${describe(proposal)}
+
+Preview (experimental). This sends to the model ${model}, through the "claude" command on this computer:
+  - the text of ${plan.facts_sent} approved note(s) from the collection ${sanitize(plan.collection)}${plan.truncated ? ` (of ${plan.facts_total}: the newest first)` : ''}
+  - the proposal above, which is also used to write a few questions about it
+It goes to the provider that command is signed in to and uses your account.
+Model calls: normally ${plan.calls}, at most ${plan.max_calls}. It takes a minute or more. Nothing is approved or saved.`);
+    if (plan.generic_questions) say('There are no approved notes yet, so a small fixed list of generic questions is used, plus questions written for this note.');
+    if (plan.assumes_in_force) say('This note is not valid yet. The preview assumes it is already in force.');
+    if (!values.yes) {
+      const output = values.json ? process.stderr : process.stdout;
+      if (!process.stdin.isTTY || !output.isTTY) { console.error('Nothing was sent. Without a terminal, add --yes to confirm.'); process.exitCode = 2; return; }
+      const rl = createInterface({ input: process.stdin, output });
+      try { if (await ask(rl, 'Send it? Type yes > ') !== 'yes') { say('Cancelled. Nothing was sent.'); return; } }
+      finally { rl.close(); }
+    }
+    // Read again: the memory may have changed while the question was waiting.
+    const confirmed = await planPreview(db, principal, { ...request, expected_state: plan.state_hash });
+    const result = await runPreview(confirmed, { provider: claudeCliProvider({ model, maxCalls: confirmed.max_calls }) });
+    if (await isStale(result, db, principal)) throw Object.assign(new Error(), { code: 'MEMORY_CHANGED' });
+    if (!result.note_questions) console.error('Warning: no question could be written for this note. A change on its topic is likely to be missed.');
+    if (values.json) { console.log(JSON.stringify(result, null, 2)); return; }
+    console.log(result.changes.length
+      ? `\nChanges in ${result.changes.length} of ${result.questions} questions`
+      : `\nNo change seen in ${result.questions} questions. This does not mean the note is safe.`);
+    for (const c of result.changes) {
+      console.log(`\n${sanitize(c.question)}${c.for_note ? ' (written for this note)' : ''}\n  ${sanitize(c.summary)}\n  before (one of ${result.runs}): ${sanitize(c.before)}\n  after (one of ${result.runs}):  ${sanitize(c.after)}`);
+    }
+    console.log(`\nQuestions asked (${result.questions}, ${result.note_questions} written for this note, marked *):`);
+    for (const q of result.asked) console.log(`  ${q.for_note ? '*' : ' '} ${sanitize(q.question)}`);
+    console.log('\nGenerated by a model. It can miss changes or report false ones.');
+  } catch (error) {
+    if (!error?.code) throw error;
+    console.error(`${error.code}: ${messageFor(error.code)}`);
+    process.exitCode = 1;
+  } finally { db.close(); }
+}
+
 async function ui() {
   requireTerminal('Memory Studio');
+  if (values['preview-model'] !== undefined) {
+    const { MODEL_NAME } = await import('../local/preview-service.mjs');
+    if (!values.preview || !MODEL_NAME.test(values['preview-model'])) { console.error('--preview-model needs --preview and a model name.'); process.exit(2); }
+  }
   if (ollamaModel) {
     try { const { validateOllamaHost } = await import('../local/ollama.mjs'); validateOllamaHost(ollamaHost, { allowRemote: allowRemoteOllama }); }
     catch (error) { console.error(error.message); process.exit(2); }
@@ -601,7 +675,8 @@ async function ui() {
       const found = selected ?? await discoverCollections(db);
       try {
         const server = await startStudioServer(db, { demo, dbPath: uiPath, collections: found, explicitCollections: selected, ollamaModel, ollamaHost, allowRemoteOllama, openBrowser: !demo && !values['no-open'], keysDir: uiKeysDir,
-          attestationMode, signer: session.signer ?? undefined, session: session.session ?? undefined, sessionNotice: sessionNoticeFor(session) });
+          attestationMode, signer: session.signer ?? undefined, session: session.session ?? undefined, sessionNotice: sessionNoticeFor(session),
+          preview: values.preview ? { model: values['preview-model'] } : undefined });
         await server.done;
       } finally { session.session?.dispose?.(); }
     } finally { db.close(); }
@@ -1390,6 +1465,7 @@ try {
     }
     case 'instructions': process.stdout.write(instructionsText({ collections, database: databasePath, keysDir })); break;
     case 'review': await review(); break;
+    case 'preview': await previewCommand(rest[0]); break;
     case 'ui': await ui(); break;
     case 'set': await setDirect(rest[0], rest.slice(1)); break;
     case 'history': await history(rest[0]); break;

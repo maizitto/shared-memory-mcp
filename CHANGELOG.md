@@ -3,6 +3,10 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## Unreleased
+
+- Experimental, off by default: preview how an assistant's answers would change if a pending proposal were approved, with `shared-memory preview <proposal-id>` or a button in the Studio Inbox (`ui --preview`). It sends approved notes and the proposal to a model through the `claude` command, only after you confirm, and writes nothing. It can miss changes or report false ones; see [preview](docs/preview.md).
+
 ## [1.3.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.3.0) — 2026-12-23
 
 - Studio Inbox marks the words that change between the current and the proposed text.

@@ -173,7 +173,9 @@ test('two assistants on separate stdio processes share one file without lock err
     const pending = await listPending(db);
     assert.equal(pending.length, 30);
     assert.deepEqual([...new Set(pending.map(p => p.creator))].sort(), ['connection:assistant-a', 'connection:assistant-b']);
-    for (const proposal of pending.slice(0, 10)) assert.equal(await approve(db, proposal), 'saved');
+    // Five from each: which assistant wrote first depends on the machine.
+    const chosen = ['a', 'b'].flatMap(k => pending.filter(p => p.creator === `connection:assistant-${k}`).slice(0, 5));
+    for (const proposal of chosen) assert.equal(await approve(db, proposal), 'saved');
     const found = await b.tool('search_facts', { collection: 'shared', query: 'trail running' });
     assert.ok(found.structuredContent.candidates.length > 0);
     const listed = await a.tool('list_facts', { collection: 'shared', limit: 50 });

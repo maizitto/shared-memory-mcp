@@ -517,7 +517,7 @@ test('runtime allowlist covers every Studio page, asset and font with no duplica
     .map(name => `local/studio/pages/${name}`);
   const fonts = (await readdir(join(root, 'local/studio/assets/fonts'))).map(name => `local/studio/assets/fonts/${name}`);
   const assets = ['local/studio/assets/studio.css', 'local/studio/assets/studio.js', ...fonts];
-  const core = ['local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs', 'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs'];
+  const core = ['local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs', 'local/studio/layout.mjs', 'local/studio/preview-jobs.mjs', 'local/studio/preview-view.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs'];
   const expectedStudio = [...new Set([...pages, ...assets, ...core])].sort();
   const listedStudio = build.RUNTIME_FILES.filter(file => file.startsWith('local/studio/')).sort();
   assert.deepEqual(listedStudio, expectedStudio, 'RUNTIME_FILES must include every Studio page/asset and no stale entries');

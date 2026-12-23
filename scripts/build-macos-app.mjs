@@ -49,6 +49,7 @@ export const RUNTIME_FILES = [
   'local/stdio.mjs', 'local/sync.mjs', 'local/signing-trace.mjs', 'local/signer-session.mjs', 'local/sign-now.mjs', 'local/presence-signer.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
   'local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs',
   'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs',
+  'local/preview.mjs', 'local/preview-service.mjs', 'local/studio/preview-jobs.mjs', 'local/studio/preview-view.mjs',
   'local/studio/pages/activity.mjs', 'local/studio/pages/context.mjs', 'local/studio/pages/health.mjs',
   'local/studio/pages/inbox.mjs', 'local/studio/pages/index.mjs', 'local/studio/pages/inspector.mjs', 'local/studio/pages/library.mjs',
   'local/studio/pages/overview.mjs', 'local/studio/pages/settings.mjs', 'local/studio/pages/start.mjs', 'local/studio/pages/transfer.mjs', 'local/studio/pages/trust.mjs',

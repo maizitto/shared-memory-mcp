@@ -24,6 +24,8 @@ I client MCP non hanno uno strumento per approvare. In locale, però, un agente 
 
 In **[Memory Studio](docs/studio.it.md)** decidi cosa conservare. Puoi modificare, approvare o rifiutare le proposte in arrivo, sfogliare le note in Libreria e individuare possibili duplicati, contraddizioni e informazioni obsolete. Studio si apre nel browser, in locale, in italiano o in inglese.
 
+Sperimentale e spenta di default: [l’anteprima di come cambierebbero le risposte](docs/preview.md) prima di approvare una proposta.
+
 ## Inizia qui
 
 Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server locale non servono account, chiavi API o `npm install`.
