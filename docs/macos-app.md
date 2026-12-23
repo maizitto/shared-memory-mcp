@@ -1,6 +1,6 @@
 # Memory Studio macOS app
 
-Published release: [1.2.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.2.0).
+Published release: [1.3.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.3.0).
 
 `scripts/build-macos-app.mjs` packages the existing Memory Studio web app as a self-contained SwiftUI + `WKWebView`
 macOS application and a DMG with an Applications drag target. It is built for the host architecture, contains the
