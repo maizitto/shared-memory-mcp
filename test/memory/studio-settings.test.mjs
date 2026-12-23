@@ -76,7 +76,7 @@ test('reindex builds local vectors through the mock and redirects with a count; 
   const url = location(res);
   assert.equal(url.pathname, '/settings');
   assert.equal(url.searchParams.get('notice'), 'reindexed');
-  assert.match(await (await t.get(url.pathname + url.search)).text(), /Reindexed \d+ fact\(s\)\./);
+  assert.match(await (await t.get(url.pathname + url.search)).text(), /Reindexed \d+ facts?\./);
   assert.ok((await t.db.prepare('SELECT COUNT(*) n FROM local_memory_vectors').first()).n >= 1);
   assert.equal(JSON.stringify((await t.db.prepare('SELECT * FROM memory_versions').all()).results), factsBefore);
 });

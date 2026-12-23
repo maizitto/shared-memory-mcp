@@ -278,7 +278,7 @@ final class SmokeRunner: NSObject {
             guard let url, url.path == "/inbox", url.query?.contains("notice=imported") == true else {
                 fail("import redirect missing: \(url?.absoluteString ?? "nil")"); return
             }
-            expectPage(url, path: "/inbox", contains: ["proposal(s) created"]) {
+            expectPage(url, path: "/inbox", contains: ["created, ", "already known"]) {
                 self.step = 7
                 self.eval("window.location.assign('/context?collection=shared&topic=timezone&budget=1200'); true") { _ in }
             }

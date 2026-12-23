@@ -5,6 +5,7 @@ import { queryOne } from '../http.mjs';
 
 export const nav = { id: 'health', label: 'Health', href: '/health', order: 3 };
 
+const pick = (n, one, many) => (Number(n) === 1 ? one : many);
 const idLink = (col, item) => `${link(factHref(col, item.id), item.id)} <span class="mono small">v${esc(item.version)}</span>`;
 
 function pairRows(col, list, withReasons, t) {
@@ -70,12 +71,19 @@ function report(r, t) {
   }
   const evHtml = evidenceSection(c, r.evidence, t, zeroChecks);
   const useHtml = usageSection(c, r.usage, t);
+  const noFindings = Object.values(r.summary).every(n => n === 0);
+  const zeroList = metaList(zeroChecks.map(label => [label, '<span class="mono">0</span>']));
   const zeroSection = zeroChecks.length
-    ? `<section class="report-section" aria-labelledby="zero-${esc(c)}"><h3 id="zero-${esc(c)}">${r.partial ? t('Checks with 0 items listed', 'Controlli con 0 elementi elencati') : t('Checked, nothing found', 'Controllati, nessuna segnalazione')}</h3>${metaList(zeroChecks.map(label => [label, '<span class="mono">0</span>']))}</section>`
+    ? (r.partial
+      ? `<section class="report-section" aria-labelledby="zero-${esc(c)}"><h3 id="zero-${esc(c)}">${t('Checks with 0 items listed', 'Controlli con 0 elementi elencati')}</h3>${zeroList}</section>`
+      : noFindings
+        ? `<details class="report-section"><summary>${t(`Checks with no findings (${zeroChecks.length})`, `Controlli senza segnalazioni (${zeroChecks.length})`)}</summary>${zeroList}</details>`
+        : `<section class="report-section" aria-labelledby="zero-${esc(c)}"><h3 id="zero-${esc(c)}">${t('Checked, nothing found', 'Controllati, nessuna segnalazione')}</h3>${zeroList}</section>`)
     : '';
-  return `<article class="panel" aria-labelledby="h-${esc(c)}"><div class="panel-head"><h2 id="h-${esc(c)}">${text(c)}</h2><span class="mono small muted">${t(`${r.facts_checked} fact(s) checked`, `${r.facts_checked} fatto/i controllato/i`)}</span></div>
-    ${r.partial ? `<p class="notice" role="note"><strong>${t('Partial relation analysis.', 'Analisi delle relazioni parziale.')}</strong> ${esc(String(r.reason ?? 'LIMIT'))}: ${t(`${esc(String(r.compared_pairs ?? 0))} pair(s) checked. Duplicate/conflict lists are incomplete; empty or short lists do not prove absence.`, `${esc(String(r.compared_pairs ?? 0))} coppia/e controllata/e. Gli elenchi di duplicati/conflitti sono incompleti; elenchi vuoti o brevi non provano l’assenza.`)}</p>` : ''}
-    ${Object.values(r.summary).every(n => n === 0) ? emptyState(t('No findings', 'Nessuna segnalazione'), t('Nothing to look at in this collection with these settings.', 'Niente da guardare in questa collezione con queste impostazioni.')) : ''}
+  const pairs = Number(r.compared_pairs ?? 0);
+  return `<article class="panel" aria-labelledby="h-${esc(c)}"><div class="panel-head"><h2 id="h-${esc(c)}">${text(c)}</h2><span class="mono small muted">${t(`${r.facts_checked} ${pick(r.facts_checked, 'fact checked', 'facts checked')}`, `${r.facts_checked} ${pick(r.facts_checked, 'fatto controllato', 'fatti controllati')}`)}</span></div>
+    ${r.partial ? `<p class="notice" role="note"><strong>${t('Partial relation analysis.', 'Analisi delle relazioni parziale.')}</strong> ${esc(String(r.reason ?? 'LIMIT'))}: ${t(`${esc(String(pairs))} ${pick(pairs, 'pair checked.', 'pairs checked.')} Duplicate/conflict lists are incomplete; empty or short lists do not prove absence.`, `${esc(String(pairs))} ${pick(pairs, 'coppia controllata.', 'coppie controllate.')} Gli elenchi di duplicati/conflitti sono incompleti; elenchi vuoti o brevi non provano l’assenza.`)}</p>` : ''}
+    ${noFindings ? emptyState(t('No findings', 'Nessuna segnalazione'), t('Nothing to look at in this collection with these settings.', 'Niente da guardare in questa collezione con queste impostazioni.')) : ''}
     ${activeSections.join('')}
     ${evHtml}
     ${useHtml}
@@ -103,12 +111,13 @@ export function mount(router, deps) {
       ${textInput({ id: 'expiring', name: 'expiring_days', type: 'number', value: expiring || '14', label: t('Expiring within (days)', 'In scadenza entro (giorni)'), attrs: 'min="1" max="3650" inputmode="numeric"' })}
       <button class="button button-dark">${t('Check', 'Controlla')}</button></form>`;
     const a = model?.attestation;
+    const obs = a?.unsigned_observed_failure_count ?? 0, vol = a?.unsigned_voluntary_count ?? 0, leg = a?.unsigned_legacy_unknown_count ?? 0;
     const attestationSummary = a
       ? (a.unavailable
         ? `<p class="notice" role="note"><strong>${t('Attestation verification', 'Verifica delle attestazioni')}: ${esc(a.mode)}.</strong> ${t('Receipt tables are not available in this file.', 'Le tabelle delle ricevute non sono disponibili in questo file.')}</p>`
-        : `<div class="notice" role="note"><p><strong>${t('Attestation verification', 'Verifica delle attestazioni')}: ${esc(a.mode)}.</strong> ${t(`${a.unsigned_count} unsigned of ${a.receipt_count} receipt/purge event(s) (${a.signed_count} signed, signatures are checked by "shared-memory verify" and strict reads).`, `${a.unsigned_count} non firmati su ${a.receipt_count} evento/i di ricevuta/eliminazione (${a.signed_count} firmati; le firme sono controllate da "shared-memory verify" e dalle letture strict).`)}</p>${a.unsigned_count > 0 ? `<details class="about-view"><summary>${t('About this view', 'Informazioni su questa vista')}</summary><p>${t(`Unsigned breakdown: ${a.unsigned_observed_failure_count ?? 0} observed signing failure(s), ${a.unsigned_voluntary_count ?? 0} intentional CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/unknown (including a crash before the failure was recorded). They stay visible in advisory mode and strict mode blocks them.`, `Dettaglio dei non firmati: ${a.unsigned_observed_failure_count ?? 0} errore/i di firma osservato/i, ${a.unsigned_voluntary_count ?? 0} voluti con CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/sconosciuti (incluso un arresto anomalo prima che l’errore fosse registrato). Restano visibili in modalità advisory e la modalità strict li blocca.`)}</p></details>` : ''}</div>`)
+        : `<div class="notice" role="note"><p><strong>${t('Attestation verification', 'Verifica delle attestazioni')}: ${esc(a.mode)}.</strong> ${t(`${a.unsigned_count} unsigned of ${a.receipt_count} receipt/purge ${pick(a.receipt_count, 'event', 'events')} (${a.signed_count} signed, signatures are checked by "shared-memory verify" and strict reads).`, `${a.unsigned_count} ${pick(a.unsigned_count, 'non firmato', 'non firmati')} su ${a.receipt_count} ${pick(a.receipt_count, 'evento', 'eventi')} di ricevuta/eliminazione (${a.signed_count} ${pick(a.signed_count, 'firmato', 'firmati')}; le firme sono controllate da "shared-memory verify" e dalle letture strict).`)}</p>${a.unsigned_count > 0 ? `<details class="about-view"><summary>${t('About unsigned events', 'Informazioni sugli eventi non firmati')}</summary><p>${t(`Unsigned breakdown: ${obs} observed signing ${pick(obs, 'failure', 'failures')}, ${vol} intentional CLI --unsigned, ${leg} legacy/unknown (including a crash before the failure was recorded). They stay visible in advisory mode and strict mode blocks them.`, `Dettaglio dei non firmati: ${obs} ${pick(obs, 'errore di firma osservato', 'errori di firma osservati')}, ${vol} ${pick(vol, 'voluto', 'voluti')} con CLI --unsigned, ${leg} ${pick(leg, 'legacy/sconosciuto', 'legacy/sconosciuti')} (incluso un arresto anomalo prima che l’errore fosse registrato). Restano visibili in modalità advisory e la modalità strict li blocca.`)}</p></details>` : ''}</div>`)
       : '';
-    const body = `${form}${model ? `<div class="notice" role="note"><p><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${t('Items are questions for you, not conclusions.', 'Gli elementi sono domande per te, non conclusioni.')}</p><details class="about-view"><summary>${t('About this view', 'Informazioni su questa vista')}</summary><p>${englishText(model.note, t)}</p></details></div>${model.reports.map(r => report(r, t)).join('')}${attestationSummary}` : ''}`;
+    const body = `${form}${model ? `<div class="notice" role="note"><p><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${t('Items are questions for you, not conclusions.', 'Gli elementi sono domande per te, non conclusioni.')}</p><details class="about-view"><summary>${t('About these checks', 'Informazioni su questi controlli')}</summary><p>${englishText(model.note, t)}</p></details></div>${model.reports.map(r => report(r, t)).join('')}${attestationSummary}` : ''}`;
     return deps.render({ title: t('Health', 'Salute'), section: 'health', index: `(03) ${t('Health', 'Salute')}`, heading: t('Health', 'Salute'),
       description: t('<span class="marker">Hints, not verdicts.</span> Duplicates, possible conflicts and facts that may be out of date. Studio changes nothing here.', '<span class="marker">Suggerimenti, non verdetti.</span> Duplicati, possibili conflitti e fatti che potrebbero essere obsoleti. Studio qui non modifica nulla.'), body, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
   });

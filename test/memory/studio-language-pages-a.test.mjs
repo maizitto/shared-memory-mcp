@@ -44,6 +44,9 @@ test('Overview: facts, collection names and ids are identical in both languages 
   assert.match(itHtml, /<th scope="row"><a href="\/library\?collection=shared">shared<\/a><\/th>/);
   assert.match(enHtml, /<th scope="row"><a href="\/library\?collection=shared">shared<\/a><\/th>/);
   assert.match(itHtml, /1 di \d+/);
+  assert.doesNotMatch(itHtml, /aria-labelledby="go-h"/, 'Go to grid is hidden on non-empty Italian Overview');
+  assert.match(itHtml, /<p class="small"><a href="\/start">Per iniziare<\/a><\/p>/);
+  assert.match(itHtml, /<details class="about-view"><summary>Informazioni sull’integrità del registro<\/summary>/);
   assertNoRawXss(assert, itHtml);
 });
 
@@ -51,20 +54,22 @@ test('Health: Italian form, empty state and findings; identifiers unchanged', as
   let html = main(await it('/health'));
   for (const s of [/Suggerimenti, non verdetti/, /Sola lettura/, /Obsoleto dopo \(giorni\)/, /In scadenza entro \(giorni\)/, /Controlla/, /Nessuna segnalazione/, /Impostazioni di Salute/]) assert.match(html, s);
   assert.doesNotMatch(html, /Hints, not verdicts|Stale after/);
+  assert.match(html, /<details class="report-section"><summary>Controlli senza segnalazioni \(6\)<\/summary><dl class="meta">/);
+  assert.match(html, /<details class="about-view"><summary>Informazioni su questi controlli<\/summary>/);
   await save('dup.a', 'The fictional garden gate is painted green every spring season.');
   await save('dup.b', 'The fictional garden gate is painted green every spring season.');
   await save('exp.old', 'Short lived fictional note.', { expires_at: '2020-01-01T00:00:00Z' }).catch(() => {});
   html = main(await it('/health?collection=shared'));
   assert.match(html, /Duplicati \(1\)/);
   assert.match(html, /identico/);
-  assert.match(html, /fatto\/i controllato\/i/);
+  assert.match(html, /fatti controllati/);
   assert.match(html, /dup\.a/);
   assert.match(html, /<h3 id="zero-shared">Controllati, nessuna segnalazione<\/h3><dl class="meta">/);
   assert.doesNotMatch(html, /Nessuno\./);
   assert.ok(html.indexOf('Verifica delle attestazioni') > html.indexOf('aria-labelledby="h-shared"'));
   const english = main(await en('/health?collection=shared'));
   assert.match(english, /Duplicates \(1\)/);
-  assert.match(english, /fact\(s\) checked/);
+  assert.match(english, /facts checked/);
   assert.match(english, /dup\.b/);
   assert.doesNotMatch(english, /Duplicati|identico/);
 });

@@ -272,6 +272,7 @@ export const inboxApprove = guarded(undefined, async (db, principal, input, opti
     if ((usingPresence || signer) && !signed) throw postCommitSigningError(new MemoryError('SIGNING_FAILED'), { id: p.command?.fact_id ?? p.id, collection: p.collection, version: (p.command?.expected_version ?? 0) + 1 });
     const out = withSigning({ ok: true, outcome: 'saved' }, { signed }, options);
     Object.defineProperty(out, 'fact', { value: { collection: p.collection, id: p.command.fact_id }, enumerable: false, configurable: true });
+    Object.defineProperty(out, 'operation', { value: p.command.operation, enumerable: false, configurable: true });
     return out;
   }
   if (outcome.startsWith('approved but not written')) {
@@ -314,7 +315,12 @@ export const inboxReject = guarded(undefined, async (db, principal, input, optio
   assertSessionActive(options);
   const p = await findPending(db, principal, input.collection, input.proposal_id);
   if (!p) return { ok: true, outcome: 'already_handled' };
-  return { ok: true, outcome: (await reject(db, p, principal)) === 'rejected' ? 'rejected' : 'already_handled' };
+  const outcome = (await reject(db, p, principal)) === 'rejected' ? 'rejected' : 'already_handled';
+  const out = { ok: true, outcome };
+  if (outcome === 'rejected') {
+    Object.defineProperty(out, 'fact', { value: { collection: p.collection, id: p.command.fact_id }, enumerable: false, configurable: true });
+  }
+  return out;
 });
 
 /** `items` is exactly the list of `id:digest` strings that were shown (at most 60). Anything else is skipped, never approved. */
@@ -338,7 +344,8 @@ export const inboxApproveAll = guarded(undefined, async (db, principal, input, o
   try { out = await approveShown(db, matched, principal, { ...options, signer }); }
   catch (error) {
     if (error?.saved || error?.saved_written) {
-      throw postCommitSigningError(error, { collection, id: `${(error.saved_written ?? error.saved?.proposal_ids ?? []).length} proposal(s)` });
+      const savedCount = (error.saved_written ?? error.saved?.proposal_ids ?? []).length;
+      throw postCommitSigningError(error, { collection, id: `${savedCount} ${savedCount === 1 ? 'proposal' : 'proposals'}` });
     }
     throw error;
   }

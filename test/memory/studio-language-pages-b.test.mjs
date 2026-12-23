@@ -132,11 +132,11 @@ test('Import and export in Italian: preview, confirm form and export links keep 
   const pv = await postIt('/settings/import/preview', { collection: 'shared', name: 'garden.md', text: md });
   assert.equal(pv.status, 200);
   const html = await pv.text();
-  assert.match(html, /Anteprima: \d+ proposta\/e/);
+  assert.match(html, /Anteprima: \d+ propost[ae]/);
   assert.match(html, /Non è stato salvato ancora nulla/);
   assert.match(html, /name="confirm" value="propose"/);
   assert.match(html, /action="\/settings\/import"/);
-  assert.match(html, /Crea \d+ proposta\/e/);
+  assert.match(html, /Crea \d+ propost[ae]/);
   assertNoRawXss(assert, html);
   assert.equal(await t.snapshot(), before);
 

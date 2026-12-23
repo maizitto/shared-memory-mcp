@@ -267,3 +267,11 @@ test('CSS includes word diff, 240px form-row minimum, nav-count and quiet about-
   assert.match(css, /details\.about-view > summary \{[^}]*color: var\(--muted\);[^}]*font-size: 13px;[^}]*min-height: 44px;/);
   assert.match(css, /details\.about-view > :not\(summary\) \{[^}]*max-width: 65ch;/);
 });
+
+test('CSS keeps consecutive muted report paragraphs spaced and adds quiet inbox jump links', () => {
+  assert.match(css, /\.report-section > p\.muted \{ margin: 0; \}/);
+  assert.match(css, /\.report-section > p \+ p\.muted \{ margin-top: 8px; \}/);
+  assert.ok(css.indexOf('.report-section > p.muted { margin: 0; }') < css.indexOf('.report-section > p + p.muted { margin-top: 8px; }'));
+  assert.match(css, /main \.inbox-jump ul \{[^}]*display: flex;[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.inbox-jump a \{[^}]*min-height: 44px;[^}]*border: 1px solid var\(--line\);[^}]*background: var\(--wash\);/);
+});

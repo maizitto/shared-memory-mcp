@@ -1,8 +1,8 @@
 /** Library: browse and search current facts, create/edit with version checks, full history, logical delete, two-step purge. */
-import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, timestamp, clip, textInput, textArea, collectionSelect, knownCollection, selectInput } from '../components.mjs';
+import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, diffPre, timestamp, clip, textInput, textArea, collectionSelect, knownCollection, selectInput } from '../components.mjs';
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, redirect } from '../http.mjs';
-import { intParam } from '../read-model.mjs';
+import { intParam, wordDiff } from '../read-model.mjs';
 
 export const nav = { id: 'library', label: 'Library', href: '/library', order: 2 };
 
@@ -148,11 +148,22 @@ function failurePage(deps, result, values) {
 }
 
 function historyList(d, t) {
-  const items = [...d.history].reverse().map(v => {
+  const MAX_HISTORY_DIFFS = 20;
+  const total = d.history.length;
+  const items = [...d.history].reverse().map((v, revIdx) => {
     const opLabel = v.operation === 'delete' ? t('deleted', 'eliminato') : v.operation === 'put' ? t('saved', 'salvato') : v.operation;
+    const prevIdx = total - 1 - revIdx - 1;
+    const prev = prevIdx >= 0 ? d.history[prevIdx] : null;
+    let rendered;
+    if (d.state !== 'deleted' && revIdx < MAX_HISTORY_DIFFS && v.operation !== 'delete' && typeof v.content === 'string' && prev && prev.operation !== 'delete' && typeof prev.content === 'string') {
+      const diff = wordDiff(prev.content, v.content);
+      rendered = diff ? diffPre(diff.current, '', { showDel: false }) : preText(v.content);
+    } else {
+      rendered = preText(v.content);
+    }
     const body = v.operation === 'delete' ? `<p class="muted">${t('Marked as deleted. No text.', 'Segnato come eliminato. Nessun testo.')}</p>`
       : v.content === null ? `<p class="muted">${t('Text not shown: this fact was deleted.', 'Testo non mostrato: questo fatto è stato eliminato.')}</p>`
-        : `${preText(v.content)}<p class="mono small muted">${t('source', 'fonte')}: ${text(v.source)} · ${t('valid', 'valido dal')} ${timestamp(v.valid_from ?? '', { exact: true })}${v.expires_at ? ` → ${timestamp(v.expires_at, { exact: true })}` : ''}</p>`;
+        : `${rendered}<p class="mono small muted">${t('source', 'fonte')}: ${text(v.source)} · ${t('valid', 'valido dal')} ${timestamp(v.valid_from ?? '', { exact: true })}${v.expires_at ? ` → ${timestamp(v.expires_at, { exact: true })}` : ''}</p>`;
     return `<li${v.version === d.current_version ? ' aria-current="true"' : ''}><div class="panel-head"><h3>${t('Version', 'Versione')} ${v.version}</h3>${pill(opLabel, v.operation === 'delete' ? 'deleted' : '')}</div>
       <p class="mono small muted">${timestamp(v.recorded_at_utc)} · ${text(v.actor)}</p>${body}</li>`;
   });
@@ -191,8 +202,8 @@ function timeTravelPanel(d, t) {
       ? `<div class="notice" role="status"><strong>${t('Version', 'Versione')} ${esc(a.fact.version)}</strong> ${t('was valid at', 'era valida il')} ${text(a.fact.as_of.valid_at)} ${t('as recorded by', 'come registrata entro')} ${text(a.fact.as_of.recorded_at)}${a.fact.current_version !== a.fact.version ? ` (${t('now', 'ora')} v${esc(a.fact.current_version)})` : ''}.</div>${preText(a.fact.content)}<p class="mono small muted">${t('source', 'fonte')}: ${text(a.fact.source)} · ${t('valid', 'valido dal')} ${text(a.fact.valid_from)}${a.fact.expires_at ? ` → ${text(a.fact.expires_at)}` : ''} · ${text(a.fact.actor)}</p>`
       : `<p class="notice" role="status">${text(t(ASOF_ERRORS, ASOF_ERRORS_IT)[a.error] ?? t('Nothing to show for that time.', 'Niente da mostrare per quel momento.'))}</p>`;
   }
-  return `<details class="panel"${a ? ' open' : ''}><summary>${t('Time-travel (as_of)', 'Viaggio nel tempo (as_of)')}</summary>
-    <form class="filters" method="get" action="${esc(factHref(d.collection, d.id))}" aria-label="${t('Time-travel', 'Viaggio nel tempo')}">
+  return `<details class="panel"${a ? ' open' : ''}><summary>${t('Time travel', 'Viaggio nel tempo')}</summary>
+    <form class="filters" method="get" action="${esc(factHref(d.collection, d.id))}" aria-label="${t('Time travel', 'Viaggio nel tempo')}">
       ${textInput({ id: 'valid_at', name: 'valid_at', value: a?.valid_at ?? '', label: t('Valid at', 'Valido il'), placeholder: '2026-12-01', required: true })}
       ${textInput({ id: 'recorded_at', name: 'recorded_at', value: a?.recorded_at ?? '', label: t('Recorded by', 'Registrato entro'), placeholder: t('empty = now', 'vuoto = adesso') })}
       <button class="button button-outline">${t('Show', 'Mostra')}</button></form>${result}
@@ -213,8 +224,9 @@ function pendingNotice(d, t) {
 function detailPage(d, { csrf, notice, presenceOnly, t }) {
   const crumb = `<p class="breadcrumb">${link('/library', t('Library', 'Libreria'))} / ${text(d.collection)} / ${text(d.id)}</p>`;
   const pending = pendingNotice(d, t);
+  const returnTo = factHref(d.collection, d.id);
   if (d.state === 'deleted') {
-    return { title: d.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: d.id, headingIsId: true, notice,
+    return { title: d.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: d.id, headingIsId: true, notice, returnTo,
       description: t('<span class="marker">Deleted.</span> The ID stays reserved. No text is shown for a deleted fact.', '<span class="marker">Eliminato.</span> L’ID resta riservato. Di un fatto eliminato non viene mostrato alcun testo.'),
       body: `${crumb}${pending}<section class="panel"><div class="panel-head"><h2>${t('Tombstone', 'Lapide')}</h2>${pill(t('deleted', 'eliminato'), 'deleted')}</div>
         ${metaList([[t('Collection', 'Collezione'), text(d.collection)], [t('Last version', 'Ultima versione'), `v${d.current_version}`]])}
@@ -224,7 +236,7 @@ function detailPage(d, { csrf, notice, presenceOnly, t }) {
   }
   const f = d.fact;
   const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at), links: f.links !== undefined ? JSON.stringify(f.links, null, 1) : '' };
-  return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, headingIsId: true, notice,
+  return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, headingIsId: true, notice, returnTo,
     description: `${d.state === 'inactive' ? t('<span class="marker">Not valid right now</span> (expired or not yet valid). ', '<span class="marker">Non valido in questo momento</span> (scaduto o non ancora valido). ') : ''}${t('Version', 'Versione')} ${f.version} ${t('of', 'di')} ${esc(d.history.length)}.`,
     body: `${crumb}${pending}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">${t('Current text', 'Testo corrente')}</h2>${pill(`v${f.version}`, 'current')}</div>
       ${preText(f.content, 'proposed-text')}

@@ -13,7 +13,7 @@ const itHeaders = t => ({ cookie: `${t.cookie}; ${IT}` });
 const getIt = (t, path) => t.get(path, { headers: itHeaders(t) });
 const postIt = (t, path, fields) => t.post(path, fields, { headers: itHeaders(t) });
 const preformatted = html => [...html.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/g)].map(match => match[1]);
-const monos = html => [...html.matchAll(/<span class="mono[^"]*">([\s\S]*?)<\/span>/g)].map(match => match[1].replace(/^(\d+) (?:key\(s\)|chiave\/i)$/, '$1 keys'));
+const monos = html => [...html.matchAll(/<span class="mono[^"]*">([\s\S]*?)<\/span>/g)].map(match => match[1].replace(/^(\d+) (?:keys?|chiav[ei])$/, '$1 keys'));
 const factLinks = html => [...html.matchAll(/href="(\/library\/[^"]*)"/g)].map(match => match[1]);
 
 test('Inspector GET is Italian with the cookie, English by default, and routes/fields are unchanged', async () => {

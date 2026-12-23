@@ -17,7 +17,11 @@ test('empty collections report no findings and the page is read-only', async () 
   const html = await (await t.get('/health')).text();
   assert.match(html, /No findings/);
   assert.match(html, /<strong>Read-only\.<\/strong>/);
-  assert.match(html, /<details class="about-view"><summary>About this view<\/summary>[\s\S]*Lexical hints only/);
+  assert.match(html, /<details class="about-view"><summary>About these checks<\/summary>[\s\S]*Lexical hints only/);
+  assert.match(html, /<details class="report-section"><summary>Checks with no findings \(6\)<\/summary><dl class="meta">/);
+  assert.doesNotMatch(html, /<details[^>]*\bopen\b[^>]*><summary>Checks with no findings/);
+  const beforeReports = html.split('<article class="panel"')[0];
+  assert.equal([...beforeReports.matchAll(/<div class="notice\b[^>]*>(?!<p><strong>Owner view\.<\/strong>)/g)].length, 1, 'at most one grey notice of Health precedes the reports');
   assert.doesNotMatch(html, /<form method="post" action="\/(?!close|language)/);
   assert.match(html, /aria-current="page">Health/);
   assert.match(html, /name="stale_days"[^>]*value="180"/);
@@ -34,7 +38,7 @@ test('findings match diagnoseCollection and link to the facts', async () => {
   await save('future.fact', 'Starts later', { valid_from: '2099-01-01' });
   const [report] = await runDoctor(t.db, owner, ['shared']);
   const html = await (await t.get('/health?collection=shared')).text();
-  assert.match(html, new RegExp(`${report.facts_checked} fact\\(s\\) checked`));
+  assert.match(html, new RegExp(`${report.facts_checked} ${report.facts_checked === 1 ? 'fact' : 'facts'} checked`));
   assert.match(html, /<section class="report-section" aria-labelledby="dup-shared">/);
   assert.match(html, new RegExp(`Duplicates \\(${report.summary.duplicates}\\)`));
   assert.match(html, new RegExp(`Possible conflicts \\(${report.summary.possible_conflicts}\\)`));

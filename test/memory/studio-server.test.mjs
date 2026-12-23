@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { openLocalDb } from '../../local/db.mjs';
 import { createStudioApp, startStudioServer } from '../../local/studio-server.mjs';
 import { studioCsp } from '../../local/web-security.mjs';
-import { noticeUrl, noticeFrom } from '../../local/studio/layout.mjs';
+import { noticeUrl, noticeFrom, validReturnTo } from '../../local/studio/layout.mjs';
 import { createRouter } from '../../local/studio/router.mjs';
 
 const ORIGIN = 'http://127.0.0.1:43210';
@@ -246,9 +246,15 @@ test('notice codes come from an allowlist with integer counts and validated fact
   const itParsed = noticeFrom(new URLSearchParams('notice=saved&fact_collection=shared&fact_id=fact.one'), 'it');
   assert.deepEqual(itParsed, { text: 'Fatto salvato.', fact: { collection: 'shared', id: 'fact.one' } });
 
+  // Rejected notice allows validated fact ref as plain text (no link).
+  assert.equal(noticeUrl('/inbox', 'rejected', {}, { collection: 'shared', id: 'fact.one' }), '/inbox?notice=rejected&fact_collection=shared&fact_id=fact.one');
+  assert.deepEqual(noticeFrom(new URLSearchParams('notice=rejected&fact_collection=shared&fact_id=fact.one')), { text: 'Proposal rejected.', fact: { collection: 'shared', id: 'fact.one' }, plainFact: true });
+  assert.deepEqual(noticeFrom(new URLSearchParams('notice=rejected&fact_collection=shared&fact_id=fact.one'), 'it'), { text: 'Proposta rifiutata.', fact: { collection: 'shared', id: 'fact.one' }, plainFact: true });
+  assert.equal(noticeFrom(new URLSearchParams('notice=rejected&fact_collection=shared&fact_id=<script>')), 'Proposal rejected.');
+
   // Disallowed code ignores fact ref in both noticeUrl and noticeFrom.
-  assert.equal(noticeUrl('/inbox', 'rejected', {}, { collection: 'shared', id: 'fact.one' }), '/inbox?notice=rejected');
-  assert.equal(noticeFrom(new URLSearchParams('notice=rejected&fact_collection=shared&fact_id=fact.one')), 'Proposal rejected.');
+  assert.equal(noticeUrl('/inbox', 'already_handled', {}, { collection: 'shared', id: 'fact.one' }), '/inbox?notice=already_handled');
+  assert.equal(noticeFrom(new URLSearchParams('notice=already_handled&fact_collection=shared&fact_id=fact.one')), 'That proposal was already handled.');
 
   // Invalid, HTML-like, path-like, missing-half and repeated identifiers fall back to the plain message.
   for (const bad of [
@@ -274,9 +280,61 @@ test('notice codes come from an allowlist with integer counts and validated fact
   const cookie = await session();
   const rendered = await (await req('/?notice=saved&fact_collection=shared&fact_id=fact.one', { headers: { cookie } })).text();
   assert.match(rendered, /<p class="notice" role="status">Fact saved\. <a href="\/library\/fact\/shared\/fact\.one">fact\.one<\/a><\/p>/);
+  const rejRendered = await (await req('/?notice=rejected&fact_collection=shared&fact_id=fact.one', { headers: { cookie } })).text();
+  assert.match(rejRendered, /<p class="notice" role="status">Proposal rejected\. fact\.one<\/p>/);
+  assert.doesNotMatch(rejRendered, /href="\/library\/fact\/shared\/fact\.one"/);
   const badRendered = await (await req('/?notice=saved&fact_collection=shared&fact_id=%3Cscript%3E', { headers: { cookie } })).text();
   assert.match(badRendered, /<p class="notice" role="status">Fact saved\.<\/p>/);
   assert.doesNotMatch(badRendered, /<script>|\/library\/fact\//);
+
+  // Pluralized imported and reindexed notices.
+  assert.equal(noticeFrom(new URLSearchParams('notice=imported&proposed=1&already_known=0&skipped=0')), '1 proposal created, 0 already known, 0 skipped. Nothing is saved until you approve it.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=imported&proposed=2&already_known=1&skipped=0')), '2 proposals created, 1 already known, 0 skipped. Nothing is saved until you approve it.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=imported&proposed=1&already_known=0&skipped=0'), 'it'), '1 proposta creata, 0 già note, 0 saltate. Nulla viene salvato finché non lo approvi.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=imported&proposed=2&already_known=1&skipped=0'), 'it'), '2 proposte create, 1 già note, 0 saltate. Nulla viene salvato finché non lo approvi.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=reindexed&indexed=1')), 'Reindexed 1 fact.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=reindexed&indexed=3')), 'Reindexed 3 facts.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=reindexed&indexed=1'), 'it'), 'Reindicizzato 1 fatto.');
+  assert.equal(noticeFrom(new URLSearchParams('notice=reindexed&indexed=3'), 'it'), 'Reindicizzati 3 fatti.');
+});
+
+test('POST /language accepts only NAV paths or strictly validated fact paths rebuilt via factHref', async () => {
+  const cookie = await session();
+  // Valid NAV path.
+  const navOk = await post('/language', cookie, { language: 'it', return_to: '/inbox' });
+  assert.equal(navOk.status, 303);
+  assert.equal(navOk.headers.get('location'), '/inbox');
+  // Valid fact path rebuilt via factHref.
+  const factOk = await post('/language', cookie, { language: 'en', return_to: '/library/fact/shared/fact.one_2:3-4' });
+  assert.equal(factOk.status, 303);
+  assert.equal(factOk.headers.get('location'), '/library/fact/shared/fact.one_2%3A3-4');
+  assert.equal(validReturnTo('/library/fact/shared/fact.one_2%3A3-4'), '/library/fact/shared/fact.one_2%3A3-4');
+  // Reject external URLs, //host, encoded slashes, backslashes and other paths.
+  for (const bad of [
+    'https://evil.example',
+    'http://127.0.0.1:43210/inbox',
+    '//evil.example/inbox',
+    '//127.0.0.1/library/fact/shared/ok',
+    '/library/fact/shared/a%2Fb',
+    '/library/fact/shared/a%252Fb',
+    '/library/fact/sh%2Fared/ok',
+    '/library/fact/shared/a\\b',
+    '/library/fact/shared/a%5Cb',
+    '/library/fact/shared/ok?extra=1',
+    '/library/fact/shared/ok#frag',
+    '/library/fact/shared',
+    '/library/fact/shared/a/b',
+    '/library/fact/.bad/ok',
+    '/library/fact/shared/..',
+    '/inbox?collection=shared',
+    '/restore',
+    '/settings/export',
+    ''
+  ]) {
+    assert.equal(validReturnTo(bad), null, bad);
+    const res = await post('/language', cookie, { language: 'it', return_to: bad });
+    assert.equal(res.status, 400, bad);
+  }
 });
 
 test('navigation shows waiting proposal count, caps at 99+, hides on zero/error, and localizes header wording', async () => {
@@ -363,8 +421,27 @@ test('POST /close runs the close callback after authentication and CSRF only', a
   assert.equal(closed, 0);
   const ok = await send({ cookie, origin: ORIGIN });
   assert.equal(ok.status, 200);
-  assert.match(await ok.text(), /Studio closed/);
+  const okHtml = await ok.text();
+  assert.match(okHtml, /<html lang="en">/);
+  assert.match(okHtml, /Studio closed/);
+  assert.match(okHtml, /The local Studio server is stopping\. You can close this tab\./);
   assert.equal(closed, 1);
+
+  let closedIt = 0;
+  const closingIt = createStudioApp(db, { origin: ORIGIN, explicitCollections: ['shared'], mountPages: [probe], onClose: () => { closedIt++; } });
+  const openIt = await closingIt(new Request(`${ORIGIN}/open/${closingIt.bootToken}`));
+  const cookieIt = openIt.headers.get('set-cookie').split(';')[0];
+  const resIt = await closingIt(new Request(`${ORIGIN}/close`, {
+    method: 'POST',
+    headers: { cookie: `${cookieIt}; sm_studio_language=it`, origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+    body: `csrf=${closingIt.csrf}`
+  }));
+  assert.equal(resIt.status, 200);
+  const itHtml = await resIt.text();
+  assert.match(itHtml, /<html lang="it">/);
+  assert.match(itHtml, /Studio chiuso/);
+  assert.match(itHtml, /Il server locale di Studio si sta arrestando\. Puoi chiudere questa scheda\./);
+  assert.equal(closedIt, 1);
 });
 
 test('the shell and error paths never write to the database', async () => {

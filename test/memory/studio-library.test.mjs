@@ -43,8 +43,8 @@ test('create, read, update and history end to end', async () => {
   const after = await (await t.get('/library/fact/shared/garden.tomatoes')).text();
   assert.match(after, /Version 2 of 2/);
   assert.ok(after.indexOf('<pre class="proposed-text">Tomatoes are planted in April.</pre>') < after.indexOf('<dl class="meta">'), 'current text appears before metadata');
-  assert.ok(after.indexOf('<h2>History</h2>') < after.indexOf('<summary>Time-travel (as_of)</summary>'), 'history appears before time-travel');
-  assert.ok(after.indexOf('<summary>Time-travel (as_of)</summary>') < after.indexOf('<h2 id="edit-h">Edit</h2>'), 'time-travel appears before edit');
+  assert.ok(after.indexOf('<h2>History</h2>') < after.indexOf('<summary>Time travel</summary>'), 'history appears before time travel');
+  assert.ok(after.indexOf('<summary>Time travel</summary>') < after.indexOf('<h2 id="edit-h">Edit</h2>'), 'time travel appears before edit');
   assert.ok(after.indexOf('<h2 id="edit-h">Edit</h2>') < after.indexOf('<h2 id="danger-h">Delete or erase</h2>'), 'edit appears before delete');
   assert.ok(after.indexOf('Version 2') < after.indexOf('Version 1'), 'history is newest first');
   assert.match(after, /<span class="status-pill">saved<\/span>/);
@@ -248,4 +248,45 @@ test('Italian library has_more message uses collezione instead of collection', a
   const html = await (await t.get('/library?collection=shared', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
   assert.match(html, /Restringi per collezione o con la ricerca\./);
   assert.doesNotMatch(html, /Restringi per collection/);
+});
+
+test('fact history marks added words with <ins> against previous version, caps at 20 newest, and never shows deleted text', async () => {
+  await create({ fact_id: 'hist.diff', content: 'The quick brown fox jumps over the lazy dog.' });
+  await t.post('/library/save', { collection: 'shared', fact_id: 'hist.diff', expected_version: '1', content: 'The quick brown fox leaps over the lazy dog.', source: 'owner note' });
+  await t.post('/library/save', { collection: 'shared', fact_id: 'hist.diff', expected_version: '2', content: 'alpha beta gamma delta epsilon zeta', source: 'owner note' });
+  const html = await (await t.get('/library/fact/shared/hist.diff')).text();
+  const historyPart = html.slice(html.indexOf('<ol class="history"'), html.indexOf('</ol>'));
+  // Version 2 added "leaps" relative to version 1.
+  assert.match(historyPart, /Version 2[\s\S]*?<pre>The quick brown fox <ins>leaps<\/ins> over the lazy dog\.<\/pre>/);
+  // Version 1 has no previous version -> plain text.
+  assert.match(historyPart, /Version 1[\s\S]*?<pre>The quick brown fox jumps over the lazy dog\.<\/pre>/);
+  // Version 3 has low overlap with v2 -> wordDiff returns null -> plain text.
+  assert.match(historyPart, /Version 3[\s\S]*?<pre>alpha beta gamma delta epsilon zeta<\/pre>/);
+  // No <del> tags inside history.
+  assert.doesNotMatch(historyPart, /<del>/);
+
+  // Over 20 versions: 21st oldest (v2) is NOT diffed against v1; newest 20 (v3..v22) ARE.
+  let prev = 'Base sentence one two three four five six v0';
+  await create({ fact_id: 'hist.cap', content: prev });
+  for (let v = 2; v <= 22; v++) {
+    const next = `Base sentence one two three four five six v${v}`;
+    await t.post('/library/save', { collection: 'shared', fact_id: 'hist.cap', expected_version: String(v - 1), content: next, source: 'owner note' });
+  }
+  const capHtml = await (await t.get('/library/fact/shared/hist.cap')).text();
+  const capHist = capHtml.slice(capHtml.indexOf('<ol class="history"'), capHtml.indexOf('</ol>'));
+  assert.match(capHist, /<h3>Version 22<\/h3>[\s\S]*?<ins>v22<\/ins>/);
+  assert.match(capHist, /<h3>Version 3<\/h3>[\s\S]*?<ins>v3<\/ins>/);
+  assert.match(capHist, /<h3>Version 2<\/h3>[\s\S]*?<pre>Base sentence one two three four five six v2<\/pre>/);
+  assert.doesNotMatch(capHist, /<h3>Version 2<\/h3>[\s\S]*?<ins>/);
+
+  // Deleted fact never exposes text or diff.
+  await t.post('/library/delete', { collection: 'shared', fact_id: 'hist.diff', expected_version: '3', confirm: 'delete' });
+  const delHtml = await (await t.get('/library/fact/shared/hist.diff')).text();
+  assert.doesNotMatch(delHtml, /quick brown fox|leaps|alpha beta|<ins>|<del>/);
+});
+
+test('fact page language switcher form sets return_to to the exact fact path', async () => {
+  await create({ fact_id: 'lang.fact:1' });
+  const html = await (await t.get('/library/fact/shared/lang.fact%3A1')).text();
+  assert.match(html, /action="\/language" class="language-picker"><input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="return_to" value="\/library\/fact\/shared\/lang\.fact%3A1">/);
 });

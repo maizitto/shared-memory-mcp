@@ -1,6 +1,6 @@
 /** Shared Studio shell: skip link, landmarks, ten-item navigation (five primary, five under Advanced), notices, help dialog. Server-rendered HTML. */
 import { esc, hidden } from './http.mjs';
-import { factHref } from './components.mjs';
+import { factHref, plural } from './components.mjs';
 import { identifier } from '../../src/memory/ledger.mjs';
 
 /**
@@ -38,8 +38,8 @@ const NOTICES_IT = {
   rejected: () => 'Proposta rifiutata.',
   already_handled: () => 'Quella proposta è già stata gestita.',
   bulk: n => `Salvate ${n.written}, approvate ma non scritte ${n.approved_not_written}, saltate ${n.skipped}.`,
-  imported: n => `${n.proposed} proposta/e creata/e, ${n.already_known} già note, ${n.skipped} saltate. Nulla viene salvato finché non lo approvi.`,
-  reindexed: n => `Reindicizzati ${n.indexed} fatto/i.`
+  imported: n => `${plural(n.proposed, 'proposta creata', 'proposte create')}, ${n.already_known} già note, ${n.skipped} saltate. Nulla viene salvato finché non lo approvi.`,
+  reindexed: n => (n.indexed === 1 ? 'Reindicizzato 1 fatto.' : `Reindicizzati ${n.indexed} fatti.`)
 };
 const NOTICES = {
   saved: () => 'Fact saved.',
@@ -55,28 +55,50 @@ const NOTICES = {
   rejected: () => 'Proposal rejected.',
   already_handled: () => 'That proposal was already handled.',
   bulk: n => `Saved ${n.written}, approved but not written ${n.approved_not_written}, skipped ${n.skipped}.`,
-  imported: n => `${n.proposed} proposal(s) created, ${n.already_known} already known, ${n.skipped} skipped. Nothing is saved until you approve it.`,
-  reindexed: n => `Reindexed ${n.indexed} fact(s).`
+  imported: n => `${plural(n.proposed, 'proposal', 'proposals')} created, ${n.already_known} already known, ${n.skipped} skipped. Nothing is saved until you approve it.`,
+  reindexed: n => `Reindexed ${plural(n.indexed, 'fact', 'facts')}.`
 };
 const COUNTS = { bulk: ['written', 'approved_not_written', 'skipped'], imported: ['proposed', 'already_known', 'skipped'], reindexed: ['indexed'] };
 const FACT_LINK_CODES = new Set(['saved', 'saved_unsigned', 'deleted', 'deleted_unsigned', 'approved', 'approved_unsigned', 'edited']);
+const FACT_TEXT_CODES = new Set(['rejected']);
+const FACT_REF_CODES = new Set([...FACT_LINK_CODES, ...FACT_TEXT_CODES]);
+const NAV_PATHS = new Set(NAV.map(item => item.href));
+const FACT_PATH = /^\/library\/fact\/([^/\\]+)\/([^/\\]+)$/;
 const validFactRef = fact => {
   if (!fact || typeof fact !== 'object') return null;
   try { return { collection: identifier(fact.collection), id: identifier(fact.id) }; } catch { return null; }
 };
 
+/** Validate and rebuild a safe redirect target for /language: only NAV paths or strict fact paths rebuilt with factHref. */
+export function validReturnTo(destination) {
+  if (typeof destination !== 'string') return null;
+  if (NAV_PATHS.has(destination)) return destination;
+  if (!destination.startsWith('/library/fact/') || destination.includes('\\') || destination.includes('?') || destination.includes('#')) return null;
+  const match = FACT_PATH.exec(destination);
+  if (!match) return null;
+  let rawCollection, rawId;
+  try {
+    rawCollection = decodeURIComponent(match[1]);
+    rawId = decodeURIComponent(match[2]);
+  } catch { return null; }
+  if (/[/\\]/.test(rawCollection) || /[/\\]/.test(rawId)) return null;
+  try {
+    return factHref(identifier(rawCollection), identifier(rawId));
+  } catch { return null; }
+}
+
 /** Build a fixed-path URL carrying an allowlisted notice code, integer counts, and (for allowlisted codes) validated fact identifiers. */
 export function noticeUrl(path, code, counts = {}, fact = null) {
   const params = new URLSearchParams({ notice: code });
   for (const key of COUNTS[code] ?? []) params.set(key, String(Math.max(0, Math.min(999999, Number(counts[key]) || 0))));
-  const ref = FACT_LINK_CODES.has(code) ? validFactRef(fact) : null;
+  const ref = FACT_REF_CODES.has(code) ? validFactRef(fact) : null;
   if (ref) {
     params.set('fact_collection', ref.collection);
     params.set('fact_id', ref.id);
   }
   return `${path}?${params}`;
 }
-/** URLSearchParams -> text, { text, fact: { collection, id } }, or null. Unknown codes, non-integer counts and invalid identifiers are ignored. */
+/** URLSearchParams -> text, { text, fact: { collection, id }, plainFact? }, or null. Unknown codes, non-integer counts and invalid identifiers are ignored. */
 export function noticeFrom(searchParams, language = 'en') {
   const code = searchParams.get('notice');
   if (!code || !Object.hasOwn(NOTICES, code)) return null;
@@ -86,12 +108,12 @@ export function noticeFrom(searchParams, language = 'en') {
     counts[key] = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
   }
   const message = (language === 'it' ? NOTICES_IT : NOTICES)[code](counts);
-  if (FACT_LINK_CODES.has(code)) {
+  if (FACT_REF_CODES.has(code)) {
     const cols = searchParams.getAll('fact_collection');
     const ids = searchParams.getAll('fact_id');
     if (cols.length === 1 && ids.length === 1) {
       const ref = validFactRef({ collection: cols[0], id: ids[0] });
-      if (ref) return { text: message, fact: ref };
+      if (ref) return FACT_LINK_CODES.has(code) ? { text: message, fact: ref } : { text: message, fact: ref, plainFact: true };
     }
   }
   return message;
@@ -103,7 +125,9 @@ const notice = ({ text, error }) => {
   if (typeof text === 'object') {
     const label = text.lang ? `<span lang="${esc(text.lang)}">${esc(text.text)}</span>` : esc(text.text);
     const ref = text.fact ? validFactRef(text.fact) : null;
-    body = ref ? `${label} <a href="${esc(factHref(ref.collection, ref.id))}">${esc(ref.id)}</a>` : label;
+    body = ref
+      ? (text.plainFact ? `${label} ${esc(ref.id)}` : `${label} <a href="${esc(factHref(ref.collection, ref.id))}">${esc(ref.id)}</a>`)
+      : label;
   } else {
     body = esc(text);
   }
@@ -117,10 +141,12 @@ export const languageFromValue = value => value === 'it' ? 'it' : 'en';
 /** Cookie value -> allowlisted theme, System by default. */
 export const themeFromValue = value => (value === 'light' || value === 'dark' ? value : 'system');
 
-export function renderPage({ title, section, csrf, index, heading, headingIsId = false, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en', inboxCount = null }) {
+export function renderPage({ title, section, csrf, index, heading, headingIsId = false, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en', inboxCount = null, returnTo = null }) {
   language = languageFromValue(language);
   const it = language === 'it';
   const currentTheme = themeFromValue(theme);
+  const defaultReturnTo = section === 'overview' ? '/' : NAV.find(item => item.id === section)?.href ?? '/';
+  const safeReturnTo = validReturnTo(returnTo) ?? defaultReturnTo;
   const navBadge = item => {
     if (item.id !== 'inbox') return '';
     const n = Number.isInteger(inboxCount) && inboxCount > 0 ? inboxCount : 0;
@@ -159,7 +185,7 @@ export function renderPage({ title, section, csrf, index, heading, headingIsId =
       <label class="visually-hidden" for="theme-select">${it ? 'Tema' : 'Theme'}</label>
       <span class="select-wrap"><select id="theme-select" data-theme-select>${themeOptions}</select><svg class="select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5"/></svg></span>
     </div>
-    <form method="post" action="/language" class="language-picker">${hidden({ csrf, return_to: section === 'overview' ? '/' : NAV.find(item => item.id === section)?.href ?? '/' })}<label class="visually-hidden" for="language-select">${language === 'it' ? 'Lingua' : 'Language'}</label><span class="select-wrap"><select id="language-select" name="language"><option value="en"${language === 'en' ? ' selected' : ''}>English</option><option value="it"${language === 'it' ? ' selected' : ''}>Italiano</option></select><svg class="select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5"/></svg></span><button class="button button-outline button-small">${language === 'it' ? 'Applica' : 'Apply'}</button></form>
+    <form method="post" action="/language" class="language-picker">${hidden({ csrf, return_to: safeReturnTo })}<label class="visually-hidden" for="language-select">${language === 'it' ? 'Lingua' : 'Language'}</label><span class="select-wrap"><select id="language-select" name="language"><option value="en"${language === 'en' ? ' selected' : ''}>English</option><option value="it"${language === 'it' ? ' selected' : ''}>Italiano</option></select><svg class="select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5"/></svg></span><button class="button button-outline button-small">${language === 'it' ? 'Applica' : 'Apply'}</button></form>
     <button type="button" class="button button-outline button-small" data-open-help aria-haspopup="dialog">${language === 'it' ? 'Scorciatoie' : 'Shortcuts'} <kbd>?</kbd></button>
     ${lockable ? `<form method="post" action="/lock">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Blocca la firma' : 'Block signing'}</button></form>` : ''}
     ${nativeWrapper ? '' : `<form method="post" action="/close">${hidden({ csrf })}<button class="button button-outline button-small">${it ? 'Fatto (chiudi il server)' : 'Done (close server)'}</button></form>`}

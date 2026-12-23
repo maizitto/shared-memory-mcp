@@ -268,12 +268,12 @@ test('Studio Library detail shows Links & evidence and a read-only time-travel p
     assert.match(html, /file exists/);
     assert.match(html, /fact version/);
     assertNoRawXss(assert, html);
-    assert.match(html, /<details class="panel"><summary>Time-travel \(as_of\)<\/summary>/);
+    assert.match(html, /<details class="panel"><summary>Time travel<\/summary>/);
     assert.match(html, /<form class="filters" method="get" action="\/library\/fact\/shared\/garden\.beds"/);
 
     const now = new Date().toISOString();
     const found = await (await t.get(`/library/fact/shared/garden.beds?valid_at=${encodeURIComponent(now)}`)).text();
-    assert.match(found, /<details class="panel" open><summary>Time-travel/);
+    assert.match(found, /<details class="panel" open><summary>Time travel/);
     assert.match(found, /<strong>Version 1<\/strong> was valid at/);
     assert.match(found, /Fictional raised beds are built from larch\./);
 

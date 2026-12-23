@@ -110,7 +110,7 @@ test('a proposal that cannot be applied is flagged and cannot be approved or edi
   await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'moving', content: 'v2', expected_version: 1 });
   const html = await (await t.get('/inbox')).text();
   assert.match(html, /cannot apply/);
-  assert.match(html, /starts from version 1, but the current version is 2/);
+  assert.match(html, /Starts from version 1, but the current version is 2\. Reject it and ask the assistant to propose it again\./);
   assert.doesNotMatch(html, /action="\/inbox\/approve"/);
   assert.doesNotMatch(html, /Approve the/);
   assert.equal((await approve(p)).status, 409);
@@ -401,4 +401,211 @@ test('inboxApprove and inboxEdit expose non-enumerable fact metadata for tracing
   const rb = await inboxEdit(t.db, owner, { collection: 'shared', proposal_id: b.proposal_id, expected_digest: b.digest, content: 'After edit' });
   assert.deepEqual(rb, { ok: true, outcome: 'edited' });
   assert.deepEqual(rb.fact, { collection: 'shared', id: 'trace.edit' });
+});
+
+test('approving a deletion redirects with deleted/deleted_unsigned notice and fact link; inboxApprove carries non-enumerable operation', async () => {
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.notice', content: 'To be deleted.', expected_version: 0 });
+  const p = await t.call('propose_fact', { collection: 'shared', fact_id: 'del.notice', operation: 'delete', expected_version: 1 });
+  const res = await approve(p);
+  assert.equal(res.status, 303);
+  const url = location(res);
+  assert.equal(url.pathname, '/inbox');
+  assert.equal(url.searchParams.get('notice'), 'deleted');
+  assert.equal(url.searchParams.get('fact_collection'), 'shared');
+  assert.equal(url.searchParams.get('fact_id'), 'del.notice');
+  const page = await (await t.get(url.pathname + url.search)).text();
+  assert.match(page, /Fact marked as deleted\. Its ID can never be reused\. <a href="\/library\/fact\/shared\/del\.notice">del\.notice<\/a>/);
+
+  // Direct action exposes non-enumerable operation for both put and delete.
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.op', content: 'Another.', expected_version: 0 });
+  const pd = await t.call('propose_fact', { collection: 'shared', fact_id: 'del.op', operation: 'delete', expected_version: 1 });
+  const rd = await inboxApprove(t.db, owner, { collection: 'shared', proposal_id: pd.proposal_id, expected_digest: pd.digest });
+  assert.deepEqual(rd, { ok: true, outcome: 'saved' });
+  assert.equal(rd.operation, 'delete');
+  assert.equal(Object.getOwnPropertyDescriptor(rd, 'operation')?.enumerable, false);
+  const pp = await t.propose('put.op', 'Hello');
+  const rp = await inboxApprove(t.db, owner, { collection: 'shared', proposal_id: pp.proposal_id, expected_digest: pp.digest });
+  assert.equal(rp.operation, 'put');
+  assert.equal(Object.getOwnPropertyDescriptor(rp, 'operation')?.enumerable, false);
+
+  // Unsigned deletion uses deleted_unsigned with the fact link.
+  const routes = new Map();
+  inbox.mount({ get: (p2, h) => routes.set(`GET ${p2}`, h), post: (p2, h) => routes.set(`POST ${p2}`, h) }, {
+    language: 'en', csrf: 'csrf-tok', presenceOnly: false, db: t.db, errors,
+    principal: async () => ownerPrincipal({ collections: ['shared'] }),
+    actions: {
+      inboxApprove: async () => {
+        const out = { ok: true, outcome: 'saved', signing_warning: 'unsigned' };
+        Object.defineProperty(out, 'fact', { value: { collection: 'shared', id: 'del.unsigned' }, enumerable: false });
+        Object.defineProperty(out, 'operation', { value: 'delete', enumerable: false });
+        return out;
+      }
+    },
+    render: (opts, init = {}) => ({ ...opts, status: init.status ?? 200 })
+  });
+  const unsignedRes = await routes.get('POST /inbox/approve')({ form: new URLSearchParams({ collection: 'shared', proposal_id: 'p1', expected_digest: 'a'.repeat(64) }) });
+  assert.equal(unsignedRes.status, 303);
+  assert.equal(unsignedRes.headers.get('location'), '/inbox?notice=deleted_unsigned&fact_collection=shared&fact_id=del.unsigned');
+});
+
+test('reject notice names the fact as plain text, not a link, in both languages', async () => {
+  const p = await t.propose('rej.plain', 'To be rejected');
+  const res = await t.post('/inbox/reject', { collection: 'shared', proposal_id: p.proposal_id });
+  assert.equal(res.status, 303);
+  const url = location(res);
+  assert.equal(url.searchParams.get('notice'), 'rejected');
+  assert.equal(url.searchParams.get('fact_collection'), 'shared');
+  assert.equal(url.searchParams.get('fact_id'), 'rej.plain');
+  const en = await (await t.get(url.pathname + url.search)).text();
+  assert.match(en, /<p class="notice" role="status">Proposal rejected\. rej\.plain<\/p>/);
+  assert.doesNotMatch(en, /href="\/library\/fact\/shared\/rej\.plain"/);
+  const it = await (await t.get(url.pathname + url.search, { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(it, /<p class="notice" role="status">Proposta rifiutata\. rej\.plain<\/p>/);
+  assert.doesNotMatch(it, /href="\/library\/fact\/shared\/rej\.plain"/);
+});
+
+test('Inbox collection filter is preserved through approve, edit, reject, approve-all and Back to Inbox, and ignores invalid values', async () => {
+  const a = await t.call('propose_fact', { collection: 'aurora', fact_id: 'au.keep1', operation: 'put', expected_version: 0, content: 'One', source: 's' });
+  const b = await t.call('propose_fact', { collection: 'aurora', fact_id: 'au.keep2', operation: 'put', expected_version: 0, content: 'Two', source: 's' });
+  const c = await t.call('propose_fact', { collection: 'aurora', fact_id: 'au.keep3', operation: 'put', expected_version: 0, content: 'Three', source: 's' });
+  await t.propose('sh.other', 'Shared proposal');
+  const filtered = await (await t.get('/inbox?collection=aurora')).text();
+  assert.match(filtered, /name="return_collection" value="aurora"/);
+  // Check approve-all carries return_collection separate from collection.
+  assert.match(filtered, /action="\/inbox\/approve-all"><input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="collection" value="aurora"><input type="hidden" name="return_collection" value="aurora">/);
+
+  // Approve keeps filter.
+  const rApp = await t.post('/inbox/approve', { collection: 'aurora', proposal_id: a.proposal_id, expected_digest: a.digest, return_collection: 'aurora' });
+  assert.equal(location(rApp).searchParams.get('collection'), 'aurora');
+  // Edit keeps filter.
+  const rEdit = await t.post('/inbox/edit', { collection: 'aurora', proposal_id: b.proposal_id, expected_digest: b.digest, content: 'Two edited', return_collection: 'aurora' });
+  assert.equal(location(rEdit).searchParams.get('collection'), 'aurora');
+  // Reject keeps filter.
+  const rRej = await t.post('/inbox/reject', { collection: 'aurora', proposal_id: c.proposal_id, return_collection: 'aurora' });
+  assert.equal(location(rRej).searchParams.get('collection'), 'aurora');
+  // Failed action "Back to Inbox" link keeps filter.
+  const rFail = await t.post('/inbox/approve', { collection: 'aurora', proposal_id: a.proposal_id, expected_digest: '0'.repeat(64), return_collection: 'aurora' });
+  assert.equal(rFail.status, 409);
+  assert.match(await rFail.text(), /<a class="button button-outline" href="\/inbox\?collection=aurora">Back to Inbox<\/a>/);
+  // Failed edit retry form also keeps return_collection.
+  const d = await t.call('propose_fact', { collection: 'aurora', fact_id: 'au.keep4', operation: 'put', expected_version: 0, content: 'Four', source: 's' });
+  const rInv = await t.post('/inbox/edit', { collection: 'aurora', proposal_id: d.proposal_id, expected_digest: d.digest, content: '   ', return_collection: 'aurora' });
+  assert.equal(rInv.status, 400);
+  const invHtml = await rInv.text();
+  assert.match(invHtml, /name="return_collection" value="aurora"/);
+  assert.match(invHtml, /href="\/inbox\?collection=aurora">Back to Inbox<\/a>/);
+  // Approve-all keeps return_collection (even when different from the proposal's collection).
+  const e = await t.call('propose_fact', { collection: 'aurora', fact_id: 'au.keep5', operation: 'put', expected_version: 0, content: 'Five', source: 's' });
+  const rBulk = await t.post('/inbox/approve-all', { collection: 'aurora', return_collection: 'shared' }, { items: [`${d.proposal_id}:${d.digest}`, `${e.proposal_id}:${e.digest}`] });
+  assert.equal(location(rBulk).searchParams.get('collection'), 'shared');
+  // Invalid return_collection is ignored.
+  const f = await t.call('propose_fact', { collection: 'aurora', fact_id: 'au.keep6', operation: 'put', expected_version: 0, content: 'Six', source: 's' });
+  const rBad = await t.post('/inbox/reject', { collection: 'aurora', proposal_id: f.proposal_id, return_collection: 'nope' });
+  assert.equal(location(rBad).searchParams.get('collection'), null);
+});
+
+test('update cards show was:/prima: only for changed source, valid_from, expires_at and links', async () => {
+  await saveFactDirect(t.db, owner, {
+    collection: 'shared', fact_id: 'meta.changed', content: 'Old text.', expected_version: 0,
+    source: 'old <b>src</b>', valid_from: '2026-01-01T00:00:00.000Z', expires_at: '2027-01-01T00:00:00.000Z',
+    links: [{ type: 'depends_on', target_id: 'dep.a' }]
+  });
+  await t.call('propose_fact', {
+    collection: 'shared', fact_id: 'meta.changed', operation: 'put', expected_version: 1,
+    content: 'New text.', source: 'new src', valid_from: '2026-02-01T01:02:03Z', expires_at: null,
+    links: [{ type: 'supersedes', target_id: 'dep.b' }]
+  });
+  await saveFactDirect(t.db, owner, {
+    collection: 'shared', fact_id: 'meta.same', content: 'Same meta.', expected_version: 0,
+    source: 'same src', valid_from: '2026-01-01T00:00:00.000Z',
+    links: [{ type: 'depends_on', target_id: 'dep.a' }]
+  });
+  await t.call('propose_fact', {
+    collection: 'shared', fact_id: 'meta.same', operation: 'put', expected_version: 1,
+    content: 'Changed text only.', source: 'same src', valid_from: '2026-01-01T00:00:00.000Z',
+    links: [{ type: 'depends_on', target_id: 'dep.a' }]
+  });
+  await t.propose('meta.new', 'Brand new fact.');
+
+  const en = await (await t.get('/inbox')).text();
+  const it = await (await t.get('/inbox', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+
+  // New fact shows "new fact" / "nuovo fatto" instead of "from v0".
+  assert.match(en, /<dt>Version<\/dt><dd>new fact<\/dd>/);
+  assert.match(it, /<dt>Versione<\/dt><dd>nuovo fatto<\/dd>/);
+  assert.doesNotMatch(en, /from v0/);
+
+  // Changed card shows escaped old values and Links row.
+  const changedEn = en.slice(en.indexOf('meta.changed'), en.indexOf('meta.same'));
+  assert.match(changedEn, /new src <span class="muted small">\(was: old &#60;b&#62;src&#60;\/b&#62;\)<\/span>/);
+  assert.match(changedEn, /2026-02-01T01:02:03\.000Z<\/time> <span class="muted small">\(was: <time datetime="2026-01-01T00:00:00\.000Z">2026-01-01 00:00 UTC<\/time>\)<\/span>/);
+  assert.match(changedEn, /No expiry <span class="muted small">\(was: <time datetime="2027-01-01T00:00:00\.000Z">2027-01-01 00:00 UTC<\/time>\)<\/span>/);
+  assert.match(changedEn, /<dt>Links<\/dt><dd>supersedes -&gt; dep\.b <span class="muted small">\(was: depends_on -&gt; dep\.a\)<\/span><\/dd>/);
+
+  const changedIt = it.slice(it.indexOf('meta.changed'), it.indexOf('meta.same'));
+  assert.match(changedIt, /\(prima: old &#60;b&#62;src&#60;\/b&#62;\)/);
+  assert.match(changedIt, /Nessuna scadenza <span class="muted small">\(prima: /);
+  assert.match(changedIt, /<dt>Link<\/dt><dd>supersedes -&gt; dep\.b <span class="muted small">\(prima: depends_on -&gt; dep\.a\)<\/span><\/dd>/);
+
+  // Unchanged metadata card shows no was:/prima: and no Links row.
+  const sameEn = en.slice(en.indexOf('meta.same'), en.indexOf('meta.new'));
+  assert.doesNotMatch(sameEn, /\(was:/);
+  assert.doesNotMatch(sameEn, /<dt>Links<\/dt>/);
+});
+
+test('blocked cards localise all known listPending problem strings and mark unknown strings lang="en"', async () => {
+  const routes = new Map();
+  const base = {
+    collection: 'shared', digest: 'a'.repeat(64), creator: 'connection:test',
+    created_at_ms: Date.now(), expires_at_ms: Date.now() + 60000, current: null, suggestions: null,
+    command: { fact_id: 'blk.f', operation: 'put', expected_version: 1, content: 'x', source: 's', valid_from: '2026-01-01T00:00:00Z' }
+  };
+  const makePage = async (language, problem, operation = 'put') => {
+    routes.clear();
+    inbox.mount({ get: (p, h) => routes.set(`GET ${p}`, h), post: (p, h) => routes.set(`POST ${p}`, h) }, {
+      language, csrf: 'csrf-tok', presenceOnly: false, db: t.db, errors,
+      principal: async () => ownerPrincipal({ collections: ['shared'] }),
+      readModel: {
+        inboxModel: async () => ({
+          collections: ['shared'],
+          items: [{ ...base, id: 'p_blk', problem, command: { ...base.command, operation } }]
+        })
+      },
+      render: (opts, init = {}) => ({ ...opts, status: init.status ?? 200 })
+    });
+    return (await routes.get('GET /inbox')({ url: new URL('http://127.0.0.1:43210/inbox') })).body;
+  };
+
+  assert.match(await makePage('en', 'this ID was deleted and cannot be rewritten'), /This ID was deleted and cannot be rewritten\. Reject it\./);
+  assert.doesNotMatch(await makePage('en', 'this ID was deleted and cannot be rewritten'), /propose it again/);
+  assert.match(await makePage('it', 'this ID was deleted and cannot be rewritten'), /Questo ID è stato eliminato e non può essere riscritto\. Rifiutala\./);
+  assert.doesNotMatch(await makePage('it', 'this ID was deleted and cannot be rewritten'), /riproporla/);
+
+  assert.match(await makePage('en', 'starts from version 1, but the current version is 3'), /Starts from version 1, but the current version is 3\. Reject it and ask the assistant to propose it again\./);
+  assert.match(await makePage('it', 'starts from version 1, but the current version is 3'), /Parte dalla versione 1, ma la versione corrente è 3\. Rifiutala e chiedi all’assistente di riproporla\./);
+
+  assert.match(await makePage('en', 'there is no fact to delete', 'delete'), /There is no fact to delete\. Reject it and ask the assistant to propose it again\./);
+  assert.match(await makePage('it', 'there is no fact to delete', 'delete'), /Non esiste alcun fatto da eliminare\. Rifiutala e chiedi all’assistente di riproporla\./);
+
+  assert.match(await makePage('it', 'some unknown <b>problem</b>'), /<span lang="en">some unknown &#60;b&#62;problem&#60;\/b&#62;<\/span>/);
+});
+
+test('Inbox shows a compact jump nav only when more than 3 proposals are waiting, marking deletions', async () => {
+  await t.propose('jump.1', 'One');
+  await t.propose('jump.2', 'Two');
+  await t.propose('jump.3', 'Three');
+  const three = await (await t.get('/inbox')).text();
+  assert.doesNotMatch(three, /class="inbox-jump"/);
+
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'jump.del', content: 'Delete me.', expected_version: 0 });
+  const delP = await t.call('propose_fact', { collection: 'shared', fact_id: 'jump.del', operation: 'delete', expected_version: 1 });
+  const en = await (await t.get('/inbox')).text();
+  const it = await (await t.get('/inbox', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(en, /<h2>Waiting \(4\)<\/h2>\s*<nav class="inbox-jump" aria-label="Proposals waiting">/);
+  assert.match(en, new RegExp(`<a href="#p-${delP.proposal_id}-h">jump\\.del <span class="muted">\\(deletion\\)<\\/span><\\/a>`));
+  assert.match(it, /<h2>In attesa \(4\)<\/h2>\s*<nav class="inbox-jump" aria-label="Proposte in attesa">/);
+  assert.match(it, new RegExp(`<a href="#p-${delP.proposal_id}-h">jump\\.del <span class="muted">\\(eliminazione\\)<\\/span><\\/a>`));
+  // Bulk button stays at the end, after the last card.
+  assert.ok(en.lastIndexOf('class="inbox-jump"') < en.indexOf('action="/inbox/approve-all"'));
+  assert.ok(en.lastIndexOf('<article class="panel"') < en.indexOf('action="/inbox/approve-all"'));
 });

@@ -172,7 +172,7 @@ test('partial relation analysis is surfaced by Doctor and Studio Overview/Health
     assert.match(healthHtml, /Partial relation analysis\./);
     assert.match(healthHtml, /RELATION_RESULT_LIMIT/);
     assert.match(healthHtml, /incomplete; empty or short lists do not prove absence/);
-    assert.match(healthHtml, /1001 fact\(s\) checked/);
+    assert.match(healthHtml, /1001 facts checked/);
   } finally { await t.cleanup(); }
 });
 

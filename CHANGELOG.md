@@ -12,6 +12,10 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
 - A fact page shows when a proposal is waiting for that fact, Inbox cards link to the current fact, and the confirmation links to the saved fact.
 - The Inbox link in the navigation shows how many proposals are waiting.
 - Notices on Health, Activity, Inspector and Trust Center are shorter; the full text is under "About this view". Overview is shorter too.
+- Approving a deletion in Inbox now confirms that the fact was deleted; before, the message said that it was saved. Rejecting names the fact.
+- Update cards also show the previous source, validity dates and links when they change, and fact history marks the words added in each version.
+- Inbox keeps the collection filter after each action and lists the waiting proposals at the top when there are more than three.
+- Proposals that cannot be applied explain why and what to do, in English and Italian. The closing page is translated, and changing language on a fact page stays on that fact.
 - Clearer message for an invalid Library limit, and dates in the edit form are no longer cut off on medium screens.
 
 ## [1.2.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.2.0) — 2026-12-23

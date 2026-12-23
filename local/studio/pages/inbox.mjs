@@ -1,5 +1,5 @@
 /** Inbox: review proposals (approve, edit with digest, reject, approve what is shown) with advisory suggestions. */
-import { esc, englishText, hidden, text, factHref, link, pill, emptyState, metaList, preText, clip, timestamp, textArea, collectionSelect, knownCollection } from '../components.mjs';
+import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, diffPre, clip, timestamp, textArea, collectionSelect, knownCollection } from '../components.mjs';
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, many, redirect } from '../http.mjs';
 import { wordDiff } from '../read-model.mjs';
@@ -22,7 +22,40 @@ const MATCH_ADVICE_IT = {
   possible_conflict: 'Stesso argomento, ma può differire. Verifica quale sia corretto; approvando restano entrambi i fatti.'
 };
 const tr = language => (en, it) => (language === 'it' ? it : en);
-const diffPre = (segments, cls) => `<pre class="${esc(cls)}">${segments.map(s => (s.type === 'del' ? `<del>${text(s.text)}</del>` : s.type === 'add' ? `<ins>${text(s.text)}</ins>` : text(s.text))).join('')}</pre>`;
+const inboxBackHref = returnCollection => (returnCollection ? `/inbox?collection=${enc(returnCollection)}` : '/inbox');
+const inboxNoticeUrl = (code, counts = {}, fact = null, returnCollection = '') => {
+  const url = noticeUrl('/inbox', code, counts, fact);
+  return returnCollection ? `${url}&collection=${enc(returnCollection)}` : url;
+};
+const linksKey = links => {
+  const list = Array.isArray(links) ? links : [];
+  return JSON.stringify(list.map(l => [String(l?.type ?? ''), String(l?.target_id ?? '')]).sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])));
+};
+const formatLinks = (links, t) => {
+  const list = Array.isArray(links) ? links : [];
+  if (!list.length) return text(t('none', 'nessuno'));
+  return list.map(l => `${text(String(l?.type ?? ''))} -&gt; ${text(String(l?.target_id ?? ''))}`).join(', ');
+};
+function problemText(problem, t) {
+  const s = String(problem ?? '');
+  if (s === 'this ID was deleted and cannot be rewritten') {
+    return esc(t('This ID was deleted and cannot be rewritten. Reject it.', 'Questo ID è stato eliminato e non può essere riscritto. Rifiutala.'));
+  }
+  const versionMatch = /^starts from version (\d+), but the current version is (\d+)$/.exec(s);
+  if (versionMatch) {
+    return esc(t(
+      `Starts from version ${versionMatch[1]}, but the current version is ${versionMatch[2]}. Reject it and ask the assistant to propose it again.`,
+      `Parte dalla versione ${versionMatch[1]}, ma la versione corrente è ${versionMatch[2]}. Rifiutala e chiedi all’assistente di riproporla.`
+    ));
+  }
+  if (s === 'there is no fact to delete') {
+    return esc(t(
+      'There is no fact to delete. Reject it and ask the assistant to propose it again.',
+      'Non esiste alcun fatto da eliminare. Rifiutala e chiedi all’assistente di riproporla.'
+    ));
+  }
+  return englishText(s, t);
+}
 
 function suggestionsBlock(s, collection, t) {
   if (!s) return '';
@@ -60,16 +93,30 @@ function evidenceBlock(command, t) {
   return parts.length ? `<div class="evidence">${parts.join('')}</div>` : '';
 }
 
-function card(p, csrf, presenceOnly, t) {
+function card(p, csrf, presenceOnly, t, returnCollection = '') {
   const c = p.command, put = c.operation === 'put';
   const statusPill = p.problem ? pill(t('cannot apply', 'non applicabile'), 'blocked') : pill(t('pending', 'in attesa'), 'pending');
   const badge = put ? statusPill : `<span>${statusPill} ${pill(t('deletion', 'eliminazione'), 'danger')}</span>`;
+  const was = html => ` <span class="muted small">(${t('was', 'prima')}: ${html})</span>`;
+  const updating = put && Boolean(p.current);
+  const sourceChanged = updating && (p.current.source ?? null) !== (c.source ?? null);
+  const sourceValue = (c.source != null && c.source !== '' ? text(c.source) : text(t('none', 'nessuno')))
+    + (sourceChanged ? was(p.current.source != null && p.current.source !== '' ? text(p.current.source) : text(t('none', 'nessuno'))) : '');
+  const validFromChanged = updating && (p.current.valid_from ?? null) !== (c.valid_from ?? null);
+  const validFromValue = (c.valid_from != null && c.valid_from !== '' ? timestamp(c.valid_from, { exact: true }) : text(t('none', 'nessuno')))
+    + (validFromChanged ? was(p.current.valid_from != null && p.current.valid_from !== '' ? timestamp(p.current.valid_from, { exact: true }) : text(t('none', 'nessuno'))) : '');
+  const expiresChanged = updating && (p.current.expires_at ?? null) !== (c.expires_at ?? null);
+  const expiresValue = (c.expires_at != null && c.expires_at !== '' ? timestamp(c.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza')))
+    + (expiresChanged ? was(p.current.expires_at != null && p.current.expires_at !== '' ? timestamp(p.current.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))) : '');
+  const linksChanged = updating && linksKey(p.current.links) !== linksKey(c.links);
+  const versionLabel = put && c.expected_version === 0 ? t('new fact', 'nuovo fatto') : `${t('from', 'da')} v${esc(c.expected_version)}`;
   const meta = metaList([
-    put && [t('Source', 'Fonte'), text(c.source)],
+    put && [t('Source', 'Fonte'), sourceValue],
     [t('Proposed by', 'Proposto da'), text(p.creator)],
-    [t('Version', 'Versione'), `${t('from', 'da')} v${esc(c.expected_version)}`],
-    put && [t('Valid from', 'Valido dal'), timestamp(c.valid_from, { exact: true })],
-    put && [t('Valid until', 'Valido fino al'), c.expires_at != null ? timestamp(c.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))],
+    [t('Version', 'Versione'), versionLabel],
+    put && [t('Valid from', 'Valido dal'), validFromValue],
+    put && [t('Valid until', 'Valido fino al'), expiresValue],
+    linksChanged && [t('Links', 'Link'), `${formatLinks(c.links, t)}${was(formatLinks(p.current.links, t))}`],
     [t('Collection', 'Collezione'), text(p.collection)],
     [t('Review by', 'Da rivedere entro'), timestamp(new Date(p.expires_at_ms).toISOString())],
     ['Digest', `<span class="mono">${esc(p.digest.slice(0, 12))}</span>`]
@@ -91,11 +138,12 @@ function card(p, csrf, presenceOnly, t) {
   const id = `p-${esc(p.id)}`;
   const isUpdateOrDelete = !put || c.expected_version > 0;
   const heading = isUpdateOrDelete && p.current ? link(factHref(p.collection, c.fact_id), c.fact_id) : text(c.fact_id);
-  const reject = `<form method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button button-outline" aria-describedby="${id}-h">${t('Reject', 'Rifiuta')}</button></form>`;
+  const returnHidden = returnCollection ? { return_collection: returnCollection } : {};
+  const reject = `<form method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id, ...returnHidden })}<button class="button button-outline" aria-describedby="${id}-h">${t('Reject', 'Rifiuta')}</button></form>`;
   const controls = p.problem
-    ? `<p class="mono small">${text(p.problem)}</p><div class="actions">${reject}</div>`
-    : `<div class="actions"><form method="post" action="/inbox/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button ${put ? 'button-dark' : 'button-danger'}" aria-describedby="${id}-h">${put ? t('Approve and save', 'Approva e salva') : t('Approve deletion', 'Approva eliminazione')}</button></form>${reject}</div>
-       ${put && !presenceOnly ? `<details><summary>${t('Edit text before saving', 'Modifica il testo prima di salvare')}</summary><form method="post" action="/inbox/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}
+    ? `<p class="small">${problemText(p.problem, t)}</p><div class="actions">${reject}</div>`
+    : `<div class="actions"><form method="post" action="/inbox/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest, ...returnHidden })}<button class="button ${put ? 'button-dark' : 'button-danger'}" aria-describedby="${id}-h">${put ? t('Approve and save', 'Approva e salva') : t('Approve deletion', 'Approva eliminazione')}</button></form>${reject}</div>
+       ${put && !presenceOnly ? `<details><summary>${t('Edit text before saving', 'Modifica il testo prima di salvare')}</summary><form method="post" action="/inbox/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest, ...returnHidden })}
          ${textArea({ id: `${id}-content`, name: 'content', value: c.content, label: t('Edited text', 'Testo modificato'), rows: 5, maxlength: MAX_CONTENT, required: true })}
          <div class="actions"><button class="button button-dark">${t('Save edited fact', 'Salva il fatto modificato')}</button></div></form></details>` : ''}`;
   return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${heading}</h3>${badge}</div>${body}${suggestionsBlock(p.suggestions, p.collection, t)}${evidence}${meta}${controls}</article>`;
@@ -113,43 +161,61 @@ export function mount(router, deps) {
     const bulk = deps.presenceOnly ? '' : [...ready].filter(([, list]) => list.length > 1).map(([col, list]) => {
       const shown = list.slice(0, SHOWN_MAX);
       const label = t(`Approve the ${shown.length} shown in ${esc(col)}`, `Approva le ${shown.length} mostrate in ${esc(col)}`);
-      return `<form method="post" action="/inbox/approve-all">${hidden({ csrf: deps.csrf, collection: col })}${shown.map(p => `<input type="hidden" name="item" value="${esc(`${p.id}:${p.digest}`)}">`).join('')}
+      return `<form method="post" action="/inbox/approve-all">${hidden({ csrf: deps.csrf, collection: col, ...(collection ? { return_collection: collection } : {}) })}${shown.map(p => `<input type="hidden" name="item" value="${esc(`${p.id}:${p.digest}`)}">`).join('')}
         <button class="button button-outline">${label}</button></form>`;
     }).join('');
+    const jumpList = model.items.length > 3
+      ? `<nav class="inbox-jump" aria-label="${t('Proposals waiting', 'Proposte in attesa')}"><ul>${model.items.map(p => {
+        const id = `p-${esc(p.id)}-h`;
+        const isDeletion = p.command.operation !== 'put';
+        return `<li><a href="#${id}">${text(p.command.fact_id)}${isDeletion ? ` <span class="muted">(${t('deletion', 'eliminazione')})</span>` : ''}</a></li>`;
+      }).join('')}</ul></nav>`
+      : '';
     const filters = all.length > 1 ? `<form class="filters" method="get" action="/inbox" aria-label="${t('Filter proposals', 'Filtra le proposte')}">${collectionSelect({ language: deps.language, id: 'filter-collection', collections: all, selected: collection, all: true, label: t('Collection', 'Collezione') }).replace('name="filter-collection"', 'name="collection"')}<button class="button button-outline">${t('Filter', 'Filtra')}</button></form>` : '';
     const body = `${filters}
       <h2>${t('Waiting', 'In attesa')} (${model.items.length})</h2>
+      ${jumpList}
       ${deps.presenceOnly ? `<p class="muted small">${t('Presence confirmation is available for one unedited proposal at a time. Requests are not queued.', 'La conferma di presenza è disponibile per una sola proposta non modificata alla volta. Le richieste non vengono messe in coda.')}</p>` : ''}
-      ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t)).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
+      ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t, collection)).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
       ${bulk ? `<h2>${hasDeletions ? t('Approve all except deletions', 'Approva tutto tranne le eliminazioni') : t('Approve everything shown', 'Approva tutto ciò che è mostrato')}</h2><p class="muted small">${t('Only the proposals listed above, exactly as displayed. A proposal that changed meanwhile is skipped.', 'Solo le proposte elencate sopra, esattamente come mostrate. Una proposta cambiata nel frattempo viene saltata.')}${hasDeletions ? ` ${t('Deletions are not included: approve each one on its own.', 'Le eliminazioni non sono incluse: approva ognuna singolarmente.')}` : ''}</p><div class="actions">${bulk}</div>` : ''}`;
     return deps.render({ title: 'Inbox', section: 'inbox', index: '(01) Inbox', heading: 'Inbox',
       description: t('<span class="marker">Nothing is memory until you approve it.</span> Each approval is bound to the exact text and digest you see.', '<span class="marker">Nulla diventa memoria finché non lo approvi.</span> Ogni approvazione è legata al testo e al digest esatti che vedi.'), body, notice: noticeFrom(url.searchParams, deps.language) });
   });
 
-  const fail = (result, extra = '') => {
+  const fail = (result, extra = '', returnCollection = '') => {
     const t = tr(deps.language);
-    const back = `<p><a class="button button-outline" href="/inbox">${t('Back to Inbox', 'Torna all’Inbox')}</a></p>`;
+    const back = `<p><a class="button button-outline" href="${esc(inboxBackHref(returnCollection))}">${t('Back to Inbox', 'Torna all’Inbox')}</a></p>`;
     return deps.render({ title: t('Not done', 'Non eseguito'), section: 'inbox', index: '(01) Inbox', heading: t('Not done', 'Non eseguito'), error: deps.errors.resultError(result, deps.language), body: `${extra}${back}` }, { status: result.status });
   };
   const ids = form => ({ collection: one(form, 'collection') ?? '', proposal_id: one(form, 'proposal_id') ?? '', expected_digest: one(form, 'expected_digest') ?? '' });
+  const returnCol = (form, principal) => knownCollection(one(form, 'return_collection') ?? '', principal.collections);
 
   router.post('/inbox/approve', async ({ form, approvalOptions }) => {
     if (deps.presenceOnly && !approvalOptions?.presence) throw new deps.errors.StudioError('PRESENCE_CONFIGURATION_INVALID');
-    const result = await deps.actions.inboxApprove(deps.db, await deps.principal(), ids(form), approvalOptions ?? deps.signerOptions?.() ?? {});
-    if (!result.ok) return fail(result);
-    if (result.outcome === 'saved') return redirect(noticeUrl('/inbox', result.signing_warning ? 'approved_unsigned' : 'approved', {}, result.fact ?? null));
-    return redirect(noticeUrl('/inbox', result.outcome));
+    const principal = await deps.principal();
+    const rc = returnCol(form, principal);
+    const result = await deps.actions.inboxApprove(deps.db, principal, ids(form), approvalOptions ?? deps.signerOptions?.() ?? {});
+    if (!result.ok) return fail(result, '', rc);
+    if (result.outcome === 'saved') {
+      const code = result.operation === 'delete'
+        ? (result.signing_warning ? 'deleted_unsigned' : 'deleted')
+        : (result.signing_warning ? 'approved_unsigned' : 'approved');
+      return redirect(inboxNoticeUrl(code, {}, result.fact ?? null, rc));
+    }
+    return redirect(inboxNoticeUrl(result.outcome, {}, null, rc));
   });
   router.post('/inbox/edit', async ({ form }) => {
     const t = tr(deps.language);
+    const principal = await deps.principal();
+    const rc = returnCol(form, principal);
     const input = { ...ids(form), content: one(form, 'content') ?? '' };
-    const result = await deps.actions.inboxEdit(deps.db, await deps.principal(), input, deps.signerOptions?.() ?? {});
+    const result = await deps.actions.inboxEdit(deps.db, principal, input, deps.signerOptions?.() ?? {});
     if (!result.ok) {
       let extra;
       if (result.code === 'INVALID_TEXT') {
         const err = (m => (typeof m === 'object' ? m.text : m))(deps.errors.resultError(result, deps.language));
         extra = `<p class="muted small">${t('Your text was not saved. The proposal is unchanged and still waiting.', 'Il tuo testo non è stato salvato. La proposta è invariata e resta in attesa.')}</p>
-          <form method="post" action="/inbox/edit">${hidden({ csrf: deps.csrf, collection: input.collection, proposal_id: input.proposal_id, expected_digest: input.expected_digest })}
+          <form method="post" action="/inbox/edit">${hidden({ csrf: deps.csrf, collection: input.collection, proposal_id: input.proposal_id, expected_digest: input.expected_digest, ...(rc ? { return_collection: rc } : {}) })}
           ${textArea({ id: 'retry-edit-content', name: 'content', value: input.content, label: t('Edited text', 'Testo modificato'), rows: 6, maxlength: MAX_CONTENT, required: true, error: err })}
           <div class="actions"><button class="button button-dark">${t('Save edited fact', 'Salva il fatto modificato')}</button></div></form>`;
       } else if (result.code === 'SIGNING_FAILED_AFTER_COMMIT') {
@@ -158,18 +224,22 @@ export function mount(router, deps) {
         extra = `<p class="muted small">${t('Your text was not saved. You can copy it below.', 'Il tuo testo non è stato salvato. Puoi copiarlo qui sotto.')}</p>
           ${textArea({ id: 'edit-text-copy', name: 'content', value: input.content, label: t('Submitted text (read-only copy)', 'Testo inviato (copia in sola lettura)'), rows: 6, readonly: true })}`;
       }
-      return fail(result, extra);
+      return fail(result, extra, rc);
     }
-    return redirect(noticeUrl('/inbox', result.signing_warning ? 'approved_unsigned' : 'edited', {}, result.fact ?? null));
+    return redirect(inboxNoticeUrl(result.signing_warning ? 'approved_unsigned' : 'edited', {}, result.fact ?? null, rc));
   });
   router.post('/inbox/reject', async ({ form }) => {
-    const result = await deps.actions.inboxReject(deps.db, await deps.principal(), ids(form), deps.signerOptions?.() ?? {});
-    return result.ok ? redirect(noticeUrl('/inbox', result.outcome)) : fail(result);
+    const principal = await deps.principal();
+    const rc = returnCol(form, principal);
+    const result = await deps.actions.inboxReject(deps.db, principal, ids(form), deps.signerOptions?.() ?? {});
+    return result.ok ? redirect(inboxNoticeUrl(result.outcome, {}, result.outcome === 'rejected' ? (result.fact ?? null) : null, rc)) : fail(result, '', rc);
   });
   router.post('/inbox/approve-all', async ({ form }) => {
-    const result = await deps.actions.inboxApproveAll(deps.db, await deps.principal(), { collection: one(form, 'collection') ?? '', items: many(form, 'item', SHOWN_MAX) }, deps.signerOptions?.() ?? {});
-    if (!result.ok) return fail(result);
-    if (result.signing_warning) return redirect(noticeUrl('/inbox', 'approved_unsigned'));
-    return redirect(noticeUrl('/inbox', 'bulk', result));
+    const principal = await deps.principal();
+    const rc = returnCol(form, principal);
+    const result = await deps.actions.inboxApproveAll(deps.db, principal, { collection: one(form, 'collection') ?? '', items: many(form, 'item', SHOWN_MAX) }, deps.signerOptions?.() ?? {});
+    if (!result.ok) return fail(result, '', rc);
+    if (result.signing_warning) return redirect(inboxNoticeUrl('approved_unsigned', {}, null, rc));
+    return redirect(inboxNoticeUrl('bulk', result, null, rc));
   });
 }

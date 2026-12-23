@@ -69,7 +69,7 @@ test('GET only shows a POST form; POST returns real engine, trust and context ou
   assert.doesNotMatch(form, /id="inspector-mode"/, 'no mode choice without Ollama');
   assert.doesNotMatch(form, /Hybrid \(Ollama/);
   assert.match(form, /Read-only/);
-  assert.match(form, /<details class="about-view"><summary>About this view<\/summary>[\s\S]*POST with CSRF and <span class="mono">no-store<\/span>, so the query never appears in the URL/);
+  assert.match(form, /<details class="about-view"><summary>About this search<\/summary>[\s\S]*POST with CSRF and <span class="mono">no-store<\/span>, so the query never appears in the URL/);
   assert.doesNotMatch(form, /Search result|Context compiler output/);
   assert.equal((await t.get('/inspector?q=green+tea')).status, 200);
   assert.doesNotMatch(await (await t.get('/inspector?q=green+tea')).text(), /Prefers green tea|Search result/);
@@ -210,7 +210,7 @@ test('strict mode withholds unsigned and tampered candidates and fails closed fo
     assert.match(html, /Strict route signed visible\./);
     assert.doesNotMatch(html, /unsigned\.secret|Strict route unsigned secret/);
     assert.doesNotMatch(html, /tampered\.secret|Strict route tampered secret/);
-    assert.match(html, /2 candidate\(s\) withheld in strict mode/);
+    assert.match(html, /2 candidates withheld in strict mode/);
     assert.match(html, /Context withheld in strict mode/);
     assert.doesNotMatch(html, /id="inspector-context"/);
     assert.match(html, /Reason:/);

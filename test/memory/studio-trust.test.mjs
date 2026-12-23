@@ -152,8 +152,8 @@ test('GET is a lightweight not-checked summary; POST full verify is CSRF-protect
   assert.match(html, /Unsigned: legacy \/ unknown<\/dt><dd><span class="mono">1<\/span>/);
   assert.match(html, /<form method="post" action="\/trust\/verify"><input type="hidden" name="csrf" value="[^"]+"/);
   assert.match(html, /Anchors: not checked\.<\/strong>/);
-  assert.match(html, /<details class="about-view"><summary>About this view<\/summary>[\s\S]*CSRF-protected POST with <span class="mono">no-store<\/span>/);
-  assert.match(html, /<details class="about-view"><summary>About this view<\/summary>[\s\S]*shared-memory keys anchor-status/);
+  assert.match(html, /<details class="about-view"><summary>About verification<\/summary>[\s\S]*CSRF-protected POST with <span class="mono">no-store<\/span>/);
+  assert.match(html, /<details class="about-view"><summary>About anchors<\/summary>[\s\S]*shared-memory keys anchor-status/);
   assert.match(html, /shared-memory verify/);
   assert.match(html, /backup-verifiable-encrypted/);
   assert.match(html, /standalone macOS app does not install a CLI or Node on your PATH/);

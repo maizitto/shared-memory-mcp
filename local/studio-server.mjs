@@ -13,7 +13,7 @@ import { createSessionGuard, hostMatches, readLimitedText, startEphemeralServer,
 import { StudioError, describeError, resultError } from './studio/errors.mjs';
 import { createRouter } from './studio/router.mjs';
 import { htmlResponse, assetResponse, checkFormContentType } from './studio/http.mjs';
-import { renderPage, bareDocument, NAV, themeFromValue, THEME_COOKIE, LANGUAGE_COOKIE, languageFromValue } from './studio/layout.mjs';
+import { renderPage, bareDocument, NAV, validReturnTo, themeFromValue, THEME_COOKIE, LANGUAGE_COOKIE, languageFromValue } from './studio/layout.mjs';
 import { pages as defaultPages } from './studio/pages/index.mjs';
 import * as readModel from './studio/read-model.mjs';
 import * as actions from './studio/actions.mjs';
@@ -129,17 +129,22 @@ export function createStudioApp(db, {
     } };
   for (const page of mountPages) page.mount(router, deps);
   router.post('/language', async ({ form }) => {
-    const language = form.get('language');
-    const destination = form.get('return_to');
-    const allowed = new Set(NAV.map(item => item.href));
-    if (!['en', 'it'].includes(language) || !allowed.has(destination)) throw new StudioError('INVALID_INPUT');
+    const language = http.one(form, 'language');
+    const destination = validReturnTo(http.one(form, 'return_to'));
+    if (!['en', 'it'].includes(language) || !destination) throw new StudioError('INVALID_INPUT');
     return http.redirect(destination, { 'set-cookie': `${LANGUAGE_COOKIE}=${language}; Path=/; HttpOnly; SameSite=Strict` });
   });
 
   router.post('/close', async () => {
     void dispose();
     onClose?.();
-    return htmlResponse(bareDocument('Studio closed', 'The local Studio server is stopping. You can close this tab.'));
+    const language = requestLanguage.getStore() ?? 'en';
+    const it = language === 'it';
+    return htmlResponse(bareDocument(
+      it ? 'Studio chiuso' : 'Studio closed',
+      it ? 'Il server locale di Studio si sta arrestando. Puoi chiudere questa scheda.' : 'The local Studio server is stopping. You can close this tab.',
+      language
+    ));
   });
   router.post('/lock', async () => {
     if (presenceOnly) {

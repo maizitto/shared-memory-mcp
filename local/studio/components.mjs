@@ -71,5 +71,12 @@ export const tableWrap = (headers, rows) => `<div class="table-wrap"><table clas
 
 export const clip = (value, max = 600) => { const s = String(value ?? ''); return s.length > max ? `${s.slice(0, max)}…` : s; };
 
+/** Format a count with its singular or plural noun. */
+export const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+/** Render wordDiff segments inside a <pre> element. Set `showDel: false` to mark only additions (e.g. history). */
+export const diffPre = (segments, cls = '', { showDel = true, showAdd = true } = {}) =>
+  `<pre${cls ? ` class="${esc(cls)}"` : ''}>${segments.map(s => (s.type === 'del' && showDel ? `<del>${text(s.text)}</del>` : s.type === 'add' && showAdd ? `<ins>${text(s.text)}</ins>` : text(s.text))).join('')}</pre>`;
+
 /** Render a StudioError/MemoryError thrown by a read model into the page's own error state. */
 export const errorStatus = (deps, error) => deps.errors.describeError(error, deps.language);

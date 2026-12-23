@@ -185,14 +185,14 @@ for (const mode of ['advisory', 'strict']) {
       const reasons = html.match(/Current key trust<\/dt><dd><span class="pill danger">not trusted<\/span> \(<span class="mono">LEGACY_TIME_REVOKED<\/span>\)/g);
       assert.equal(reasons?.length, legacyFacts.length);
     } else {
-      assert.match(html, /2 candidate\(s\) withheld in strict mode/);
+      assert.match(html, /2 candidates withheld in strict mode/);
       assert.match(html, /Context withheld in strict mode/);
       assert.doesNotMatch(html, /id="inspector-context"/);
       for (const fact of legacyFacts) hidden(html, fact, 'Inspector strict');
       const dashboard = await s.get('/');
       assert.equal(dashboard.status, 200);
       const recent = await dashboard.text();
-      assert.match(recent, /2 eligible current fact\(s\) were withheld/);
+      assert.match(recent, /2 eligible current facts were withheld/);
       visible(recent, active, 'Overview');
       for (const fact of legacyFacts) hidden(recent, fact, 'Overview strict');
     }

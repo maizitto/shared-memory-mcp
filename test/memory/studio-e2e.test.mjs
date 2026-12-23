@@ -137,7 +137,7 @@ test('full owner journey over HTTP, restart and persistence, no leaks, no extern
     const md = '# Notes\n- Fictional import line alpha\n- Fictional import line beta\n';
     const factsBefore = (await s.db.prepare('SELECT COUNT(*) n FROM memory_facts').first()).n;
     const pv = await s.post('/settings/import/preview', { collection: 'shared', name: 'notes.md', text: md });
-    assert.match(await pv.text(), /Preview: 2 proposal\(s\)/);
+    assert.match(await pv.text(), /Preview: 2 proposals/);
     assert.equal((await s.db.prepare('SELECT COUNT(*) n FROM memory_facts').first()).n, factsBefore);
     const imported = await s.post('/settings/import', { collection: 'shared', name: 'notes.md', text: md, confirm: 'propose' });
     assert.equal(loc(imported).pathname, '/inbox');

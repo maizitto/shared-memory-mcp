@@ -69,6 +69,9 @@ test('empty file shows no-data states and is not reported healthy', async () => 
   const integrity = /<section class="panel" aria-labelledby="trust-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
   assert.match(integrity, /<h3 id="chain-h">Chain outcome<\/h3>/);
   assert.match(integrity, /<h3 id="trust-signals-h">Trust signals \(separate from chain outcome\)<\/h3>/);
+  assert.match(integrity, /<details class="about-view"><summary>About ledger integrity<\/summary>/);
+  assert.equal([...integrity.matchAll(/<details\b[^>]*class="about-view"/g)].length, 1, 'single closed about-view disclosure in Ledger integrity');
+  assert.doesNotMatch(integrity, /<details[^>]*\bopen\b/);
   assert.equal([...integrity.matchAll(/href="\/trust"/g)].length, 1, 'single Trust Center link in Ledger integrity panel');
   const goTo = /<section aria-labelledby="go-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
   assert.deepEqual([...goTo.matchAll(/<a href="([^"]+)"/g)].map(m => m[1]), ['/start', '/inbox', '/library']);
@@ -90,6 +93,8 @@ test('counts come from the database: facts, waiting, blocked and health', async 
   assert.match(html, /<dt>Cannot apply<\/dt><dd>1<\/dd>/);
   assert.match(html, /1 possible conflict/);
   assert.doesNotMatch(html, /Nothing here yet/);
+  assert.doesNotMatch(html, /aria-labelledby="go-h"/, 'Go to grid is hidden on non-empty Overview');
+  assert.match(html, /<p class="small"><a href="\/start">Getting started<\/a><\/p>/, 'single small link to Getting started remains reachable');
   assert.match(html, /<th scope="row"><a href="\/library\?collection=shared">shared<\/a><\/th><td>2 of 200<\/td>/);
   assert.match(html, /<th scope="row"><a href="\/library\?collection=aurora">aurora<\/a><\/th><td>1 of 200<\/td>/);
   assert.match(html, /Database<\/dt><dd class="mono"|Database<\/dt><dd><span class="mono">/);
@@ -114,10 +119,10 @@ test('populated dashboard prioritizes attention, limits recent eligible facts, h
     const html = await (await t2.get('/')).text();
     assertNoRawXss(assert, html);
     assert.match(html, /Needs attention/);
-    assert.match(html, /2<\/span> pending proposal\(s\) waiting for review/);
-    assert.match(html, /1<\/span> proposal\(s\) cannot apply/);
-    assert.match(html, />2<\/span> explicitly contested fact\(s\)/);
-    assert.match(html, /health finding\(s\) from lexical checks/);
+    assert.match(html, /2<\/span> pending proposals waiting for review/);
+    assert.match(html, /1<\/span> proposal cannot apply/);
+    assert.match(html, />2<\/span> explicitly contested facts/);
+    assert.match(html, /health findings from lexical checks/);
     assert.match(html, /Recent current facts/);
     assert.match(html, /<th scope="col">Fact<\/th><th scope="col">Content \(excerpt\)<\/th><th scope="col">Collection<\/th><th scope="col">Version<\/th><th scope="col">Recorded<\/th>/);
     assert.match(html, /<td><a href="\/library\/fact\/shared\/visible\.fact">visible\.fact<\/a><\/td><td class="cell-text">Visible current fictional fact\.<\/td><td>shared<\/td>/);
@@ -165,6 +170,8 @@ test('incomplete states are explicit: missing attestation data is not checked an
     assert.match(html, /needs attention|Needs attention/i);
     assert.match(html, /pill-stale">not checked<\/span>/);
     assert.match(html, /Unknown is not reported as unsigned or as a healthy state|not reported as unsigned/);
+    const legacyIntegrity = /<section class="panel" aria-labelledby="trust-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+    assert.match(legacyIntegrity.split('<details')[0], /Unknown is not reported as unsigned or as a healthy state/, 'not-checked state stays visible outside details');
     assert.doesNotMatch(html, /status-pill[^"]*">verified/);
     assert.doesNotMatch(html, /Nothing is broken/);
   } finally { await s.cleanup(); }

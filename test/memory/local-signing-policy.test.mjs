@@ -217,8 +217,8 @@ test('A7 + A-3: doctor and Studio Health show the mode and a single aggregate un
     await setFactDirect(t.db, { collection: 'shared', fact_id: 'health.signed', content: 'Fictional health signed.' }, owner, { keysDir: tKeys });
     const html = await (await t.get('/health?collection=shared')).text();
     assert.match(html, /Attestation verification: advisory/);
-    assert.match(html, /1 unsigned of 2 receipt\/purge event\(s\) \(1 signed/);
-    assert.match(html, /Unsigned breakdown: 0 observed signing failure\(s\), 0 intentional CLI --unsigned, 1 legacy\/unknown/);
+    assert.match(html, /1 unsigned of 2 receipt\/purge events \(1 signed/);
+    assert.match(html, /Unsigned breakdown: 0 observed signing failures, 0 intentional CLI --unsigned, 1 legacy\/unknown/);
   } finally { await t.cleanup(); }
 });
 

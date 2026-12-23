@@ -38,6 +38,13 @@ test('GET is a read-only guide with real links, copyable minimal examples, isola
     assert.match(html, /cannot detect whether a client is connected; no connected state is simulated/);
     assert.match(html, /Current Studio database/);
     assert.ok(html.includes(t.db.path), 'current database is identified');
+    const whereSection = /<section class="panel" aria-labelledby="where-h">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+    assert.match(whereSection.split('<details')[0], /treat any fact you approve there as real memory\./, 'warning stays visible outside details');
+    const demoDetails = /<details><summary>Try it with fictional data first<\/summary>([\s\S]*?)<\/details>/.exec(whereSection)?.[1] ?? '';
+    assert.match(demoDetails, /Isolated demo:/);
+    assert.match(demoDetails, /node bin\/shared-memory\.mjs ui --demo --no-open/);
+    assert.match(demoDetails, /Prerequisites:/);
+    assert.doesNotMatch(whereSection, /<details[^>]*\bopen\b[^>]*><summary>Try it with fictional data first/);
     assert.match(html, /Isolated demo/);
     assert.match(html, /Collections this Studio can read<\/dt><dd>shared, aurora/);
     assert.match(html, /Collections in setup examples<\/dt><dd>shared, aurora/);

@@ -28,7 +28,7 @@ test('preview shows what would be proposed and writes nothing; markup stays text
   const res = await t.post('/settings/import/preview', { collection: 'shared', name: 'garden.md', text: MD });
   assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /Preview: 3 proposal\(s\)/);
+  assert.match(html, /Preview: 3 proposals/);
   assert.match(html, /<ol class="preview-list">/);
   assert.match(html, /<ul class="content-list">/);
   assert.match(html, /Nothing is saved yet\./);

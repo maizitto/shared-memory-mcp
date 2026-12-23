@@ -230,6 +230,11 @@ main ul:not([class]) > li::marker, main ol:not([class]) > li::marker { color: va
 .panel-head + .report-section { margin-top: 0; }
 .report-section > h3 { margin-bottom: 8px; }
 .report-section > p.muted { margin: 0; }
+.report-section > p + p.muted { margin-top: 8px; }
+.inbox-jump { margin: 0 0 16px; }
+main .inbox-jump ul { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; padding: 0; list-style: none; }
+.inbox-jump a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--wash); font-family: var(--mono); font-size: 13px; text-decoration: none; max-width: 100%; }
+.inbox-jump a:hover { border-color: var(--muted); }
 .history { margin: 0 0 20px; padding: 0; list-style: none; border-left: 2px solid var(--line); }
 .history li { padding: 0 0 18px 18px; position: relative; min-width: 0; }
 .history li::before { content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink); }

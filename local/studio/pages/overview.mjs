@@ -4,6 +4,7 @@ import { noticeFrom } from '../layout.mjs';
 
 export const nav = { id: 'overview', label: 'Overview', href: '/', order: 5 };
 
+const pick = (n, one, many) => (Number(n) === 1 ? one : many);
 const bytesText = (n, t) => n === null ? t('unknown', 'sconosciuta') : n < 1024 ? `${n} ${t('bytes', 'byte')}` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(1)} MiB`;
 
 const CHAIN_KIND = { verified: 'current', partial: 'pending', unsigned: '', tampered: 'danger', deferred: 'pending', not_checked: 'stale', no_data: 'stale' };
@@ -37,34 +38,45 @@ function chainSummary(m, t) {
 /** Combined Ledger integrity panel: chain outcome and trust signals kept visually separate as two h3 sub-sections. */
 function trustPanel(m, t) {
   const chain = chainSummary(m, t);
+  const showHint = chain.status === 'not_checked' || chain.status === 'deferred' || chain.status === 'tampered';
+  const countsText = chain.verified === undefined ? '' : ` <span class="muted small">${t(
+    `${chain.verified} ${pick(chain.verified, 'verified receipt', 'verified receipts')}, ${chain.unsigned} ${pick(chain.unsigned, 'unsigned event', 'unsigned events')}, ${chain.redacted} ${pick(chain.redacted, 'verified redacted receipt', 'verified redacted receipts')}, ${chain.purges} ${pick(chain.purges, 'verified purge event', 'verified purge events')}`,
+    `${chain.verified} ${pick(chain.verified, 'ricevuta verificata', 'ricevute verificate')}, ${chain.unsigned} ${pick(chain.unsigned, 'evento non firmato', 'eventi non firmati')}, ${chain.redacted} ${pick(chain.redacted, 'ricevuta oscurata verificata', 'ricevute oscurate verificate')}, ${chain.purges} ${pick(chain.purges, 'evento di eliminazione verificato', 'eventi di eliminazione verificati')}`
+  )}</span>`;
   const conflictLine = m.conflictsUnavailable
     ? `${pill(t('not checked', 'non verificato'), 'stale')} ${t('Explicit conflict detection was unavailable for this request.', 'Il rilevamento dei conflitti espliciti non era disponibile per questa richiesta.')}`
-    : `<span class="mono">${esc(String(m.explicitConflicts))}</span> ${t('explicitly contested fact(s) among eligible current facts', 'fatto/i esplicitamente contestato/i tra i fatti correnti idonei')}${m.explicitConflicts > 0 ? ` ${pill(t('review', 'da rivedere'), 'pending')}` : ''}.`;
+    : `<span class="mono">${esc(String(m.explicitConflicts))}</span> ${t(
+      pick(m.explicitConflicts, 'explicitly contested fact among eligible current facts', 'explicitly contested facts among eligible current facts'),
+      pick(m.explicitConflicts, 'fatto esplicitamente contestato tra i fatti correnti idonei', 'fatti esplicitamente contestati tra i fatti correnti idonei')
+    )}${m.explicitConflicts > 0 ? ` ${pill(t('review', 'da rivedere'), 'pending')}` : ''}.`;
+  const historyScope = `<p class="muted small">${t('History scope', 'Ambito della cronologia')}: ${m.auditNames.length ? m.auditNames.map(text).join(', ') : t('no authorized collections', 'nessuna collezione autorizzata')}. ${t('This may include collections with no current facts.', 'Può includere collezioni senza fatti correnti.')}</p>`;
+  const chainCaveat = showHint ? '' : `<p class="muted small">${esc(chain.hint)}</p>`;
+  const signalsCaveat = `<p class="muted small">${t('A verified chain does not make every fact trusted: fact trust also needs checked evidence and no explicit conflict. This Overview does not run per-fact trust verification; Health conflict hints are lexical and separate. Use Trust Center for the full read-only view.', 'Una catena verificata non rende affidabile ogni fatto: la fiducia nel fatto richiede anche evidenze verificate e nessun conflitto esplicito. Questa Panoramica non esegue la verifica di fiducia per singolo fatto; i suggerimenti di conflitto di Salute sono lessicali e separati. Usa il Trust Center per la vista completa in sola lettura.')}</p>`;
   return `<section class="panel" aria-labelledby="trust-h"><div class="panel-head"><h2 id="trust-h">${t('Ledger integrity', 'Integrità del registro')}</h2>${link('/trust', t('Open Trust Center', 'Apri Trust Center'))}</div>
     <div class="report-section" aria-labelledby="chain-h"><h3 id="chain-h">${t('Chain outcome', 'Esito della catena')}</h3>
-      <p>${pill(chainLabel(chain.status, t), CHAIN_KIND[chain.status])}${chain.verified === undefined ? '' : ` <span class="muted small">${t(`${chain.verified} verified receipts, ${chain.unsigned} unsigned events, ${chain.redacted} verified redacted receipts, ${chain.purges} verified purge events`, `${chain.verified} ricevute verificate, ${chain.unsigned} eventi non firmati, ${chain.redacted} ricevute oscurate verificate, ${chain.purges} eventi di eliminazione verificati`)}</span>`}</p>
-      <p class="muted small">${t('History scope', 'Ambito della cronologia')}: ${m.auditNames.length ? m.auditNames.map(text).join(', ') : t('no authorized collections', 'nessuna collezione autorizzata')}. ${t('This may include collections with no current facts.', 'Può includere collezioni senza fatti correnti.')}</p>
-      <p class="muted small">${esc(chain.hint)}</p>
+      <p>${pill(chainLabel(chain.status, t), CHAIN_KIND[chain.status])}${countsText}</p>
+      ${showHint ? `<p class="muted small">${esc(chain.hint)}</p>` : ''}
       <p class="muted small"><strong>${t('Chain outcome only.', 'Solo esito della catena.')}</strong> ${t('It is not a statement of fact-level trust: trust also depends on checked evidence and explicit conflicts. Open Trust Center for the separate trust view.', 'Non è un giudizio di fiducia sul singolo fatto: la fiducia dipende anche dalle evidenze verificate e dai conflitti espliciti. Apri Trust Center per la vista di fiducia separata.')}</p></div>
     <div class="report-section" aria-labelledby="trust-signals-h"><h3 id="trust-signals-h">${t('Trust signals (separate from chain outcome)', 'Segnali di fiducia (separati dall’esito della catena)')}</h3>
-      <p>${conflictLine}</p>
-      <p class="muted small">${t('A verified chain does not make every fact trusted: fact trust also needs checked evidence and no explicit conflict. This Overview does not run per-fact trust verification; Health conflict hints are lexical and separate. Use Trust Center for the full read-only view.', 'Una catena verificata non rende affidabile ogni fatto: la fiducia nel fatto richiede anche evidenze verificate e nessun conflitto esplicito. Questa Panoramica non esegue la verifica di fiducia per singolo fatto; i suggerimenti di conflitto di Salute sono lessicali e separati. Usa il Trust Center per la vista completa in sola lettura.')}</p></div></section>`;
+      <p>${conflictLine}</p></div>
+    <details class="about-view"><summary>${t('About ledger integrity', 'Informazioni sull’integrità del registro')}</summary>${historyScope}${chainCaveat}${signalsCaveat}</details></section>`;
 }
 
 function needsAttention(m, t) {
   const items = [];
   const chain = chainSummary(m, t);
   const OT = t('Open Trust Center', 'Apri Trust Center'), OI = t('Open Inbox', 'Apri Inbox'), OH = t('Open Health', 'Apri Salute');
+  const incomplete = Number(m.healthSummary.relations_incomplete || 0);
   if (chain.status === 'tampered') items.push(['danger', t('tampered', 'manomessa'), t('Signed chain does not match stored data.', 'La catena firmata non corrisponde ai dati archiviati.'), '/trust', OT]);
-  if (m.totals.blocked > 0) items.push(['danger', String(m.totals.blocked), t('proposal(s) cannot apply (outdated version or conflict).', 'proposta/e non applicabile/i (versione obsoleta o conflitto).'), '/inbox', OI]);
-  if (m.totals.pending > 0) items.push(['pending', String(m.totals.pending), t('pending proposal(s) waiting for review.', 'proposta/e in sospeso in attesa di revisione.'), '/inbox', OI]);
+  if (m.totals.blocked > 0) items.push(['danger', String(m.totals.blocked), t(pick(m.totals.blocked, 'proposal cannot apply (outdated version or conflict).', 'proposals cannot apply (outdated version or conflict).'), pick(m.totals.blocked, 'proposta non applicabile (versione obsoleta o conflitto).', 'proposte non applicabili (versione obsoleta o conflitto).')), '/inbox', OI]);
+  if (m.totals.pending > 0) items.push(['pending', String(m.totals.pending), t(pick(m.totals.pending, 'pending proposal waiting for review.', 'pending proposals waiting for review.'), pick(m.totals.pending, 'proposta in sospeso in attesa di revisione.', 'proposte in sospeso in attesa di revisione.')), '/inbox', OI]);
   if (m.conflictsUnavailable) items.push(['stale', t('not checked', 'non verificato'), t('Explicit conflict detection was unavailable for this request.', 'Il rilevamento dei conflitti espliciti non era disponibile per questa richiesta.'), '/trust', OT]);
-  else if (m.explicitConflicts > 0) items.push(['pending', String(m.explicitConflicts), t('explicitly contested fact(s) among eligible current facts.', 'fatto/i esplicitamente contestato/i tra i fatti correnti idonei.'), '/trust', OT]);
-  if (m.healthSummary.findings > 0) items.push(['pending', String(m.healthSummary.findings), t('health finding(s) from lexical checks.', 'segnalazione/i di salute dai controlli lessicali.'), '/health', OH]);
-  if (m.healthPartial) items.push(['pending', t('partial', 'parziale'), t(`relation analysis is incomplete in ${Number(m.healthSummary.relations_incomplete || 0)} collection(s).`, `l’analisi delle relazioni è incompleta in ${Number(m.healthSummary.relations_incomplete || 0)} collezioni.`), '/health', OH]);
+  else if (m.explicitConflicts > 0) items.push(['pending', String(m.explicitConflicts), t(pick(m.explicitConflicts, 'explicitly contested fact among eligible current facts.', 'explicitly contested facts among eligible current facts.'), pick(m.explicitConflicts, 'fatto esplicitamente contestato tra i fatti correnti idonei.', 'fatti esplicitamente contestati tra i fatti correnti idonei.')), '/trust', OT]);
+  if (m.healthSummary.findings > 0) items.push(['pending', String(m.healthSummary.findings), t(pick(m.healthSummary.findings, 'health finding from lexical checks.', 'health findings from lexical checks.'), pick(m.healthSummary.findings, 'segnalazione di salute dai controlli lessicali.', 'segnalazioni di salute dai controlli lessicali.')), '/health', OH]);
+  if (m.healthPartial) items.push(['pending', t('partial', 'parziale'), t(`relation analysis is incomplete in ${incomplete} ${pick(incomplete, 'collection', 'collections')}.`, `l’analisi delle relazioni è incompleta in ${incomplete} ${pick(incomplete, 'collezione', 'collezioni')}.`), '/health', OH]);
   if (chain.status === 'partial') items.push(['pending', t('partial', 'parziale'), t(`chain verification is partial: ${chain.verified} verified, ${chain.unsigned} unsigned.`, `la verifica della catena è parziale: ${chain.verified} verificati, ${chain.unsigned} non firmati.`), '/trust', OT]);
-  else if (chain.status === 'unsigned') items.push(['pending', t('unsigned', 'non firmata'), t(`${chain.unsigned} unsigned receipt/purge event(s) are not covered by a verified signature chain.`, `${chain.unsigned} evento/i di ricevuta/eliminazione non firmato/i non sono coperti da una catena di firme verificata.`), '/trust', OT]);
-   else if (chain.status === 'deferred') items.push(['pending', t('deferred', 'rinviata'), t('full chain verification is deferred above the per-request history budget.', 'la verifica completa della catena è rinviata oltre il limite di cronologia per richiesta.'), '/trust', OT]);
+  else if (chain.status === 'unsigned') items.push(['pending', t('unsigned', 'non firmata'), t(`${chain.unsigned} unsigned receipt/purge ${pick(chain.unsigned, 'event is', 'events are')} not covered by a verified signature chain.`, `${chain.unsigned} ${pick(chain.unsigned, 'evento di ricevuta/eliminazione non firmato non è coperto', 'eventi di ricevuta/eliminazione non firmati non sono coperti')} da una catena di firme verificata.`), '/trust', OT]);
+  else if (chain.status === 'deferred') items.push(['pending', t('deferred', 'rinviata'), t('full chain verification is deferred above the per-request history budget.', 'la verifica completa della catena è rinviata oltre il limite di cronologia per richiesta.'), '/trust', OT]);
   else if ((chain.status === 'not_checked' || chain.status === 'no_data') && (m.totals.facts > 0 || m.totals.pending > 0 || chain.events > 0)) {
     items.push(['stale', chainLabel(chain.status, t), t('chain verification has no verified outcome to report.', 'la verifica della catena non ha un esito verificato da riportare.'), '/trust', OT]);
   }
@@ -72,7 +84,7 @@ function needsAttention(m, t) {
     ? `<ul class="content-list">${items.map(([kind, label, textValue, href, linkText]) =>
       `<li>${pill(label, kind)} ${esc(textValue)} ${link(href, linkText)}</li>`).join('')}</ul>`
     : `<p class="muted">${t('No attention items were raised by the checks that ran. This is not an all-clear: review partial, deferred, not-checked and no-data states below.', 'I controlli eseguiti non hanno segnalato elementi da guardare. Non è un via libera: controlla qui sotto gli stati parziali, rinviati, non verificati e senza dati.')}</p>`;
-  return `<section class="panel" id="attention" aria-labelledby="attention-h"><div class="panel-head"><h2 id="attention-h">${t('Needs attention', 'Richiede attenzione')}</h2>${pill(t(`${items.length} item(s)`, `${items.length} elemento/i`), items.length ? 'pending' : 'stale')}</div>${body}</section>`;
+  return `<section class="panel" id="attention" aria-labelledby="attention-h"><div class="panel-head"><h2 id="attention-h">${t('Needs attention', 'Richiede attenzione')}</h2>${pill(t(`${items.length} ${pick(items.length, 'item', 'items')}`, `${items.length} ${pick(items.length, 'elemento', 'elementi')}`), items.length ? 'pending' : 'stale')}</div>${body}</section>`;
 }
 
 function recentPanel(m, t) {
@@ -82,7 +94,7 @@ function recentPanel(m, t) {
   if (m.effectiveMode === 'strict') {
     notes.push(m.strictRecentUnavailable
       ? `<p class="notice notice-warn" role="note"><strong>${t('Strict mode:', 'Modalità strict:')}</strong> ${t('recent current facts are hidden because full chain verification is deferred or unavailable. No content or identifiers are shown.', 'i fatti correnti recenti sono nascosti perché la verifica completa della catena è rinviata o non disponibile. Non vengono mostrati contenuti né identificatori.')}</p>`
-      : `<p class="notice" role="note"><strong>${t('Strict mode:', 'Modalità strict:')}</strong> ${t('only current facts whose receipt was verified by the chain check are listed', 'sono elencati solo i fatti correnti la cui ricevuta è stata verificata dal controllo della catena')}${m.recentWithheldStrict > 0 ? `; ${esc(String(m.recentWithheldStrict))} ${t('eligible current fact(s) were withheld', 'fatto/i corrente/i idoneo/i non mostrato/i')}` : ''}. ${t('Unverified, tampered, deleted, expired and out-of-grant facts are excluded.', 'I fatti non verificati, manomessi, eliminati, scaduti o fuori dalle autorizzazioni sono esclusi.')}</p>`);
+      : `<p class="notice" role="note"><strong>${t('Strict mode:', 'Modalità strict:')}</strong> ${t('only current facts whose receipt was verified by the chain check are listed', 'sono elencati solo i fatti correnti la cui ricevuta è stata verificata dal controllo della catena')}${m.recentWithheldStrict > 0 ? `; ${esc(String(m.recentWithheldStrict))} ${t(pick(m.recentWithheldStrict, 'eligible current fact was withheld', 'eligible current facts were withheld'), pick(m.recentWithheldStrict, 'fatto corrente idoneo non mostrato', 'fatti correnti idonei non mostrati'))}` : ''}. ${t('Unverified, tampered, deleted, expired and out-of-grant facts are excluded.', 'I fatti non verificati, manomessi, eliminati, scaduti o fuori dalle autorizzazioni sono esclusi.')}</p>`);
   }
   if (m.recent.length) {
     const rows = m.recent.map(item => `<tr><td>${link(factHref(item.collection, item.id), item.id)}</td><td class="cell-text">${text(clip(item.content, 140))}</td><td>${text(item.collection)}</td><td class="mono">v${esc(String(item.version))}</td><td class="mono">${timestamp(item.recorded_at_utc ?? t('unknown', 'sconosciuta'))}</td></tr>`);
@@ -115,9 +127,20 @@ export function mount(router, deps) {
     const healthLine = m.healthChecked === 0
       ? t('No facts to check yet.', 'Ancora nessun fatto da controllare.')
       : h.findings
-        ? t(`${h.findings} item(s) to look at: ${h.duplicates} duplicate, ${h.possible_conflicts} possible conflict, ${h.expired} expired, ${h.expiring_soon} expiring soon, ${h.not_yet_valid} not yet valid, ${h.possibly_stale} possibly stale${partialCollections ? `, relation analysis incomplete in ${partialCollections} collection(s)` : ''}.`,
-          `${h.findings} elemento/i da guardare: ${h.duplicates} duplicato/i, ${h.possible_conflicts} possibile/i conflitto/i, ${h.expired} scaduto/i, ${h.expiring_soon} in scadenza a breve, ${h.not_yet_valid} non ancora valido/i, ${h.possibly_stale} forse obsoleto/i${partialCollections ? `, analisi delle relazioni incompleta in ${partialCollections} collezioni` : ''}.`)
-        : t(`No lexical findings with the default settings across ${m.healthChecked} fact(s) checked. This is a lexical hint, not a trust verdict.`, `Nessuna segnalazione lessicale con le impostazioni predefinite su ${m.healthChecked} fatto/i controllato/i. È un suggerimento lessicale, non un verdetto di fiducia.`);
+        ? t(
+          `${h.findings} ${pick(h.findings, 'item', 'items')} to look at: ${h.duplicates} ${pick(h.duplicates, 'duplicate', 'duplicates')}, ${h.possible_conflicts} ${pick(h.possible_conflicts, 'possible conflict', 'possible conflicts')}, ${h.expired} expired, ${h.expiring_soon} expiring soon, ${h.not_yet_valid} not yet valid, ${h.possibly_stale} possibly stale${partialCollections ? `, relation analysis incomplete in ${partialCollections} ${pick(partialCollections, 'collection', 'collections')}` : ''}.`,
+          `${h.findings} ${pick(h.findings, 'elemento', 'elementi')} da guardare: ${h.duplicates} ${pick(h.duplicates, 'duplicato', 'duplicati')}, ${h.possible_conflicts} ${pick(h.possible_conflicts, 'possibile conflitto', 'possibili conflitti')}, ${h.expired} ${pick(h.expired, 'scaduto', 'scaduti')}, ${h.expiring_soon} in scadenza a breve, ${h.not_yet_valid} ${pick(h.not_yet_valid, 'non ancora valido', 'non ancora validi')}, ${h.possibly_stale} ${pick(h.possibly_stale, 'forse obsoleto', 'forse obsoleti')}${partialCollections ? `, analisi delle relazioni incompleta in ${partialCollections} ${pick(partialCollections, 'collezione', 'collezioni')}` : ''}.`
+        )
+        : t(
+          `No lexical findings with the default settings across ${m.healthChecked} ${pick(m.healthChecked, 'fact', 'facts')} checked. This is a lexical hint, not a trust verdict.`,
+          `Nessuna segnalazione lessicale con le impostazioni predefinite su ${m.healthChecked} ${pick(m.healthChecked, 'fatto controllato', 'fatti controllati')}. È un suggerimento lessicale, non un verdetto di fiducia.`
+        );
+    const goTo = empty
+      ? `<section aria-labelledby="go-h"><h2 id="go-h">${t('Go to', 'Vai a')}</h2><ul class="quick-links">
+        <li><a href="/start">${t('Getting started', 'Per iniziare')}<small>${t('Connect a client, propose, review, inspect', 'Collega un client, proponi, rivedi, ispeziona')}</small></a></li>
+        <li><a href="/inbox">${t('Inbox', 'Inbox')}<small>${t(`${m.pending} waiting for you`, `${m.pending} in attesa di te`)}</small></a></li>
+        <li><a href="/library">${t('Library', 'Libreria')}<small>${t('Search, read, edit, history', 'Cerca, leggi, modifica, cronologia')}</small></a></li></ul></section>`
+      : `<p class="small">${link('/start', t('Getting started', 'Per iniziare'))}</p>`;
     const body = `${empty ? emptyState(t('Nothing here yet', 'Ancora niente qui'), t('New here? Follow <a href="/start">Getting started</a>: connect a client, propose a fictional preference, review it in Inbox and find it in Inspector. Or <a href="/library">add a fact in Library</a>, <a href="/settings/import">import a Markdown file</a>, or ask an assistant to propose one; proposals appear in the <a href="/inbox">Inbox</a>.', 'Sei nuovo? Segui <a href="/start">Per iniziare</a>: collega un client, proponi una preferenza fittizia, rivedila nell’Inbox e trovala in Inspector. Oppure <a href="/library">aggiungi un fatto nella Libreria</a>, <a href="/settings/import">importa un file Markdown</a> o chiedi a un assistente di proporne uno; le proposte compaiono nell’<a href="/inbox">Inbox</a>.')) : ''}
       ${needsAttention(m, t)}${stats}${recentPanel(m, t)}${trustPanel(m, t)}
       <section class="panel" aria-labelledby="file-h"><div class="panel-head"><h2 id="file-h">${t('Local memory file', 'File di memoria locale')}</h2>${link('/settings', t('Settings', 'Impostazioni'))}</div>
@@ -127,12 +150,9 @@ export function mount(router, deps) {
         ${tableWrap([t('Collection', 'Collezione'), t('Facts', 'Fatti'), t('Waiting', 'In attesa'), t('Cannot apply', 'Non applicabili')], rows)}</section>
       <section class="panel" aria-labelledby="health-h"><div class="panel-head"><h2 id="health-h">${t('Health', 'Salute')}</h2>${link('/health', t('Open Health', 'Apri Salute'))}</div>
         <p>${healthLine}</p>
-        ${partialCollections ? `<p class="notice" role="note"><strong>${t('Partial relation analysis.', 'Analisi delle relazioni parziale.')}</strong> ${t(`Duplicate/conflict results are incomplete for ${partialCollections} collection(s); an empty or short list does not prove there are no matches. <a href="/health">Open Health</a> for the reason.`, `I risultati su duplicati/conflitti sono incompleti per ${partialCollections} collezioni; un elenco vuoto o breve non prova che non ci siano corrispondenze. <a href="/health">Apri Salute</a> per il motivo.`)}</p>` : ''}
+        ${partialCollections ? `<p class="notice" role="note"><strong>${t('Partial relation analysis.', 'Analisi delle relazioni parziale.')}</strong> ${t(`Duplicate/conflict results are incomplete for ${partialCollections} ${pick(partialCollections, 'collection', 'collections')}; an empty or short list does not prove there are no matches. <a href="/health">Open Health</a> for the reason.`, `I risultati su duplicati/conflitti sono incompleti per ${partialCollections} ${pick(partialCollections, 'collezione', 'collezioni')}; un elenco vuoto o breve non prova che non ci siano corrispondenze. <a href="/health">Apri Salute</a> per il motivo.`)}</p>` : ''}
         <p class="muted small">${t('Lexical hints only. Nothing is changed for you.', 'Solo suggerimenti lessicali. Nulla viene modificato per te.')}</p></section>
-      <section aria-labelledby="go-h"><h2 id="go-h">${t('Go to', 'Vai a')}</h2><ul class="quick-links">
-        <li><a href="/start">${t('Getting started', 'Per iniziare')}<small>${t('Connect a client, propose, review, inspect', 'Collega un client, proponi, rivedi, ispeziona')}</small></a></li>
-        <li><a href="/inbox">${t('Inbox', 'Inbox')}<small>${t(`${m.pending} waiting for you`, `${m.pending} in attesa di te`)}</small></a></li>
-        <li><a href="/library">${t('Library', 'Libreria')}<small>${t('Search, read, edit, history', 'Cerca, leggi, modifica, cronologia')}</small></a></li></ul></section>`;
+      ${goTo}`;
     return deps.render({ title: t('Overview', 'Panoramica'), section: 'overview', index: `(05) ${t('Overview', 'Panoramica')}`, heading: 'Memory Studio',
       description: t('<span class="marker">Assistants propose, you review.</span> Everything here reads your local SQLite file.', '<span class="marker">Gli assistenti propongono, tu controlli.</span> Tutto ciò che vedi qui legge il tuo file SQLite locale.'), body, notice: noticeFrom(url.searchParams, deps.language) });
   });
