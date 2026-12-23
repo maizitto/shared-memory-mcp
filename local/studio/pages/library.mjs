@@ -1,5 +1,5 @@
 /** Library: browse and search current facts, create/edit with version checks, full history, logical delete, two-step purge. */
-import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, clip, textInput, textArea, collectionSelect, knownCollection, selectInput } from '../components.mjs';
+import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, timestamp, clip, textInput, textArea, collectionSelect, knownCollection, selectInput } from '../components.mjs';
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, redirect } from '../http.mjs';
 import { intParam } from '../read-model.mjs';
@@ -36,7 +36,7 @@ function factForm({ csrf, collections, values, errors = {}, creating, idPrefix =
 const emptyValues = collection => ({ collection, fact_id: '', expected_version: '0', content: '', source: '', observed_at: '', valid_from: '', expires_at: '', links: '' });
 
 function factCard(f) {
-  return `<li class="fact-card"><div class="panel-head"><h3>${link(factHref(f.collection, f.id), f.id)}</h3>${pill(`v${f.version}`, 'current')}</div>
+  return `<li class="fact-card"><div class="panel-head"><h3>${link(factHref(f.collection, f.id), f.id)}</h3>${pill(`v${f.version}`)}</div>
     <p class="mono small muted">${text(f.collection)} · ${text(f.actor)} · ${text(f.source)}</p><p>${text(clip(f.content))}</p></li>`;
 }
 
@@ -143,7 +143,7 @@ function historyList(d, t) {
       : v.content === null ? `<p class="muted">${t('Text not shown: this fact was deleted.', 'Testo non mostrato: questo fatto è stato eliminato.')}</p>`
         : `${preText(v.content)}<p class="mono small muted">${t('source', 'fonte')}: ${text(v.source)} · ${t('valid', 'valido dal')} ${text(v.valid_from ?? '')}${v.expires_at ? ` → ${text(v.expires_at)}` : ''}</p>`;
     return `<li${v.version === d.current_version ? ' aria-current="true"' : ''}><div class="panel-head"><h3>${t('Version', 'Versione')} ${v.version}</h3>${pill(v.operation, v.operation === 'delete' ? 'deleted' : '')}</div>
-      <p class="mono small muted">${text(v.recorded_at_utc)} · ${text(v.actor)}</p>${body}</li>`;
+      <p class="mono small muted">${timestamp(v.recorded_at_utc)} · ${text(v.actor)}</p>${body}</li>`;
   });
   return `<ol class="history" aria-label="${t('Version history, newest first', 'Cronologia delle versioni, dalla più recente')}">${items.join('')}</ol>`;
 }
@@ -191,7 +191,7 @@ function timeTravelPanel(d, t) {
 function detailPage(d, { csrf, notice, presenceOnly, t }) {
   const crumb = `<p class="breadcrumb">${link('/library', t('Library', 'Libreria'))} / ${text(d.collection)} / ${text(d.id)}</p>`;
   if (d.state === 'deleted') {
-    return { title: d.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: d.id, notice,
+    return { title: d.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: d.id, headingIsId: true, notice,
       description: t('<span class="marker">Deleted.</span> The ID stays reserved. No text is shown for a deleted fact.', '<span class="marker">Eliminato.</span> L’ID resta riservato. Di un fatto eliminato non viene mostrato alcun testo.'),
       body: `${crumb}<section class="panel"><div class="panel-head"><h2>${t('Tombstone', 'Lapide')}</h2>${pill(t('deleted', 'eliminato'), 'deleted')}</div>
         ${metaList([[t('Collection', 'Collezione'), text(d.collection)], [t('Last version', 'Ultima versione'), `v${d.current_version}`]])}
@@ -201,10 +201,10 @@ function detailPage(d, { csrf, notice, presenceOnly, t }) {
   }
   const f = d.fact;
   const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at), links: f.links !== undefined ? JSON.stringify(f.links, null, 1) : '' };
-  return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, notice,
+  return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, headingIsId: true, notice,
     description: `${d.state === 'inactive' ? t('<span class="marker">Not valid right now</span> (expired or not yet valid). ', '<span class="marker">Non valido in questo momento</span> (scaduto o non ancora valido). ') : ''}${t('Version', 'Versione')} ${f.version} ${t('of', 'di')} ${esc(d.history.length)}.`,
     body: `${crumb}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">${t('Current text', 'Testo corrente')}</h2>${pill(`v${f.version}`, 'current')}</div>
-      ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), text(f.recorded_at_utc)], [t('Observed', 'Osservato'), text(f.observed_at)], [t('Valid from', 'Valido dal'), text(f.valid_from)], [t('Valid until', 'Valido fino al'), text(f.expires_at ?? t('No expiry', 'Nessuna scadenza'))]])}
+      ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), timestamp(f.recorded_at_utc)], [t('Observed', 'Osservato'), text(f.observed_at)], [t('Valid from', 'Valido dal'), text(f.valid_from)], [t('Valid until', 'Valido fino al'), text(f.expires_at ?? t('No expiry', 'Nessuna scadenza'))]])}
       ${preText(f.content)}</section>
       ${relationsPanel(d, t)}${evidencePanel(d, t)}${timeTravelPanel(d, t)}
       ${presenceOnly ? '' : `<section class="panel" aria-labelledby="edit-h"><h2 id="edit-h">${t('Edit', 'Modifica')}</h2>${factForm({ csrf, collections: [f.collection], values, creating: false, idPrefix: 'edit', t })}</section>

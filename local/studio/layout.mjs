@@ -89,7 +89,7 @@ export const languageFromValue = value => value === 'it' ? 'it' : 'en';
 /** Cookie value -> allowlisted theme, System by default. */
 export const themeFromValue = value => (value === 'light' || value === 'dark' ? value : 'system');
 
-export function renderPage({ title, section, csrf, index, heading, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en' }) {
+export function renderPage({ title, section, csrf, index, heading, headingIsId = false, description, body, notice: message, error, actions = '', theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en' }) {
   language = languageFromValue(language);
   const it = language === 'it';
   const currentTheme = themeFromValue(theme);
@@ -101,6 +101,7 @@ export function renderPage({ title, section, csrf, index, heading, description, 
   const shortcutText = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Ispettore', 'Fiducia', 'Impostazioni', 'Vai alla ricerca', 'Apri questo aiuto'] : SHORTCUTS.map(([, text]) => text);
   const shortcuts = SHORTCUTS.map(([keys], i) => `<dt>${keys.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(shortcutText[i])}</dd>`).join('');
   const themeOptions = THEMES.map(value => `<option value="${value}"${value === currentTheme ? ' selected' : ''}>${value === 'system' ? (it ? 'Sistema' : 'System') : value === 'light' ? (it ? 'Chiaro' : 'Light') : (it ? 'Scuro' : 'Dark')}</option>`).join('');
+  const headingClass = [headingIsId ? 'heading-id' : '', /[?!.]$/.test(String(heading ?? '')) ? 'no-dot' : ''].filter(Boolean).join(' ');
   return `<!doctype html>
 <html lang="${language}"${currentTheme === 'system' ? '' : ` data-theme="${currentTheme}"`}>
 <head>
@@ -134,7 +135,7 @@ export function renderPage({ title, section, csrf, index, heading, description, 
   <header class="page-heading">
     <div>
       <span class="page-index">${esc(index)}</span>
-      <h1>${esc(heading)}</h1>
+      <h1${headingClass ? ` class="${headingClass}"` : ''}>${esc(heading)}</h1>
       ${description ? `<p class="page-description">${description}</p>` : ''}
     </div>
     ${actions}

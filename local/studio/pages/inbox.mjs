@@ -1,5 +1,5 @@
 /** Inbox: review proposals (approve, edit with digest, reject, approve what is shown) with advisory suggestions. */
-import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, textArea, collectionSelect, knownCollection } from '../components.mjs';
+import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, timestamp, textArea, collectionSelect, knownCollection } from '../components.mjs';
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, many, redirect } from '../http.mjs';
 import { MAX_CONTENT } from '../../../src/memory/ledger.mjs';
@@ -46,12 +46,12 @@ function card(p, csrf, presenceOnly, t) {
   const meta = metaList([
     [t('Collection', 'Collezione'), text(p.collection)], [t('Proposed by', 'Proposto da'), text(p.creator)], [t('Version', 'Versione'), `${t('from', 'da')} v${esc(c.expected_version)}`],
     put && [t('Source', 'Fonte'), text(c.source)], put && [t('Valid from', 'Valido dal'), text(c.valid_from)], put && [t('Valid until', 'Valido fino al'), text(c.expires_at ?? t('No expiry', 'Nessuna scadenza'))],
-    [t('Review by', 'Da rivedere entro'), esc(new Date(p.expires_at_ms).toISOString())], ['Digest', `<span class="mono">${esc(p.digest.slice(0, 12))}</span>`]]);
+    [t('Review by', 'Da rivedere entro'), timestamp(new Date(p.expires_at_ms).toISOString())], ['Digest', `<span class="mono">${esc(p.digest.slice(0, 12))}</span>`]]);
   const body = put
     ? (p.current
-      ? `<div class="diff"><div><span class="eyebrow">${t('Current', 'Corrente')} (v${esc(c.expected_version)})</span>${preText(p.current.content)}</div><div><span class="eyebrow">${t('Proposed', 'Proposto')}</span>${preText(c.content)}</div></div>`
-      : `<span class="eyebrow">${t('Proposed text', 'Testo proposto')}</span>${preText(c.content)}`)
-    : (p.current ? `<span class="eyebrow">${t('Will mark deleted', 'Verrà segnato come eliminato')} (v${esc(c.expected_version)})</span>${preText(p.current.content)}` : '');
+      ? `<div class="diff"><div><span class="eyebrow">${t('Current', 'Corrente')} (v${esc(c.expected_version)})</span>${preText(p.current.content, 'diff-current')}</div><div><span class="eyebrow">${t('Proposed', 'Proposto')}</span>${preText(c.content, 'proposed-text')}</div></div>`
+      : `<span class="eyebrow">${t('Proposed text', 'Testo proposto')}</span>${preText(c.content, 'proposed-text')}`)
+    : (p.current ? `<span class="eyebrow">${t('Will mark deleted', 'Verrà segnato come eliminato')} (v${esc(c.expected_version)})</span>${preText(p.current.content, 'proposed-text')}` : '');
   const evidence = evidenceBlock(c, t);
   const id = `p-${esc(p.id)}`;
   const reject = `<form method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button button-outline">${t('Reject', 'Rifiuta')}</button></form>`;
@@ -61,7 +61,7 @@ function card(p, csrf, presenceOnly, t) {
        ${put && !presenceOnly ? `<details><summary>${t('Edit text before saving', 'Modifica il testo prima di salvare')}</summary><form method="post" action="/inbox/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}
          ${textArea({ id: `${id}-content`, name: 'content', value: c.content, label: t('Edited text', 'Testo modificato'), rows: 5, maxlength: MAX_CONTENT, required: true })}
          <div class="actions"><button class="button button-dark">${t('Save edited fact', 'Salva il fatto modificato')}</button></div></form></details>` : ''}`;
-  return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${text(c.fact_id)}</h3>${badge}</div>${meta}${suggestionsBlock(p.suggestions, p.collection, t)}${body}${evidence}${controls}</article>`;
+  return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${text(c.fact_id)}</h3>${badge}</div>${body}${suggestionsBlock(p.suggestions, p.collection, t)}${evidence}${meta}${controls}</article>`;
 }
 
 export function mount(router, deps) {

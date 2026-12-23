@@ -43,7 +43,24 @@ export const knownCollection = (value, collections) => (collections.includes(val
 
 export const metaList = rows => `<dl class="meta">${rows.filter(Boolean).map(([k, v, cls]) => `<div><dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${v}</dd></div>`).join('')}</dl>`;
 
-export const preText = value => `<pre>${text(value)}</pre>`;
+export const preText = (value, cls = '') => `<pre${cls ? ` class="${esc(cls)}"` : ''}>${text(value)}</pre>`;
+
+const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/;
+/** Format a valid full ISO UTC timestamp as a <time> element; otherwise return sanitized escaped text unchanged. */
+export function timestamp(value) {
+  if (typeof value !== 'string') return text(value);
+  const iso = value.trim();
+  const m = ISO_UTC.exec(iso);
+  if (!m) return text(value);
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return text(value);
+  const d = new Date(parsed);
+  if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() + 1 !== Number(m[2]) || d.getUTCDate() !== Number(m[3])
+    || d.getUTCHours() !== Number(m[4]) || d.getUTCMinutes() !== Number(m[5]) || d.getUTCSeconds() !== Number(m[6])) {
+    return text(value);
+  }
+  return `<time datetime="${esc(iso)}">${esc(`${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} UTC`)}</time>`;
+}
 
 /** Copyable code block with the progressive-enhancement copy button used by Settings and Getting started. */
 export const copyBlock = (id, label, value, language = 'en') => `<div class="panel-head"><h3>${esc(label)}</h3><button type="button" class="button button-outline button-small" data-copy-target="${esc(id)}" aria-label="${language === 'it' ? `Copia ${esc(label)} negli appunti` : `Copy ${esc(label)} to the clipboard`}" hidden>${language === 'it' ? 'Copia' : 'Copy'}</button></div><pre id="${esc(id)}" tabindex="0" aria-label="${esc(label)}">${text(value)}</pre>`;
