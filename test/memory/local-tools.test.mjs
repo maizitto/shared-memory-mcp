@@ -198,7 +198,7 @@ test('editing a proposal during review saves the revised text and discards the o
 
 test('MCP advertises the package version with zero runtime dependencies', async () => {
   const pkg = JSON.parse(await readFile(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8'));
-  assert.equal(pkg.version, '1.3.0');
+  assert.equal(pkg.version, '1.4.0');
   assert.equal(pkg.dependencies, undefined);
   const init = JSON.parse(await handleLine(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }), context));
   assert.equal(init.result.serverInfo.version, pkg.version);

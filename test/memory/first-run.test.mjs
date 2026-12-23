@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { openLocalDb } from '../../local/db.mjs';
 import { createLocalContext, handleLine, ownerPrincipal } from '../../local/runtime.mjs';
 import { setFactDirect, listPending, approve } from '../../local/review.mjs';
-import { CLIENTS, NPX_SPEC, clientConfig, reviewCommand, claudeCodeHookConfig } from '../../local/config.mjs';
+import { CLIENTS, NPX_SPEC, windowsQuote, clientConfig, reviewCommand, claudeCodeHookConfig } from '../../local/config.mjs';
 import { instructionsText } from '../../local/instructions.mjs';
 import { searchFacts } from '../../src/memory/search.mjs';
 import { DEFAULT_ABSTENTION_POLICY as abstentionPolicy } from '../../src/memory/abstention.mjs';
@@ -49,7 +49,7 @@ test('every assistant-facing approval text shows a runnable command and keeps ap
 });
 
 test('an npx cache copy is never printed, in any client format', () => {
-  const options = { execPath: '/opt/fictional/node', binPath: '/home/fictional/.npm/_npx/abc123/node_modules/shared-memory-mcp/bin/shared-memory.mjs', database: path };
+  const options = { execPath: '/opt/fictional/node', binPath: '/home/fictional/.npm/_npx/abc123/node_modules/@maizitto/shared-memory-mcp/bin/shared-memory.mjs', database: path };
   const texts = [...CLIENTS.map(kind => clientConfig(kind, options).text), reviewCommand(options), claudeCodeHookConfig(options).text];
   for (const text of texts) {
     assert.doesNotMatch(text, /_npx/);
@@ -175,4 +175,9 @@ test('help is short by default and complete with --all', () => {
   for (const text of [/migrate-legacy/, /config claude-code-hook/, /keys anchor-status/, /^  reindex\b/m]) assert.match(full.stdout, text);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /Unknown command: bogus/); assert.doesNotMatch(unknown.stderr, /migrate-legacy/);
+});
+
+test('Windows commands quote a leading @, which PowerShell reads as splatting', () => {
+  assert.equal(windowsQuote('@maizitto/shared-memory-mcp'), '"@maizitto/shared-memory-mcp"');
+  assert.equal(windowsQuote(NPX_SPEC), NPX_SPEC);
 });

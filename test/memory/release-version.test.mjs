@@ -9,6 +9,8 @@ const plistValue = (plist, key) => new RegExp(`<key>${key}</key>\\s*<string>([^<
 test('package and lockfile versions match the generated macOS plist', async () => {
   const pkg = await readJson('../../package.json');
   const lock = await readJson('../../package-lock.json');
+  assert.equal(lock.name, pkg.name, 'lockfile top-level name');
+  assert.equal(lock.packages[''].name, pkg.name, 'lockfile root package name');
   assert.equal(lock.version, pkg.version, 'lockfile top-level version');
   assert.equal(lock.packages[''].version, pkg.version, 'lockfile root package version');
   const plist = infoPlist(pkg.version);
@@ -16,10 +18,24 @@ test('package and lockfile versions match the generated macOS plist', async () =
   assert.equal(plistValue(plist, 'CFBundleVersion'), macosBuildNumber(pkg.version));
 });
 
+test('MCP Registry metadata matches the npm manifest', async () => {
+  const pkg = await readJson('../../package.json');
+  const server = await readJson('../../server.json');
+  assert.equal(server.name, pkg.mcpName);
+  assert.equal(server.version, pkg.version);
+  assert.equal(server.packages.length, 1);
+  const [entry] = server.packages;
+  assert.equal(entry.identifier, pkg.name);
+  assert.equal(entry.version, pkg.version);
+  assert.equal(entry.registryType, 'npm');
+  assert.deepEqual(entry.transport, { type: 'stdio' });
+  assert.deepEqual(entry.packageArguments, [{ type: 'positional', value: 'serve', isRequired: true }]);
+});
+
 test('macOS release build numbers are unique and increasing across component boundaries', () => {
   const cases = [['0.0.1', '1'], ['0.9.0', '900'], ['0.9.4', '904'], ['0.9.99', '999'],
     ['0.10.0', '1000.10.0'], ['0.10.1', '1000.10.1'], ['0.99.99', '1000.99.99'],
-    ['1.0.0', '1001.0.0'], ['1.0.1', '1001.0.1'], ['1.1.0', '1001.1.0'], ['1.2.0', '1001.2.0'], ['1.3.0', '1001.3.0'],
+    ['1.0.0', '1001.0.0'], ['1.0.1', '1001.0.1'], ['1.1.0', '1001.1.0'], ['1.2.0', '1001.2.0'], ['1.3.0', '1001.3.0'], ['1.4.0', '1001.4.0'],
     ['8999.99.99', '9999.99.99']];
   const components = value => {
     const parts = value.split('.').map(Number);

@@ -9,10 +9,12 @@ export const BIN_PATH = fileURLToPath(new URL('../bin/shared-memory.mjs', import
 
 const shellQuote = value => /^[A-Za-z0-9_./:=@%+-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 // PowerShell, cmd and Git Bash all accept double quotes; Windows paths cannot contain them.
-const windowsQuote = value => /^[A-Za-z0-9_./:=@+-]+$/.test(value) ? value : `"${value}"`;
+// A leading @ must be quoted: PowerShell reads it as splatting.
+export const windowsQuote = value => !value.startsWith('@') && /^[A-Za-z0-9_./:=@+-]+$/.test(value) ? value : `"${value}"`;
 const tomlString = value => JSON.stringify(value);
 
 /** What "npx" runs when this copy lives in npm's temporary cache, whose path does not survive. */
+// Not on npm yet: switch to '@maizitto/shared-memory-mcp' only after the first `npm publish`.
 export const NPX_SPEC = 'github:maizitto/shared-memory-mcp';
 export const isNpxCachePath = path => String(path).split(/[\\/]/).includes('_npx');
 
