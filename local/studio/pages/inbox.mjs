@@ -12,7 +12,7 @@ const tr = language => (en, it) => (language === 'it' ? it : en);
 
 function suggestionsBlock(s, collection, t) {
   if (!s) return '';
-  const rows = s.matches.map(m => `<li>${pill((t(RELATION, RELATION_IT))[m.relation] ?? m.relation, m.relation === 'possible_conflict' ? 'pending' : 'blocked')} ${link(factHref(collection, m.id), m.id)} <span class="mono small">(v${esc(m.version)}, ${esc(m.similarity)})</span>${m.reasons?.length ? ` — ${m.reasons.map(r => englishText(r, t)).join('; ')}` : ''}<br><span class="muted small">${englishText(m.suggestion, t)}</span></li>`);
+  const rows = s.matches.map(m => `<li>${pill((t(RELATION, RELATION_IT))[m.relation] ?? m.relation, m.relation === 'possible_conflict' ? 'pending' : 'blocked')} ${link(factHref(collection, m.id), m.id)} <span class="mono small">(v${esc(m.version)}, ${t('similarity', 'somiglianza')} ${esc(m.similarity)})</span>${m.reasons?.length ? ` — ${m.reasons.map(r => englishText(r, t)).join('; ')}` : ''}<br><span class="muted small">${englishText(m.suggestion, t)}</span></li>`);
   const explicit = (s.explicit_conflicts ?? []).map(c => `<li>${pill(t('explicit conflict', 'conflitto esplicito'), 'pending')} ${text(c.type)} ${text(c.direction)} ${link(factHref(collection, c.target_id), c.target_id)} <span class="mono small">(v${esc(c.target_version ?? '?')})</span><br><span class="muted small">${t('If approved, both facts will show as contested. Resolve by editing/removing links or by deleting one fact.', 'Se approvato, entrambi i fatti risulteranno contestati. Risolvi modificando o rimuovendo i link, oppure eliminando uno dei fatti.')}</span></li>`);
   return `<aside class="notice notice-warn" aria-label="${t('Advice for this proposal', 'Consiglio per questa proposta')}"><strong>${t('Advice, not a decision.', 'Un consiglio, non una decisione.')}</strong> <span class="small">${englishText(s.note, t)}</span><ul class="content-list">${[...rows, ...explicit].join('')}</ul></aside>`;
 }
@@ -42,10 +42,11 @@ function evidenceBlock(command, t) {
 
 function card(p, csrf, presenceOnly, t) {
   const c = p.command, put = c.operation === 'put';
-  const badge = p.problem ? pill(t('cannot apply', 'non applicabile'), 'blocked') : pill(t('pending', 'in attesa'), 'pending');
+  const statusPill = p.problem ? pill(t('cannot apply', 'non applicabile'), 'blocked') : pill(t('pending', 'in attesa'), 'pending');
+  const badge = put ? statusPill : `<span>${statusPill} ${pill(t('deletion', 'eliminazione'), 'danger')}</span>`;
   const meta = metaList([
     [t('Collection', 'Collezione'), text(p.collection)], [t('Proposed by', 'Proposto da'), text(p.creator)], [t('Version', 'Versione'), `${t('from', 'da')} v${esc(c.expected_version)}`],
-    put && [t('Source', 'Fonte'), text(c.source)], put && [t('Valid from', 'Valido dal'), text(c.valid_from)], put && [t('Valid until', 'Valido fino al'), text(c.expires_at ?? t('No expiry', 'Nessuna scadenza'))],
+    put && [t('Source', 'Fonte'), text(c.source)], put && [t('Valid from', 'Valido dal'), timestamp(c.valid_from, { exact: true })], put && [t('Valid until', 'Valido fino al'), c.expires_at != null ? timestamp(c.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))],
     [t('Review by', 'Da rivedere entro'), timestamp(new Date(p.expires_at_ms).toISOString())], ['Digest', `<span class="mono">${esc(p.digest.slice(0, 12))}</span>`]]);
   const body = put
     ? (p.current
@@ -54,10 +55,10 @@ function card(p, csrf, presenceOnly, t) {
     : (p.current ? `<span class="eyebrow">${t('Will mark deleted', 'Verrà segnato come eliminato')} (v${esc(c.expected_version)})</span>${preText(p.current.content, 'proposed-text')}` : '');
   const evidence = evidenceBlock(c, t);
   const id = `p-${esc(p.id)}`;
-  const reject = `<form method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button button-outline">${t('Reject', 'Rifiuta')}</button></form>`;
+  const reject = `<form method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button button-outline" aria-describedby="${id}-h">${t('Reject', 'Rifiuta')}</button></form>`;
   const controls = p.problem
     ? `<p class="mono small">${text(p.problem)}</p><div class="actions">${reject}</div>`
-    : `<div class="actions"><form method="post" action="/inbox/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button button-dark">${t('Approve and save', 'Approva e salva')}</button></form>${reject}</div>
+    : `<div class="actions"><form method="post" action="/inbox/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button ${put ? 'button-dark' : 'button-danger'}" aria-describedby="${id}-h">${put ? t('Approve and save', 'Approva e salva') : t('Approve deletion', 'Approva eliminazione')}</button></form>${reject}</div>
        ${put && !presenceOnly ? `<details><summary>${t('Edit text before saving', 'Modifica il testo prima di salvare')}</summary><form method="post" action="/inbox/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}
          ${textArea({ id: `${id}-content`, name: 'content', value: c.content, label: t('Edited text', 'Testo modificato'), rows: 5, maxlength: MAX_CONTENT, required: true })}
          <div class="actions"><button class="button button-dark">${t('Save edited fact', 'Salva il fatto modificato')}</button></div></form></details>` : ''}`;
@@ -74,8 +75,14 @@ export function mount(router, deps) {
     const ready = Map.groupBy(model.items.filter(p => !p.problem), p => p.collection);
     const bulk = deps.presenceOnly ? '' : [...ready].filter(([, list]) => list.length > 1).map(([col, list]) => {
       const shown = list.slice(0, SHOWN_MAX);
+      const deletions = shown.filter(p => p.command.operation !== 'put').length;
+      const enDel = deletions === 1 ? '1 deletion' : `${deletions} deletions`;
+      const itDel = deletions === 1 ? 'inclusa 1 eliminazione' : `incluse ${deletions} eliminazioni`;
+      const label = deletions
+        ? t(`Approve the ${shown.length} shown in ${esc(col)}, including ${enDel}`, `Approva le ${shown.length} mostrate in ${esc(col)}, ${itDel}`)
+        : t(`Approve the ${shown.length} shown in ${esc(col)}`, `Approva le ${shown.length} mostrate in ${esc(col)}`);
       return `<form method="post" action="/inbox/approve-all">${hidden({ csrf: deps.csrf, collection: col })}${shown.map(p => `<input type="hidden" name="item" value="${esc(`${p.id}:${p.digest}`)}">`).join('')}
-        <button class="button button-outline">${t(`Approve the ${shown.length} shown in ${esc(col)}`, `Approva le ${shown.length} mostrate in ${esc(col)}`)}</button></form>`;
+        <button class="button button-outline">${label}</button></form>`;
     }).join('');
     const filters = all.length > 1 ? `<form class="filters" method="get" action="/inbox" aria-label="${t('Filter proposals', 'Filtra le proposte')}">${collectionSelect({ language: deps.language, id: 'filter-collection', collections: all, selected: collection, all: true, label: t('Collection', 'Collezione') }).replace('name="filter-collection"', 'name="collection"')}<button class="button button-outline">${t('Filter', 'Filtra')}</button></form>` : '';
     const body = `${filters}

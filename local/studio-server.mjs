@@ -108,7 +108,7 @@ export function createStudioApp(db, {
       const audit = ['library', 'activity', 'health'].includes(page.section)
         && !(page.section === 'library' && resolveLocalAttestationMode(db, attestationMode) === 'off')
         ? (requestLanguage.getStore() === 'it'
-          ? '<p class="notice" role="note"><strong>Vista di audit del proprietario.</strong> Può mostrare record non firmati o non verificati entro i tuoi permessi, anche quando Studio è in modalità strict. Non è una risposta MCP filtrata in modalità strict. <a href="/trust">Vai al Centro di fiducia</a>.</p>'
+          ? '<p class="notice" role="note"><strong>Vista di audit del proprietario.</strong> Può mostrare record non firmati o non verificati entro i tuoi permessi, anche quando Studio è in modalità strict. Non è una risposta MCP filtrata in modalità strict. <a href="/trust">Vai al Trust Center</a>.</p>'
           : '<p class="notice" role="note"><strong>Owner audit view.</strong> May show unsigned or unverified records within your grants, even when Studio is in strict mode. This is not a strict-filtered MCP response. <a href="/trust">See Trust Center</a>.</p>')
         : '';
       return htmlResponse(renderPage({ csrf, theme: requestTheme.getStore()?.theme ?? 'system', language: requestLanguage.getStore() ?? 'en', nativeWrapper, lockable: lockableNow(), ...page,

@@ -23,7 +23,10 @@ test('Inspector GET is Italian with the cookie, English by default, and routes/f
     const html = await (await getIt(t, '/inspector')).text();
     assert.match(english, /Memory Inspector/);
     assert.match(english, /Nothing inspected yet/);
-    assert.match(html, /Ispettore della memoria/);
+    assert.match(html, /Memory Inspector/);
+    assert.doesNotMatch(html, /Ispettore/);
+    assert.match(html, /href="\/inspector" aria-current="page">Inspector<\/a>/);
+    assert.match(html, /<dd>Inspector<\/dd>/);
     assert.match(html, /Guarda cosa restituisce davvero il motore/);
     assert.match(html, /<strong>Sola lettura\.<\/strong>/);
     assert.match(html, /Ancora nulla ispezionato/);
@@ -75,7 +78,8 @@ test('Inspector Italian empty state and escaping of hostile query and content', 
     assert.match(none, /Il motore non ha restituito candidati per questa query/);
     await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'xss.fact', content: `Fictional ${XSS} payload`, expected_version: 0, source: 'fictional fixture' });
     const html = await (await postIt(t, '/inspector', { collection: 'shared', q: `${XSS} payload`, mode: 'lexical', budget: '2000' })).text();
-    assert.match(html, /Ispettore della memoria/);
+    assert.match(html, /Memory Inspector/);
+    assert.doesNotMatch(html, /Ispettore/);
     assertNoRawXss(assert, html);
   } finally { await t.cleanup(); }
 });
@@ -88,11 +92,14 @@ test('Trust Center GET is Italian, English by default, with commands and identif
     const html = await (await getIt(t, '/trust')).text();
     assert.match(english, /Trust posture/);
     assert.match(english, /Run full verification/);
-    for (const needle of [/Centro di fiducia/, /Livello di fiducia/, /Esegui la verifica completa/, /Cosa è davvero firmato, verificato e contestato/,
+    for (const needle of [/Trust Center/, /Livello di fiducia/, /Esegui la verifica completa/, /Cosa è davvero firmato, verificato e contestato/,
       /Azioni sicure da terminale/, /Modalità di attestazione effettiva/, /Collezioni autorizzate \(ambito della cronologia\)/,
       /Solo riepilogo leggero: firme, ricevute/, /Riepilogo in sola lettura/, /Ancoraggi: non verificati/, /Chiavi pubbliche e revoche/]) {
       assert.match(html, needle);
     }
+    assert.doesNotMatch(html, /Centro di fiducia|Ispettore|>Fiducia</);
+    assert.match(html, /href="\/trust" aria-current="page">Trust Center<\/a>/);
+    assert.match(html, /<dd>Trust Center<\/dd>/);
     assert.doesNotMatch(html, /Trust posture|Run full verification|Safe actions from a terminal/);
     assert.deepEqual(preformatted(html), preformatted(english), 'CLI commands are identical');
     assert.match(html, /shared-memory verify --strict/);

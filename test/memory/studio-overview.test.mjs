@@ -113,6 +113,8 @@ test('populated dashboard prioritizes attention, limits recent eligible facts, h
     assert.match(html, />2<\/span> explicitly contested fact\(s\)/);
     assert.match(html, /health finding\(s\) from lexical checks/);
     assert.match(html, /Recent current facts/);
+    assert.match(html, /<th scope="col">Fact<\/th><th scope="col">Content \(excerpt\)<\/th><th scope="col">Collection<\/th><th scope="col">Version<\/th><th scope="col">Recorded<\/th>/);
+    assert.match(html, /<td><a href="\/library\/fact\/shared\/visible\.fact">visible\.fact<\/a><\/td><td class="cell-text">Visible current fictional fact\.<\/td><td>shared<\/td>/);
     assert.match(html, /visible\.fact/);
     assert.match(html, /conflict\.a/);
     assert.match(html, /conflict\.b/);

@@ -36,6 +36,9 @@ test('Overview: facts, collection names and ids are identical in both languages 
   const itHtml = await it('/'), enHtml = await en('/');
   assert.match(itHtml, /plan\.one/);
   assert.match(itHtml, /Fatti correnti recenti/);
+  assert.match(itHtml, /<h2 id="col-h">Collezioni<\/h2>/);
+  assert.match(itHtml, /<th scope="col">Fatto<\/th><th scope="col">Contenuto \(estratto\)<\/th><th scope="col">Collezione<\/th><th scope="col">Versione<\/th><th scope="col">Registrato<\/th>/);
+  assert.match(itHtml, /<td class="cell-text">Fictional note /);
   assert.match(itHtml, /<th scope="row"><a href="\/library\?collection=shared">shared<\/a><\/th>/);
   assert.match(enHtml, /<th scope="row"><a href="\/library\?collection=shared">shared<\/a><\/th>/);
   assert.match(itHtml, /1 di \d+/);
@@ -54,7 +57,9 @@ test('Health: Italian form, empty state and findings; identifiers unchanged', as
   assert.match(html, /identico/);
   assert.match(html, /fatto\/i controllato\/i/);
   assert.match(html, /dup\.a/);
-  assert.match(html, /<h3[^>]*>Nessuno|Nessuno\./);
+  assert.match(html, /<h3 id="zero-shared">Controllati, nessuna segnalazione<\/h3><dl class="meta">/);
+  assert.doesNotMatch(html, /Nessuno\./);
+  assert.ok(html.indexOf('Verifica delle attestazioni') > html.indexOf('aria-labelledby="h-shared"'));
   const english = main(await en('/health?collection=shared'));
   assert.match(english, /Duplicates \(1\)/);
   assert.match(english, /fact\(s\) checked/);

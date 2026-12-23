@@ -103,3 +103,14 @@ test('hostile text is escaped in entries and diffs; GET and POST rules hold', as
   assert.equal((await t.post('/activity', {})).status, 405);
   assert.equal(location(await t.post('/activity', {}, { csrf: 'x' })).pathname === '/activity', false);
 });
+
+test('activity metadata uses exact timestamps for validity dates and keeps No expiry', async () => {
+  const baseline = cursorOf(await (await t.get('/activity')).text());
+  await save('ts.exact', 'Exact validity', 0, { valid_from: '2026-06-02T04:05:06.250Z', expires_at: '2099-01-01T00:00:00.000Z' });
+  await save('ts.none', 'No expiry fact', 0, { valid_from: '2026-06-02T00:00:00Z' });
+  const html = await (await t.get('/activity?cursor=' + baseline)).text();
+  assert.match(html, /Valid from<\/dt><dd><time datetime="2026-06-02T04:05:06\.250Z">2026-06-02T04:05:06\.250Z<\/time><\/dd>/);
+  assert.match(html, /Valid until<\/dt><dd><time datetime="2099-01-01T00:00:00\.000Z">2099-01-01 00:00 UTC<\/time><\/dd>/);
+  assert.match(html, /Valid from<\/dt><dd><time datetime="2026-06-02T00:00:00\.000Z">2026-06-02 00:00 UTC<\/time><\/dd>/);
+  assert.match(html, /Valid until<\/dt><dd>No expiry<\/dd>/);
+});

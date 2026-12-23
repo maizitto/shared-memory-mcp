@@ -17,7 +17,7 @@ export const NAV = Object.freeze([
   { id: 'inspector', label: 'Inspector', href: '/inspector', order: 8, advanced: true },
   { id: 'trust', label: 'Trust', href: '/trust', order: 9, advanced: true }
 ]);
-const NAV_LABELS_IT = { start: 'Inizia', inbox: 'Inbox', library: 'Libreria', health: 'Salute', settings: 'Impostazioni', overview: 'Panoramica', activity: 'Attività', context: 'Contesto', inspector: 'Ispettore', trust: 'Fiducia' };
+const NAV_LABELS_IT = { start: 'Inizia', inbox: 'Inbox', library: 'Libreria', health: 'Salute', settings: 'Impostazioni', overview: 'Panoramica', activity: 'Attività', context: 'Contesto', inspector: 'Inspector', trust: 'Trust Center' };
 
 const SHORTCUTS = [['g g', 'Getting started'], ['g o', 'Overview'], ['g l', 'Library'], ['g i', 'Inbox'], ['g h', 'Health'], ['g a', 'Activity'], ['g c', 'Context'], ['g n', 'Inspector'], ['g t', 'Trust'], ['g s', 'Settings'], ['/', 'Focus search'], ['?', 'This help']];
 
@@ -98,7 +98,7 @@ export function renderPage({ title, section, csrf, index, heading, headingIsId =
   const advancedItems = NAV.filter(item => item.advanced).map(navItem).join('');
   // Open on an advanced page, so the current link is never hidden. Native details: no script needed.
   const advancedCurrent = NAV.some(item => item.advanced && item.id === section);
-  const shortcutText = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Ispettore', 'Fiducia', 'Impostazioni', 'Vai alla ricerca', 'Apri questo aiuto'] : SHORTCUTS.map(([, text]) => text);
+  const shortcutText = language === 'it' ? ['Inizia', 'Panoramica', 'Libreria', 'Inbox', 'Salute', 'Attività', 'Contesto', 'Inspector', 'Trust Center', 'Impostazioni', 'Vai alla ricerca', 'Apri questo aiuto'] : SHORTCUTS.map(([, text]) => text);
   const shortcuts = SHORTCUTS.map(([keys], i) => `<dt>${keys.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</dt><dd>${esc(shortcutText[i])}</dd>`).join('');
   const themeOptions = THEMES.map(value => `<option value="${value}"${value === currentTheme ? ' selected' : ''}>${value === 'system' ? (it ? 'Sistema' : 'System') : value === 'light' ? (it ? 'Chiaro' : 'Light') : (it ? 'Scuro' : 'Dark')}</option>`).join('');
   const headingClass = [headingIsId ? 'heading-id' : '', /[?!.]$/.test(String(heading ?? '')) ? 'no-dot' : ''].filter(Boolean).join(' ');

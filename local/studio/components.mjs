@@ -45,9 +45,9 @@ export const metaList = rows => `<dl class="meta">${rows.filter(Boolean).map(([k
 
 export const preText = (value, cls = '') => `<pre${cls ? ` class="${esc(cls)}"` : ''}>${text(value)}</pre>`;
 
-const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/;
-/** Format a valid full ISO UTC timestamp as a <time> element; otherwise return sanitized escaped text unchanged. */
-export function timestamp(value) {
+const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$/;
+/** Format a valid full ISO UTC timestamp as a <time> element; otherwise return sanitized escaped text unchanged. With `{ exact: true }`, non-zero seconds or milliseconds keep the full ISO string visible. */
+export function timestamp(value, { exact = false } = {}) {
   if (typeof value !== 'string') return text(value);
   const iso = value.trim();
   const m = ISO_UTC.exec(iso);
@@ -59,7 +59,9 @@ export function timestamp(value) {
     || d.getUTCHours() !== Number(m[4]) || d.getUTCMinutes() !== Number(m[5]) || d.getUTCSeconds() !== Number(m[6])) {
     return text(value);
   }
-  return `<time datetime="${esc(iso)}">${esc(`${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} UTC`)}</time>`;
+  const hasSubminute = Number(m[6]) !== 0 || Boolean(m[7] && /[1-9]/.test(m[7]));
+  const display = exact && hasSubminute ? iso : `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} UTC`;
+  return `<time datetime="${esc(iso)}">${esc(display)}</time>`;
 }
 
 /** Copyable code block with the progressive-enhancement copy button used by Settings and Getting started. */

@@ -57,7 +57,7 @@ export function mount(router, deps) {
     } catch (e) {
       const d = deps.errors.describeError(e, deps.language);
       if (d.status >= 500) throw e;
-      error = d.message; status = d.status;
+      error = d.field ? `${d.message} (${d.field.replace('_', ' ')})` : d.message; status = d.status;
       result = { facts: [], degraded: false, has_more: false, modes: ['lexical'], mode: 'lexical', query: q };
     }
     const filters = `<form class="filters" method="get" action="/library" role="search" aria-label="${t('Search facts', 'Cerca fatti')}">
@@ -65,13 +65,15 @@ export function mount(router, deps) {
       <div class="field"><label for="q">${t('Search', 'Cerca')}</label><input type="search" id="q" name="q" value="${esc(q)}" maxlength="500" data-search placeholder="${t('words or an exact ID', 'parole o un ID esatto')}"></div>
       ${result.modes.length > 1 ? selectInput({ id: 'mode', label: t('Mode', 'Modalità'), selected: result.mode, options: [['hybrid', t('Hybrid (Ollama)', 'Ibrida (Ollama)')], ['lexical', t('Lexical (BM25)', 'Lessicale (BM25)')]] }) : ''}
       <button class="button button-dark">${t('Search', 'Cerca')}</button></form>`;
-    const list = result.facts.length
-      ? `<h2 class="visually-hidden">${t('Facts', 'Fatti')}</h2><ul class="fact-list" aria-label="${t('Facts', 'Fatti')}">${result.facts.map(factCard).join('')}</ul>`
-      : (q ? emptyState(t('No matching facts', 'Nessun fatto corrispondente'), t('Search finds words and exact IDs. Paraphrases and other languages are not matched without Ollama.', 'La ricerca trova parole e ID esatti. Parafrasi e altre lingue non vengono trovate senza Ollama.'))
-        : emptyState(t('No facts yet', 'Ancora nessun fatto'), t('Add one below, or approve a proposal in the <a href="/inbox">Inbox</a>.', 'Aggiungine uno qui sotto, oppure approva una proposta nell’<a href="/inbox">Inbox</a>.')));
+    const list = error
+      ? ''
+      : (result.facts.length
+        ? `<h2 class="visually-hidden">${t('Facts', 'Fatti')}</h2><ul class="fact-list" aria-label="${t('Facts', 'Fatti')}">${result.facts.map(factCard).join('')}</ul>`
+        : (q ? emptyState(t('No matching facts', 'Nessun fatto corrispondente'), t('Search finds words and exact IDs. Paraphrases and other languages are not matched without Ollama.', 'La ricerca trova parole e ID esatti. Parafrasi e altre lingue non vengono trovate senza Ollama.'))
+          : emptyState(t('No facts yet', 'Ancora nessun fatto'), t('Add one below, or approve a proposal in the <a href="/inbox">Inbox</a>.', 'Aggiungine uno qui sotto, oppure approva una proposta nell’<a href="/inbox">Inbox</a>.'))));
     const notes = `${result.degraded ? `<p class="notice notice-warn" role="status">${t('Semantic search is unavailable. These results use lexical matching only.', 'La ricerca semantica non è disponibile. Questi risultati usano solo la corrispondenza lessicale.')}</p>` : ''}${result.has_more ? `<p class="muted small">${t('More facts exist than shown. Narrow by collection or search.', 'Esistono più fatti di quelli mostrati. Restringi per collection o con la ricerca.')}</p>` : ''}`;
     const create = deps.presenceOnly ? `<p class="muted small">${t('Approve a pending proposal in the <a href="/inbox">Inbox</a> to save a fact with presence confirmation.', 'Approva una proposta in attesa nell’<a href="/inbox">Inbox</a> per salvare un fatto con conferma di presenza.')}</p>`
-      : `<h2>${t('Add a fact', 'Aggiungi un fatto')}</h2><details class="panel"${error && !q ? ' open' : ''}><summary>${t('New fact', 'Nuovo fatto')}</summary>${factForm({ csrf: deps.csrf, collections: all, values: emptyValues(collection || all[0]), creating: true, idPrefix: 'new', t })}</details>`;
+      : `<h2>${t('Add a fact', 'Aggiungi un fatto')}</h2><details class="panel"><summary>${t('New fact', 'Nuovo fatto')}</summary>${factForm({ csrf: deps.csrf, collections: all, values: emptyValues(collection || all[0]), creating: true, idPrefix: 'new', t })}</details>`;
     return deps.render({ title: t('Library', 'Libreria'), section: 'library', index: t('(02) Library', '(02) Libreria'), heading: t('Library', 'Libreria'),
       description: t('<span class="marker">Read, correct and trace</span> every approved fact. Edits make a new version; nothing is overwritten silently.', '<span class="marker">Leggi, correggi e traccia</span> ogni fatto approvato. Le modifiche creano una nuova versione; nulla viene sovrascritto in silenzio.'),
       body: `${filters}${notes}${list}${create}`, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
@@ -116,7 +118,7 @@ export function mount(router, deps) {
     return deps.render({ title: t('Erase for good?', 'Cancellare definitivamente?'), section: 'library', index: t('(02) Library · Erase', '(02) Libreria · Cancellazione'), heading: t('Erase for good?', 'Cancellare definitivamente?'),
       description: t('<span class="marker">This cannot be undone.</span> Every version and every stored text of this fact is destroyed.', '<span class="marker">L’operazione non può essere annullata.</span> Ogni versione e ogni testo conservato di questo fatto viene distrutto.'),
       body: `<section class="panel panel-danger" aria-labelledby="purge-h"><h2 id="purge-h">${t('Confirm erasing', 'Conferma la cancellazione')}</h2>
-        ${metaList([[t('Collection', 'Collezione'), text(d.collection)], [t('Fact ID', 'ID del fatto'), `<span class="mono">${text(d.id)}</span>`], [t('Version', 'Versione'), `v${d.current_version}`], [t('State', 'Stato'), esc(d.state)], [t('Versions kept', 'Versioni conservate'), String(d.history.length)]])}
+        ${metaList([[t('Collection', 'Collezione'), text(d.collection)], [t('Fact ID', 'ID del fatto'), `<span class="mono">${text(d.id)}</span>`], [t('Version', 'Versione'), `v${d.current_version}`], [t('State', 'Stato'), esc(stateLabel(d.state, t))], [t('Versions kept', 'Versioni conservate'), String(d.history.length)]])}
         <p>${t('The ID stays reserved forever and a minimal record (ID, last version, time) remains so that it can never be reused. Exports made earlier still contain the old text.', 'L’ID resta riservato per sempre e rimane un record minimo (ID, ultima versione, orario) perché non possa mai essere riutilizzato. Le esportazioni fatte in precedenza contengono ancora il vecchio testo.')}</p>
         <form method="post" action="/library/purge/confirm">${hidden({ csrf: deps.csrf, collection: d.collection, fact_id: d.id, expected_version: String(d.current_version), confirm: 'permanent' })}
         <div class="actions"><button class="button button-danger">${t('Erase permanently', 'Cancella definitivamente')}</button>${link(factHref(d.collection, d.id), t('Cancel, keep it', 'Annulla, conservalo'))}</div></form></section>` });
@@ -131,6 +133,10 @@ export function mount(router, deps) {
   });
 }
 
+const STATES = { current: 'current', inactive: 'inactive', deleted: 'deleted' };
+const STATES_IT = { current: 'corrente', inactive: 'inattivo', deleted: 'eliminato' };
+const stateLabel = (state, t) => t(STATES[state] ?? String(state ?? ''), STATES_IT[state] ?? String(state ?? ''));
+
 function failurePage(deps, result, values) {
   const t = tr(deps.language);
   const back = values.collection && values.fact_id ? link(factHref(values.collection, values.fact_id), t('Reload this fact', 'Ricarica questo fatto')) : link('/library', t('Back to Library', 'Torna alla Libreria'));
@@ -139,10 +145,11 @@ function failurePage(deps, result, values) {
 
 function historyList(d, t) {
   const items = [...d.history].reverse().map(v => {
+    const opLabel = v.operation === 'delete' ? t('deleted', 'eliminato') : v.operation === 'put' ? t('saved', 'salvato') : v.operation;
     const body = v.operation === 'delete' ? `<p class="muted">${t('Marked as deleted. No text.', 'Segnato come eliminato. Nessun testo.')}</p>`
       : v.content === null ? `<p class="muted">${t('Text not shown: this fact was deleted.', 'Testo non mostrato: questo fatto è stato eliminato.')}</p>`
-        : `${preText(v.content)}<p class="mono small muted">${t('source', 'fonte')}: ${text(v.source)} · ${t('valid', 'valido dal')} ${text(v.valid_from ?? '')}${v.expires_at ? ` → ${text(v.expires_at)}` : ''}</p>`;
-    return `<li${v.version === d.current_version ? ' aria-current="true"' : ''}><div class="panel-head"><h3>${t('Version', 'Versione')} ${v.version}</h3>${pill(v.operation, v.operation === 'delete' ? 'deleted' : '')}</div>
+        : `${preText(v.content)}<p class="mono small muted">${t('source', 'fonte')}: ${text(v.source)} · ${t('valid', 'valido dal')} ${timestamp(v.valid_from ?? '', { exact: true })}${v.expires_at ? ` → ${timestamp(v.expires_at, { exact: true })}` : ''}</p>`;
+    return `<li${v.version === d.current_version ? ' aria-current="true"' : ''}><div class="panel-head"><h3>${t('Version', 'Versione')} ${v.version}</h3>${pill(opLabel, v.operation === 'delete' ? 'deleted' : '')}</div>
       <p class="mono small muted">${timestamp(v.recorded_at_utc)} · ${text(v.actor)}</p>${body}</li>`;
   });
   return `<ol class="history" aria-label="${t('Version history, newest first', 'Cronologia delle versioni, dalla più recente')}">${items.join('')}</ol>`;
@@ -204,14 +211,15 @@ function detailPage(d, { csrf, notice, presenceOnly, t }) {
   return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, headingIsId: true, notice,
     description: `${d.state === 'inactive' ? t('<span class="marker">Not valid right now</span> (expired or not yet valid). ', '<span class="marker">Non valido in questo momento</span> (scaduto o non ancora valido). ') : ''}${t('Version', 'Versione')} ${f.version} ${t('of', 'di')} ${esc(d.history.length)}.`,
     body: `${crumb}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">${t('Current text', 'Testo corrente')}</h2>${pill(`v${f.version}`, 'current')}</div>
-      ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), timestamp(f.recorded_at_utc)], [t('Observed', 'Osservato'), text(f.observed_at)], [t('Valid from', 'Valido dal'), text(f.valid_from)], [t('Valid until', 'Valido fino al'), text(f.expires_at ?? t('No expiry', 'Nessuna scadenza'))]])}
-      ${preText(f.content)}</section>
-      ${relationsPanel(d, t)}${evidencePanel(d, t)}${timeTravelPanel(d, t)}
+      ${preText(f.content, 'proposed-text')}
+      ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), timestamp(f.recorded_at_utc)], [t('Observed', 'Osservato'), timestamp(f.observed_at, { exact: true })], [t('Valid from', 'Valido dal'), timestamp(f.valid_from, { exact: true })], [t('Valid until', 'Valido fino al'), f.expires_at != null ? timestamp(f.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))]])}</section>
+      ${relationsPanel(d, t)}${evidencePanel(d, t)}
+      <h2>${t('History', 'Cronologia')}</h2>${historyList(d, t)}
+      ${timeTravelPanel(d, t)}
       ${presenceOnly ? '' : `<section class="panel" aria-labelledby="edit-h"><h2 id="edit-h">${t('Edit', 'Modifica')}</h2>${factForm({ csrf, collections: [f.collection], values, creating: false, idPrefix: 'edit', t })}</section>
       <section class="panel" aria-labelledby="danger-h"><h2 id="danger-h">${t('Delete or erase', 'Elimina o cancella')}</h2>
         <details><summary>${t('Delete this fact', 'Elimina questo fatto')}</summary><p>${t('The fact is marked as deleted and stops appearing in lists and search. Its ID can never be rewritten. Older versions stay in the ledger until you erase them.', 'Il fatto viene segnato come eliminato e non compare più negli elenchi e nella ricerca. Il suo ID non può mai essere riscritto. Le versioni precedenti restano nel registro finché non le cancelli.')}</p>
         <form method="post" action="/library/delete">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version), confirm: 'delete' })}<div class="actions"><button class="button button-outline">${t('Mark as deleted', 'Segna come eliminato')}</button></div></form></details>
         <details><summary>${t('Erase for good', 'Cancella definitivamente')}</summary><p>${t('Destroys every version. You will be asked to confirm on the next screen.', 'Distrugge ogni versione. Ti verrà chiesta conferma nella schermata successiva.')}</p>
-        <form method="post" action="/library/purge/preview">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version) })}<div class="actions"><button class="button button-danger">${t('Continue to erase…', 'Continua con la cancellazione…')}</button></div></form></details></section>`}
-      <h2>${t('History', 'Cronologia')}</h2>${historyList(d, t)}` };
+        <form method="post" action="/library/purge/preview">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version) })}<div class="actions"><button class="button button-danger">${t('Continue to erase…', 'Continua con la cancellazione…')}</button></div></form></details></section>`}` };
 }

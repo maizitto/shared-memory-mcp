@@ -42,10 +42,18 @@ test('create, read, update and history end to end', async () => {
   assert.equal(updated.status, 303);
   const after = await (await t.get('/library/fact/shared/garden.tomatoes')).text();
   assert.match(after, /Version 2 of 2/);
+  assert.ok(after.indexOf('<pre class="proposed-text">Tomatoes are planted in April.</pre>') < after.indexOf('<dl class="meta">'), 'current text appears before metadata');
+  assert.ok(after.indexOf('<h2>History</h2>') < after.indexOf('<summary>Time-travel (as_of)</summary>'), 'history appears before time-travel');
+  assert.ok(after.indexOf('<summary>Time-travel (as_of)</summary>') < after.indexOf('<h2 id="edit-h">Edit</h2>'), 'time-travel appears before edit');
+  assert.ok(after.indexOf('<h2 id="edit-h">Edit</h2>') < after.indexOf('<h2 id="danger-h">Delete or erase</h2>'), 'edit appears before delete');
   assert.ok(after.indexOf('Version 2') < after.indexOf('Version 1'), 'history is newest first');
+  assert.match(after, /<span class="status-pill">saved<\/span>/);
+  assert.doesNotMatch(after, /<span class="status-pill">put<\/span>/);
   assert.match(after, /Tomatoes are planted in May\./, 'old version stays in the history');
   assert.match(after, /Tomatoes are planted in April\./);
   assert.match(after, /aria-label="Version history, newest first"/);
+  const afterIt = await (await t.get('/library/fact/shared/garden.tomatoes', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(afterIt, /<span class="status-pill">salvato<\/span>/);
 });
 
 test('a stale version is 409, keeps the typed text, and writes nothing', async () => {
@@ -86,11 +94,24 @@ test('search: lexical hits, exact ID, no matches, bad query, hostile query is es
   assert.match(await (await t.get('/library?q=zzzznothing')).text(), /No matching facts/);
   const bad = await t.get('/library?q=a');
   assert.equal(bad.status, 400);
-  assert.match(await bad.text(), /2 to 500 characters/);
+  const badHtml = await bad.text();
+  assert.match(badHtml, /2 to 500 characters/);
+  assert.doesNotMatch(badHtml, /No matching facts|No facts yet/);
+  assert.doesNotMatch(badHtml, /<details class="panel" open>/);
+  const badLimit = await t.get('/library?limit=999');
+  assert.equal(badLimit.status, 400);
+  const badLimitHtml = await badLimit.text();
+  assert.match(badLimitHtml, /\(limit\)/);
+  assert.doesNotMatch(badLimitHtml, /No matching facts|No facts yet/);
+  assert.doesNotMatch(badLimitHtml, /<details class="panel" open>/);
+  const badLimitIt = await t.get('/library?limit=999', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } });
+  const badLimitItHtml = await badLimitIt.text();
+  assert.match(badLimitItHtml, /\(limit\)/);
+  assert.doesNotMatch(badLimitItHtml, /Nessun fatto corrispondente|Ancora nessun fatto/);
+  assert.doesNotMatch(badLimitItHtml, /<details class="panel" open>/);
   const hostile = await t.get('/library?q=' + encodeURIComponent(XSS));
   assertNoRawXss(assert, await hostile.text());
   assert.equal((await t.get('/library?mode=semantic')).status, 400);
-  assert.equal((await t.get('/library?limit=999')).status, 400);
   assert.equal((await t.get('/library?collection=aurora')).status, 200);
   assert.doesNotMatch(await (await t.get('/library?collection=nope')).text(), /garden\.tomatoes.*nope/s);
   assert.equal((await t.get('/library?collection=shared&collection=aurora')).status, 400);
@@ -118,9 +139,24 @@ test('delete needs confirmation and the right version; the tombstone shows no te
   const html = await tomb.text();
   assert.match(html, /Tombstone/);
   assert.match(html, /No text is shown/);
+  assert.match(html, /<span class="status-pill pill-deleted">deleted<\/span>/);
   assert.doesNotMatch(html, /plum-17/);
+  const tombIt = await (await t.get('/library/fact/shared/secret.one', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(tombIt, /<span class="status-pill pill-deleted">eliminato<\/span>/);
   assert.doesNotMatch(await (await t.get('/library')).text(), /plum-17|secret\.one/);
   assert.equal((await t.post('/library/save', { ...base, expected_version: '2', content: 'again' })).status, 409, 'a deleted ID is reserved');
+});
+
+test('detail metadata and history use exact timestamps while edit inputs keep raw values', async () => {
+  await create({ fact_id: 'ts.detail', observed_at: '2026-06-01T01:02:03Z', valid_from: '2026-06-02T04:05:06.250Z', expires_at: '2099-01-01T00:00:00.000Z' });
+  const html = await (await t.get('/library/fact/shared/ts.detail')).text();
+  assert.match(html, /Observed<\/dt><dd><time datetime="2026-06-01T01:02:03\.000Z">2026-06-01T01:02:03\.000Z<\/time><\/dd>/);
+  assert.match(html, /Valid from<\/dt><dd><time datetime="2026-06-02T04:05:06\.250Z">2026-06-02T04:05:06\.250Z<\/time><\/dd>/);
+  assert.match(html, /Valid until<\/dt><dd><time datetime="2099-01-01T00:00:00\.000Z">2099-01-01 00:00 UTC<\/time><\/dd>/);
+  assert.match(html, /valid <time datetime="2026-06-02T04:05:06\.250Z">2026-06-02T04:05:06\.250Z<\/time> → <time datetime="2099-01-01T00:00:00\.000Z">2099-01-01 00:00 UTC<\/time>/);
+  assert.match(html, /id="edit-observed" name="observed_at" value="2026-06-01T01:02:03\.000Z"/);
+  assert.match(html, /id="edit-from" name="valid_from" value="2026-06-02T04:05:06\.250Z"/);
+  assert.match(html, /id="edit-until" name="expires_at" value="2099-01-01T00:00:00\.000Z"/);
 });
 
 test('purge is two steps: preview writes nothing, confirm needs permanent; text is gone afterwards', async () => {
@@ -131,7 +167,10 @@ test('purge is two steps: preview writes nothing, confirm needs permanent; text 
   assert.equal(preview.status, 200);
   const page = await preview.text();
   assert.match(page, /This cannot be undone/);
+  assert.match(page, /State<\/dt><dd>current<\/dd>/);
   assert.doesNotMatch(page, /mango-99/);
+  const previewIt = await t.post('/library/purge/preview', base, { headers: { cookie: `${t.cookie}; sm_studio_language=it` } });
+  assert.match(await previewIt.text(), /Stato<\/dt><dd>corrente<\/dd>/);
   assert.equal(hidden(page, 'confirm'), 'permanent');
   assert.equal(await t.snapshot(), before);
   assert.equal((await t.post('/library/purge/preview', { ...base, expected_version: '5' })).status, 409);

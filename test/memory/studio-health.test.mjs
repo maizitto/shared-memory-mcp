@@ -49,7 +49,7 @@ test('settings filter the report and bad values are 400; GET never writes', asyn
   await save('old.one', 'An old fact', { observed_at: '2020-01-01', valid_from: '2020-01-01' });
   await t.db.prepare('UPDATE memory_versions SET recorded_at_ms=? WHERE fact_id=?').bind(Date.UTC(2020, 0, 1), 'old.one').run(); // fixture: age the version
   const before = await t.snapshot();
-  assert.match(await (await t.get('/health?stale_days=3650')).text(), /Possibly stale \(0\)|None\./);
+  assert.match(await (await t.get('/health?stale_days=3650')).text(), /<dt>Possibly stale<\/dt><dd><span class="mono">0<\/span><\/dd>/);
   assert.match(await (await t.get('/health?stale_days=30')).text(), /Possibly stale \(1\)/);
   for (const q of ['stale_days=0', 'stale_days=3651', 'stale_days=abc', 'expiring_days=-1', 'expiring_days=99999', 'stale_days=1&stale_days=2']) {
     const res = await t.get('/health?' + q);
@@ -75,4 +75,41 @@ test('hostile text is escaped and POST is not allowed', async () => {
   await save('xss.b', XSS + ' alpha beta gamma delta', { source: XSS });
   assertNoRawXss(assert, await (await t.get('/health')).text());
   assert.equal((await t.post('/health', {})).status, 405);
+});
+
+test('attestation summary appears after reports and zero-item checks merge into one compact metaList', async () => {
+  await save('dup.a', 'The weekly review happens on Friday afternoon at the office.');
+  await save('dup.b', 'The weekly review happens on Friday afternoon at the office.');
+  const html = await (await t.get('/health?collection=shared')).text();
+  const reportPos = html.indexOf('aria-labelledby="h-shared"');
+  const attPos = html.indexOf('Attestation verification');
+  assert.ok(reportPos > 0 && attPos > reportPos, 'attestation summary follows the reports');
+  assert.doesNotMatch(html, /<p class="muted small">None\.<\/p>/);
+  const dupPos = html.indexOf('id="dup-shared"');
+  const zeroPos = html.indexOf('id="zero-shared"');
+  assert.ok(dupPos > 0 && zeroPos > dupPos, 'zero-item checks appear after sections with items');
+  assert.match(html, /<h3 id="zero-shared">Checked, nothing found<\/h3><dl class="meta">/);
+  assert.match(html, /<dt>Possible conflicts<\/dt><dd><span class="mono">0<\/span><\/dd>/);
+  assert.match(html, /<dt>Expired<\/dt><dd><span class="mono">0<\/span><\/dd>/);
+  assert.match(html, /<dt>Possibly stale<\/dt><dd><span class="mono">0<\/span><\/dd>/);
+});
+
+test('partial relation analysis keeps warning and avoids "nothing found" heading for zero-item checks', async () => {
+  const insertV = t.db.raw.prepare('INSERT INTO memory_versions(owner_id,collection_id,fact_id,version,operation,payload_json,actor,recorded_at_ms) VALUES(?,?,?,?,?,?,?,?)');
+  const insertF = t.db.raw.prepare('INSERT INTO memory_facts(owner_id,collection_id,id,version,deleted,indexed_version,indexed_fingerprint,updated_at_ms) VALUES(?,?,?,?,?,?,?,?)');
+  t.db.raw.exec('BEGIN');
+  for (let i = 0; i < 1001; i++) {
+    const id = `health.partial.${String(i).padStart(4, '0')}`;
+    const payload = JSON.stringify({ collection: 'shared', request_id: `req-${i}`, fact_id: id, operation: 'put', expected_version: 0, content: 'identical weekly health partial text', source: 'fixture', observed_at: '2020-01-01T00:00:00.000Z', valid_from: '2020-01-01T00:00:00.000Z', expires_at: null });
+    insertV.run('local-owner', 'shared', id, 1, 'put', payload, 'actor', 1);
+    insertF.run('local-owner', 'shared', id, 1, 0, 0, null, 1);
+  }
+  t.db.raw.exec('COMMIT');
+  const html = await (await t.get('/health?collection=shared')).text();
+  assert.match(html, /<strong>Partial relation analysis\.<\/strong>/);
+  assert.match(html, /Duplicate\/conflict lists are incomplete; empty or short lists do not prove absence\./);
+  assert.match(html, /<h3 id="dup-shared">Duplicates \(1000\)<\/h3>/);
+  assert.match(html, /<h3 id="zero-shared">Checks with 0 items listed<\/h3><dl class="meta">/);
+  assert.doesNotMatch(html, /Checked, nothing found/);
+  assert.match(html, /<dt>Possible conflicts<\/dt><dd><span class="mono">0<\/span><\/dd>/);
 });

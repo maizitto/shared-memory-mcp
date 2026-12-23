@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { shouldHandleShortcut, copyText, NAV_KEYS, THEMES, normalizeTheme, applyTheme, THEME_COOKIE } from '../../local/studio/assets/studio.js';
+import { timestamp } from '../../local/studio/components.mjs';
 
 const root = new URL('../../', import.meta.url);
 const asset = name => fileURLToPath(new URL(`local/studio/assets/${name}`, root));
@@ -226,4 +227,32 @@ test('copy uses the clipboard, falls back, and reports failure', async () => {
   assert.equal(await copyText('x', { clipboard: { writeText: async () => { throw new Error('denied'); } }, fallback: () => true }), true);
   assert.equal(await copyText('x', {}), false);
   assert.equal(await copyText('x', { fallback: () => { throw new Error('no'); } }), false);
+});
+
+test('timestamp exact option preserves non-zero seconds and milliseconds and shortens midnight/zero times', () => {
+  assert.equal(timestamp('2026-12-23T00:00:00Z'), '<time datetime="2026-12-23T00:00:00Z">2026-12-23 00:00 UTC</time>');
+  assert.equal(timestamp('2026-12-23T00:00:00Z', { exact: true }), '<time datetime="2026-12-23T00:00:00Z">2026-12-23 00:00 UTC</time>');
+  assert.equal(timestamp('2026-12-23T00:00:00.000Z', { exact: true }), '<time datetime="2026-12-23T00:00:00.000Z">2026-12-23 00:00 UTC</time>');
+  assert.equal(timestamp('2026-12-23T00:00:05Z'), '<time datetime="2026-12-23T00:00:05Z">2026-12-23 00:00 UTC</time>');
+  assert.equal(timestamp('2026-12-23T00:00:05Z', { exact: true }), '<time datetime="2026-12-23T00:00:05Z">2026-12-23T00:00:05Z</time>');
+  assert.equal(timestamp('2026-12-23T00:00:00.123Z', { exact: true }), '<time datetime="2026-12-23T00:00:00.123Z">2026-12-23T00:00:00.123Z</time>');
+  assert.equal(timestamp('2026-12-01', { exact: true }), '2026-12-01');
+  assert.equal(timestamp('<b>bad</b>', { exact: true }), '&#60;b&#62;bad&#60;/b&#62;');
+  assert.equal(timestamp(null, { exact: true }), '');
+});
+
+test('CSS includes review fixes for diff alignment, control contrast, filters, quick links, pressed states and mobile cells', () => {
+  assert.match(css, /\.diff pre \{[^}]*font-size: 15px;[^}]*line-height: 1\.55;[^}]*padding: 12px 14px;/);
+  assert.match(css, /input\[type="text"\][^}]*border: 1px solid var\(--muted\);/);
+  assert.match(css, /\.theme-picker select, \.language-picker select \{[^}]*border-color: var\(--muted\);/);
+  assert.match(css, /\.site-actions \.button, \.site-actions button \{[^}]*border: 1px solid var\(--muted\);/);
+  assert.match(css, /\.panel > p \+ p \{ margin-top: 8px; \}/);
+  assert.match(css, /\.filters \{[^}]*align-items: flex-start;/);
+  assert.match(css, /\.filters > \.button, \.filters > button \{[^}]*margin-top: 24px;/);
+  assert.match(css, /\.quick-links \{[^}]*minmax\(min\(100%, 280px\), 1fr\)/);
+  assert.match(css, /\.panel-head > a \{ margin-block: -8px; \}/);
+  assert.match(css, /\.button:active, button:active \{[^}]*\}/);
+  const mobile = css.slice(css.indexOf('@media (max-width: 720px)'));
+  assert.match(mobile, /\.filters > \.button, \.filters > button \{[^}]*margin-top: 0;/);
+  assert.match(mobile, /table\.data td\.cell-text \{ min-width: 240px; \}/);
 });

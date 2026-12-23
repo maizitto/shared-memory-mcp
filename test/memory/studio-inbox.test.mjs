@@ -27,9 +27,10 @@ test('a proposal is shown in full with its controls bound to the digest', async 
   assert.match(html, /<h3 id="p-[^"]+-h">inbox\.a<\/h3>/);
   assert.match(html, /Alpha text/);
   assert.match(html, /Proposed by<\/dt><dd>connection:studio-test/);
-  assert.match(html, /Valid from<\/dt><dd>2020-03-10/);
-  assert.match(html, /Valid until<\/dt><dd>2099-12-01/);
-  assert.match(html, new RegExp(`action="/inbox/approve">.*name="expected_digest" value="${p.digest}"`, 's'));
+  assert.match(html, /Valid from<\/dt><dd><time datetime="2020-03-10T00:00:00\.000Z">2020-03-10 00:00 UTC<\/time><\/dd>/);
+  assert.match(html, /Valid until<\/dt><dd><time datetime="2099-12-01T00:00:00\.000Z">2099-12-01 00:00 UTC<\/time><\/dd>/);
+  assert.match(html, new RegExp(`action="/inbox/approve">.*name="expected_digest" value="${p.digest}".*aria-describedby="p-${p.proposal_id}-h"`, 's'));
+  assert.match(html, new RegExp(`action="/inbox/reject">.*aria-describedby="p-${p.proposal_id}-h"`, 's'));
   assert.match(html, /action="\/inbox\/edit"/);
   assert.match(html, /maxlength="8000"/);
   assert.match(html, /<span class="status-pill pill-pending">pending/);
@@ -127,9 +128,56 @@ test('suggestions are advisory: they show similar facts and leave the proposal p
   assert.match(html, /<a href="\/library\/fact\/shared\/coffee\.pref">coffee\.pref<\/a>/);
   assert.match(html, /possible conflict/);
   assert.match(html, /different values \(90 vs 30\)|different values/);
+  assert.match(html, /\(v1, similarity [0-9.]+\)/);
   assert.match(html, /nothing was merged or approved/i);
   assert.equal(await t.snapshot(), before);
   assert.equal((await t.db.prepare("SELECT COUNT(*) n FROM memory_proposals WHERE status='pending'").first()).n, 2);
+  const itHtml = await (await t.get('/inbox', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(itHtml, /\(v1, somiglianza [0-9.]+\)/);
+});
+
+test('deletion proposal shows danger pill, danger approve button and aria-describedby in both languages', async () => {
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.one', content: 'Fictional fact to delete.', expected_version: 0 });
+  const p = await t.call('propose_fact', { collection: 'shared', fact_id: 'del.one', operation: 'delete', expected_version: 1 });
+  const id = `p-${p.proposal_id}`;
+  const en = await (await t.get('/inbox')).text();
+  assert.match(en, new RegExp(`<div class="panel-head"><h3 id="${id}-h">del\\.one</h3><span><span class="status-pill pill-pending">pending</span> <span class="status-pill pill-danger">deletion</span></span></div>`));
+  assert.match(en, new RegExp(`<button class="button button-danger" aria-describedby="${id}-h">Approve deletion</button>`));
+  assert.match(en, new RegExp(`<button class="button button-outline" aria-describedby="${id}-h">Reject</button>`));
+  assert.doesNotMatch(en, /Approve and save/);
+  const it = await (await t.get('/inbox', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(it, new RegExp(`<div class="panel-head"><h3 id="${id}-h">del\\.one</h3><span><span class="status-pill pill-pending">in attesa</span> <span class="status-pill pill-danger">eliminazione</span></span></div>`));
+  assert.match(it, new RegExp(`<button class="button button-danger" aria-describedby="${id}-h">Approva eliminazione</button>`));
+});
+
+test('bulk approve button warns about deletions with singular/plural wording in both languages', async () => {
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.a', content: 'First fact.', expected_version: 0 });
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.b', content: 'Second fact.', expected_version: 0 });
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.blocked', content: 'Moved fact.', expected_version: 0 });
+  await t.propose('keep.one', 'Keep me.');
+  await t.call('propose_fact', { collection: 'shared', fact_id: 'del.a', operation: 'delete', expected_version: 1 });
+  await t.call('propose_fact', { collection: 'shared', fact_id: 'del.blocked', operation: 'delete', expected_version: 1 });
+  await saveFactDirect(t.db, owner, { collection: 'shared', fact_id: 'del.blocked', content: 'Moved v2.', expected_version: 1 });
+  const en1 = await (await t.get('/inbox')).text();
+  const it1 = await (await t.get('/inbox', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(en1, /Approve the 2 shown in shared, including 1 deletion</);
+  assert.match(it1, /Approva le 2 mostrate in shared, inclusa 1 eliminazione</);
+
+  await t.call('propose_fact', { collection: 'shared', fact_id: 'del.b', operation: 'delete', expected_version: 1 });
+  const en2 = await (await t.get('/inbox')).text();
+  const it2 = await (await t.get('/inbox', { headers: { cookie: `${t.cookie}; sm_studio_language=it` } })).text();
+  assert.match(en2, /Approve the 3 shown in shared, including 2 deletions</);
+  assert.match(it2, /Approva le 3 mostrate in shared, incluse 2 eliminazioni</);
+});
+
+test('inbox metadata uses exact timestamps for validity dates and keeps No expiry', async () => {
+  await t.propose('ts.exact', 'Exact dates', { valid_from: '2020-03-10T01:02:03Z', expires_at: '2099-12-01T04:05:06.789Z' });
+  await t.propose('ts.none', 'No expiry fact', { valid_from: '2020-03-10T00:00:00.000Z' });
+  const html = await (await t.get('/inbox')).text();
+  assert.match(html, /Valid from<\/dt><dd><time datetime="2020-03-10T01:02:03\.000Z">2020-03-10T01:02:03\.000Z<\/time><\/dd>/);
+  assert.match(html, /Valid until<\/dt><dd><time datetime="2099-12-01T04:05:06\.789Z">2099-12-01T04:05:06\.789Z<\/time><\/dd>/);
+  assert.match(html, /Valid from<\/dt><dd><time datetime="2020-03-10T00:00:00\.000Z">2020-03-10 00:00 UTC<\/time><\/dd>/);
+  assert.match(html, /Valid until<\/dt><dd>No expiry<\/dd>/);
 });
 
 test('collection filter, hostile text everywhere, and no destructive shortcut markup', async () => {

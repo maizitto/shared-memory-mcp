@@ -177,3 +177,67 @@ test('hostile database path and text are escaped; no keystore is read; examples 
     assert.equal(await snapshotAll(t.db), before);
   } finally { await t.cleanup(); }
 });
+
+function visibleItalianText(html) {
+  const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? html;
+  return main
+    .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/g, ' ')
+    .replace(/<code\b[^>]*>[\s\S]*?<\/code>/g, ' ')
+    .replace(/<span\b[^>]*\blang="en"[^>]*>[\s\S]*?<\/span>/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/--[a-z][a-z-]*/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+const LEFTOVER_ENGLISH = /\b(?:the|and|with|this|that|your|from|only|when|until|before|after|approved|pending|proposal|collection|collections|assistant|manual|explicit|automatic|nothing|cannot|never|journey|setup|snippets|review|search|inspect|connected|signing|locked|refuses|instead|settings|library|none|prerequisites|isolated|instructions|compatibility|matrix|example|message|showing|shown|tracking|tracked)\b/i;
+
+test('Italian Start has intact notices, no leftover English prose, and unchanged English output', async () => {
+  const itHeaders = t => ({ headers: { cookie: `${t.cookie}; sm_studio_language=it` } });
+  const t = await studio({ pages: [start], collections: ['shared', 'aurora'] });
+  try {
+    const enHtml = await (await t.get('/start')).text();
+    const itHtml = await (await t.get('/start', itHeaders(t))).text();
+    assert.doesNotMatch(itHtml, /nonice/i);
+    assert.match(itHtml, /<p class="notice" role="note">/);
+    assert.match(itHtml, /<span class="status-pill">manuale<\/span>/);
+    assert.match(itHtml, /<span lang="en">[\s\S]*?In the fictional demo, I prefer morning training\./);
+    assert.match(itHtml, /<p class="muted small"><span lang="en">/);
+    assert.match(itHtml, /3\. Esaminala in Inbox/);
+    assert.match(itHtml, /4\. Trovala in Inspector/);
+    assert.match(itHtml, /<a href="\/trust">Apri Trust Center<\/a>/);
+    assert.match(itHtml, /<a href="\/settings">Apri Impostazioni<\/a>/);
+    const prose = visibleItalianText(itHtml);
+    assert.doesNotMatch(prose, LEFTOVER_ENGLISH, `leftover English in Italian Start: ${prose.match(LEFTOVER_ENGLISH)?.[0]}`);
+    assert.match(enHtml, /<h1>Getting started<\/h1>/);
+    assert.match(enHtml, /<p class="notice" role="note"><strong>Read-only guide\.<\/strong>/);
+    assert.match(enHtml, /No proposal message is shown|Fictional text only:/);
+    assert.doesNotMatch(enHtml, /Per iniziare|Guida in sola lettura/);
+    assert.deepEqual(
+      [...itHtml.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/g)].map(m => m[1]),
+      [...enHtml.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/g)].map(m => m[1])
+    );
+  } finally { await t.cleanup(); }
+
+  const noSetup = await studio({ pages: [start], collections: ['shared', 'aurora'], explicitCollections: null });
+  try {
+    await saveFactDirect(noSetup.db, owner, { collection: 'aurora', fact_id: 'only.aurora', content: 'Fictional only aurora fact.', expected_version: 0 });
+    const enHtml = await (await noSetup.get('/start')).text();
+    const itHtml = await (await noSetup.get('/start', itHeaders(noSetup))).text();
+    assert.doesNotMatch(itHtml, /nonice/i);
+    assert.match(itHtml, /<p class="notice notice-warn" role="note">/);
+    assert.match(itHtml, /Collezioni negli esempi di configurazione<\/dt><dd>nessuna<\/dd>/);
+    assert.match(itHtml, /Non viene mostrato alcun messaggio di proposta/);
+    const prose = visibleItalianText(itHtml);
+    assert.doesNotMatch(prose, LEFTOVER_ENGLISH, `leftover English in Italian no-setup Start: ${prose.match(LEFTOVER_ENGLISH)?.[0]}`);
+    assert.match(enHtml, /No setup snippet or proposal example is shown\./);
+    assert.match(enHtml, /No proposal message is shown because this session has no authorized assistant setup subset\./);
+  } finally { await noSetup.cleanup(); }
+
+  const demo = await studio({ pages: [start], demo: true });
+  try {
+    const itHtml = await (await demo.get('/start', itHeaders(demo))).text();
+    assert.doesNotMatch(itHtml, /nonice/i);
+    const prose = visibleItalianText(itHtml);
+    assert.doesNotMatch(prose, LEFTOVER_ENGLISH, `leftover English in Italian demo Start: ${prose.match(LEFTOVER_ENGLISH)?.[0]}`);
+  } finally { await demo.cleanup(); }
+});

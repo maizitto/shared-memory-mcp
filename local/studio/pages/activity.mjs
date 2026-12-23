@@ -19,7 +19,7 @@ function entry(col, c, t) {
   if (c.change === 'deleted') return `<article class="panel">${head(pill(t('deleted', 'eliminato'), 'deleted'))}<p class="muted">${t('Deleted or erased. Studio shows no text for it.', 'Eliminato o cancellato. Studio non ne mostra il testo.')}</p></article>`;
   if (c.change === 'inactive') return `<article class="panel">${head(pill(c.reason === 'expired' ? t('expired', 'scaduto') : t('not yet valid', 'non ancora valido'), 'stale'))}<p class="muted">${t('Not valid right now. No text shown in the feed; open the fact to read it.', 'Non valido in questo momento. Nel registro non viene mostrato il testo; apri il fatto per leggerlo.')}</p></article>`;
   return `<article class="panel">${head(pill(t(c.change, CHANGE_IT[c.change] ?? c.change), c.change === 'created' ? 'current' : 'pending'))}
-    ${metaList([[t('Source', 'Origine'), text(c.source)], [t('Actor', 'Autore'), text(c.actor)], [t('Recorded', 'Registrato'), timestamp(c.recorded_at_utc)], [t('Valid from', 'Valido dal'), text(c.valid_from)], [t('Valid until', 'Valido fino al'), text(c.expires_at ?? t('No expiry', 'Nessuna scadenza'))]])}
+    ${metaList([[t('Source', 'Origine'), text(c.source)], [t('Actor', 'Autore'), text(c.actor)], [t('Recorded', 'Registrato'), timestamp(c.recorded_at_utc)], [t('Valid from', 'Valido dal'), timestamp(c.valid_from, { exact: true })], [t('Valid until', 'Valido fino al'), c.expires_at != null ? timestamp(c.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))]])}
     ${diffBlock(c.diff, t)}${preText(c.content)}</article>`;
 }
 

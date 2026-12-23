@@ -1,5 +1,5 @@
 /** Health: read-only doctor report (duplicates, possible conflicts, expired, expiring, not yet valid, old). No mutation anywhere. */
-import { esc, englishText, text, factHref, link, pill, emptyState, tableWrap, textInput, collectionSelect, knownCollection } from '../components.mjs';
+import { esc, englishText, text, factHref, link, pill, emptyState, metaList, tableWrap, textInput, collectionSelect, knownCollection } from '../components.mjs';
 import { noticeFrom } from '../layout.mjs';
 import { queryOne } from '../http.mjs';
 
@@ -11,25 +11,33 @@ function pairRows(col, list, withReasons, t) {
   return list.map(x => `<tr><td>${idLink(col, x.a)}</td><td>${idLink(col, x.b)}</td><td>${withReasons ? pill(t('possible conflict', 'possibile conflitto'), 'pending') : esc(t(x.relation.replace('_', ' '), RELATION_IT[x.relation] ?? x.relation.replace('_', ' ')))}</td><td class="mono">${esc(x.similarity)}</td>${withReasons ? `<td>${x.reasons.map(r => englishText(r, t)).join('; ')}</td>` : ''}</tr>`);
 }
 const RELATION_IT = { identical: 'identico', near_duplicate: 'quasi duplicato' };
-const section = (id, title, count, inner, t) => `<section class="report-section" aria-labelledby="${id}"><h3 id="${id}">${esc(title)} (${count})</h3>${count ? inner : `<p class="muted small">${t('None.', 'Nessuno.')}</p>`}</section>`;
+const section = (id, title, count, inner) => `<section class="report-section" aria-labelledby="${id}"><h3 id="${id}">${esc(title)} (${count})</h3>${inner}</section>`;
 
 const REASONS = { missing: 'target is missing', deleted: 'target was deleted', version_changed: 'target version changed', expired: 'target has expired', not_yet_valid: 'target is not yet valid' };
 const REASONS_IT = { missing: 'il bersaglio manca', deleted: 'il bersaglio è stato eliminato', version_changed: 'la versione del bersaglio è cambiata', expired: 'il bersaglio è scaduto', not_yet_valid: 'il bersaglio non è ancora valido' };
 const reasonText = (reason, t) => t(REASONS[reason] ?? String(reason ?? 'unknown'), REASONS_IT[reason] ?? String(reason ?? 'sconosciuto'));
 
 /** Evidence & Drift: structural findings from declared links and witnesses. Every value is escaped. */
-function evidenceSection(c, ev, t) {
+function evidenceSection(c, ev, t, zeroChecks) {
   if (!ev || !ev.summary) return '';
   const drift = Array.isArray(ev.dependency_drift) ? ev.dependency_drift : [];
   const superseded = Array.isArray(ev.superseded_active) ? ev.superseded_active : [];
   const contradictions = Array.isArray(ev.explicit_contradictions) ? ev.explicit_contradictions : [];
   if (!drift.length && !superseded.length && !contradictions.length) return '';
   const pair = list => tableWrap([t('Fact', 'Fatto'), t('Target', 'Bersaglio'), t('Target version', 'Versione del bersaglio')], list.map(x => `<tr><td>${link(factHref(c, x.fact_id), x.fact_id)}</td><td class="mono">${text(x.target_id)}</td><td class="mono">${text(x.target_version ?? '')}</td></tr>`));
+  const subchecks = [
+    [`drift-${esc(c)}`, t('Dependency drift', 'Scostamento delle dipendenze'), drift.length, () => tableWrap([t('Fact', 'Fatto'), t('Kind', 'Tipo'), t('Target', 'Bersaglio'), t('Why', 'Perché')], drift.map(x => `<tr><td>${link(factHref(c, x.fact_id), x.fact_id)}</td><td>${text(String(x.kind ?? '').replace('_', ' '))}</td><td class="mono">${text(x.collection && x.collection !== c ? `${x.collection}/${x.target_id}` : x.target_id)}</td><td>${text(reasonText(x.reason, t))}${x.expected_version != null ? ` <span class="mono small">(${t('expected', 'attesa')} v${esc(x.expected_version)}, ${t('now', 'ora')} ${x.actual_version == null ? t('none', 'nessuna') : `v${esc(x.actual_version)}`})</span>` : ''}</td></tr>`))],
+    [`sup-${esc(c)}`, t('Superseded but still active', 'Sostituiti ma ancora attivi'), superseded.length, () => pair(superseded)],
+    [`ctr-${esc(c)}`, t('Explicit contradictions', 'Contraddizioni esplicite'), contradictions.length, () => pair(contradictions)]
+  ];
+  const rendered = [];
+  for (const [id, title, count, inner] of subchecks) {
+    if (count) rendered.push(section(id, title, count, inner()));
+    else zeroChecks.push(title);
+  }
   return `<section class="report-section" aria-labelledby="ev-${esc(c)}"><h3 id="ev-${esc(c)}">${t('Evidence &amp; Drift', 'Evidenze e scostamenti')} (${drift.length + superseded.length + contradictions.length})</h3>
     <p class="muted small">${t('Declared links and witnesses that no longer hold. Read-only: you decide what to update.', 'Collegamenti e testimoni dichiarati che non reggono più. Sola lettura: sei tu a decidere cosa aggiornare.')}</p>
-    ${section(`drift-${esc(c)}`, t('Dependency drift', 'Scostamento delle dipendenze'), drift.length, tableWrap([t('Fact', 'Fatto'), t('Kind', 'Tipo'), t('Target', 'Bersaglio'), t('Why', 'Perché')], drift.map(x => `<tr><td>${link(factHref(c, x.fact_id), x.fact_id)}</td><td>${text(String(x.kind ?? '').replace('_', ' '))}</td><td class="mono">${text(x.collection && x.collection !== c ? `${x.collection}/${x.target_id}` : x.target_id)}</td><td>${text(reasonText(x.reason, t))}${x.expected_version != null ? ` <span class="mono small">(${t('expected', 'attesa')} v${esc(x.expected_version)}, ${t('now', 'ora')} ${x.actual_version == null ? t('none', 'nessuna') : `v${esc(x.actual_version)}`})</span>` : ''}</td></tr>`)), t)}
-    ${section(`sup-${esc(c)}`, t('Superseded but still active', 'Sostituiti ma ancora attivi'), superseded.length, pair(superseded), t)}
-    ${section(`ctr-${esc(c)}`, t('Explicit contradictions', 'Contraddizioni esplicite'), contradictions.length, pair(contradictions), t)}</section>`;
+    ${rendered.join('')}</section>`;
 }
 
 /** Local usage hints: facts nobody has read or searched, and facts gone cold. Read-only, every value escaped. */
@@ -46,18 +54,32 @@ function usageSection(c, u, t) {
 function report(r, t) {
   const c = r.collection, o = r.obsolescence;
   const simple = (list, cols, row) => tableWrap(cols, list.map(row));
-  const sec = (id, title, count, inner) => section(id, title, count, inner, t);
+  const checks = [
+    [`dup-${esc(c)}`, t('Duplicates', 'Duplicati'), r.duplicates.length, () => tableWrap([t('Fact', 'Fatto'), t('Fact', 'Fatto'), t('Relation', 'Relazione'), t('Similarity', 'Somiglianza')], pairRows(c, r.duplicates, false, t))],
+    [`con-${esc(c)}`, t('Possible conflicts', 'Possibili conflitti'), r.conflicts.length, () => tableWrap([t('Fact', 'Fatto'), t('Fact', 'Fatto'), t('Relation', 'Relazione'), t('Similarity', 'Somiglianza'), t('Why', 'Perché')], pairRows(c, r.conflicts, true, t))],
+    [`exp-${esc(c)}`, t('Expired', 'Scaduti'), o.expired.length, () => simple(o.expired, [t('Fact', 'Fatto'), t('Expired', 'Scaduto il'), t('Days ago', 'Giorni fa')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_ago}</td></tr>`)],
+    [`soon-${esc(c)}`, t('Expiring soon', 'In scadenza a breve'), o.expiring_soon.length, () => simple(o.expiring_soon, [t('Fact', 'Fatto'), t('Expires', 'Scade il'), t('Days left', 'Giorni rimasti')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_left}</td></tr>`)],
+    [`nyv-${esc(c)}`, t('Not yet valid', 'Non ancora validi'), o.not_yet_valid.length, () => simple(o.not_yet_valid, [t('Fact', 'Fatto'), t('Valid from', 'Valido dal')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.valid_from)}</td></tr>`)],
+    [`old-${esc(c)}`, t('Possibly stale', 'Forse obsoleti'), o.possibly_stale.length, () => simple(o.possibly_stale, [t('Fact', 'Fatto'), t('Last confirmed', 'Ultima conferma'), t('Days old', 'Giorni di età')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`)]
+  ];
+  const activeSections = [];
+  const zeroChecks = [];
+  for (const [id, title, count, inner] of checks) {
+    if (count) activeSections.push(section(id, title, count, inner()));
+    else zeroChecks.push(title);
+  }
+  const evHtml = evidenceSection(c, r.evidence, t, zeroChecks);
+  const useHtml = usageSection(c, r.usage, t);
+  const zeroSection = zeroChecks.length
+    ? `<section class="report-section" aria-labelledby="zero-${esc(c)}"><h3 id="zero-${esc(c)}">${r.partial ? t('Checks with 0 items listed', 'Controlli con 0 elementi elencati') : t('Checked, nothing found', 'Controllati, nessuna segnalazione')}</h3>${metaList(zeroChecks.map(label => [label, '<span class="mono">0</span>']))}</section>`
+    : '';
   return `<article class="panel" aria-labelledby="h-${esc(c)}"><div class="panel-head"><h2 id="h-${esc(c)}">${text(c)}</h2><span class="mono small muted">${t(`${r.facts_checked} fact(s) checked`, `${r.facts_checked} fatto/i controllato/i`)}</span></div>
     ${r.partial ? `<p class="notice" role="note"><strong>${t('Partial relation analysis.', 'Analisi delle relazioni parziale.')}</strong> ${esc(String(r.reason ?? 'LIMIT'))}: ${t(`${esc(String(r.compared_pairs ?? 0))} pair(s) checked. Duplicate/conflict lists are incomplete; empty or short lists do not prove absence.`, `${esc(String(r.compared_pairs ?? 0))} coppia/e controllata/e. Gli elenchi di duplicati/conflitti sono incompleti; elenchi vuoti o brevi non provano l’assenza.`)}</p>` : ''}
     ${Object.values(r.summary).every(n => n === 0) ? emptyState(t('No findings', 'Nessuna segnalazione'), t('Nothing to look at in this collection with these settings.', 'Niente da guardare in questa collection con queste impostazioni.')) : ''}
-    ${sec(`dup-${esc(c)}`, t('Duplicates', 'Duplicati'), r.duplicates.length, tableWrap([t('Fact', 'Fatto'), t('Fact', 'Fatto'), t('Relation', 'Relazione'), t('Similarity', 'Somiglianza')], pairRows(c, r.duplicates, false, t)))}
-    ${sec(`con-${esc(c)}`, t('Possible conflicts', 'Possibili conflitti'), r.conflicts.length, tableWrap([t('Fact', 'Fatto'), t('Fact', 'Fatto'), t('Relation', 'Relazione'), t('Similarity', 'Somiglianza'), t('Why', 'Perché')], pairRows(c, r.conflicts, true, t)))}
-    ${sec(`exp-${esc(c)}`, t('Expired', 'Scaduti'), o.expired.length, simple(o.expired, [t('Fact', 'Fatto'), t('Expired', 'Scaduto il'), t('Days ago', 'Giorni fa')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_ago}</td></tr>`))}
-    ${sec(`soon-${esc(c)}`, t('Expiring soon', 'In scadenza a breve'), o.expiring_soon.length, simple(o.expiring_soon, [t('Fact', 'Fatto'), t('Expires', 'Scade il'), t('Days left', 'Giorni rimasti')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_left}</td></tr>`))}
-    ${sec(`nyv-${esc(c)}`, t('Not yet valid', 'Non ancora validi'), o.not_yet_valid.length, simple(o.not_yet_valid, [t('Fact', 'Fatto'), t('Valid from', 'Valido dal')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.valid_from)}</td></tr>`))}
-    ${evidenceSection(c, r.evidence, t)}
-    ${usageSection(c, r.usage, t)}
-    ${sec(`old-${esc(c)}`, t('Possibly stale', 'Forse obsoleti'), o.possibly_stale.length, simple(o.possibly_stale, [t('Fact', 'Fatto'), t('Last confirmed', 'Ultima conferma'), t('Days old', 'Giorni di età')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`))}
+    ${activeSections.join('')}
+    ${evHtml}
+    ${useHtml}
+    ${zeroSection}
   </article>`;
 }
 
@@ -84,7 +106,7 @@ export function mount(router, deps) {
     const attestationSummary = a
       ? `<p class="notice" role="note"><strong>${t('Attestation verification', 'Verifica delle attestazioni')}: ${esc(a.mode)}.</strong> ${a.unavailable ? t('Receipt tables are not available in this file.', 'Le tabelle delle ricevute non sono disponibili in questo file.') : t(`${a.unsigned_count} unsigned of ${a.receipt_count} receipt/purge event(s) (${a.signed_count} signed, signatures are checked by "shared-memory verify" and strict reads).`, `${a.unsigned_count} non firmati su ${a.receipt_count} evento/i di ricevuta/eliminazione (${a.signed_count} firmati; le firme sono controllate da "shared-memory verify" e dalle letture strict).`)}${a.unsigned_count > 0 ? ' ' + t(`Unsigned breakdown: ${a.unsigned_observed_failure_count ?? 0} observed signing failure(s), ${a.unsigned_voluntary_count ?? 0} intentional CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/unknown (including a crash before the failure was recorded). They stay visible in advisory mode and strict mode blocks them.`, `Dettaglio dei non firmati: ${a.unsigned_observed_failure_count ?? 0} errore/i di firma osservato/i, ${a.unsigned_voluntary_count ?? 0} voluti con CLI --unsigned, ${a.unsigned_legacy_unknown_count ?? 0} legacy/sconosciuti (incluso un arresto anomalo prima che l’errore fosse registrato). Restano visibili in modalità advisory e la modalità strict li blocca.`) : ''}</p>`
       : '';
-    const body = `${form}${model ? `<p class="notice" role="note"><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${englishText(model.note, t)} ${t('Items are questions for you, not conclusions.', 'Gli elementi sono domande per te, non conclusioni.')}</p>${attestationSummary}${model.reports.map(r => report(r, t)).join('')}` : ''}`;
+    const body = `${form}${model ? `<p class="notice" role="note"><strong>${t('Read-only.', 'Sola lettura.')}</strong> ${englishText(model.note, t)} ${t('Items are questions for you, not conclusions.', 'Gli elementi sono domande per te, non conclusioni.')}</p>${model.reports.map(r => report(r, t)).join('')}${attestationSummary}` : ''}`;
     return deps.render({ title: t('Health', 'Salute'), section: 'health', index: `(03) ${t('Health', 'Salute')}`, heading: t('Health', 'Salute'),
       description: t('<span class="marker">Hints, not verdicts.</span> Duplicates, possible conflicts and facts that may be out of date. Studio changes nothing here.', '<span class="marker">Suggerimenti, non verdetti.</span> Duplicati, possibili conflitti e fatti che potrebbero essere obsoleti. Studio qui non modifica nulla.'), body, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
   });
