@@ -537,19 +537,19 @@ test('update cards show was:/prima: only for changed source, valid_from, expires
 
   // Changed card shows escaped old values and Links row.
   const changedEn = en.slice(en.indexOf('meta.changed'), en.indexOf('meta.same'));
-  assert.match(changedEn, /new src <span class="muted small">\(was: old &#60;b&#62;src&#60;\/b&#62;\)<\/span>/);
-  assert.match(changedEn, /2026-02-01T01:02:03\.000Z<\/time> <span class="muted small">\(was: <time datetime="2026-01-01T00:00:00\.000Z">2026-01-01 00:00 UTC<\/time>\)<\/span>/);
-  assert.match(changedEn, /No expiry <span class="muted small">\(was: <time datetime="2027-01-01T00:00:00\.000Z">2027-01-01 00:00 UTC<\/time>\)<\/span>/);
-  assert.match(changedEn, /<dt>Links<\/dt><dd>supersedes -&gt; dep\.b <span class="muted small">\(was: depends_on -&gt; dep\.a\)<\/span><\/dd>/);
+  assert.match(changedEn, /new src <span class="muted small">· was: old &#60;b&#62;src&#60;\/b&#62;<\/span>/);
+  assert.match(changedEn, /2026-02-01T01:02:03\.000Z<\/time> <span class="muted small">· was: <time datetime="2026-01-01T00:00:00\.000Z">2026-01-01 00:00 UTC<\/time><\/span>/);
+  assert.match(changedEn, /No expiry <span class="muted small">· was: <time datetime="2027-01-01T00:00:00\.000Z">2027-01-01 00:00 UTC<\/time><\/span>/);
+  assert.match(changedEn, /<dt>Links<\/dt><dd>supersedes -&gt; dep\.b <span class="muted small">· was: depends_on -&gt; dep\.a<\/span><\/dd>/);
 
   const changedIt = it.slice(it.indexOf('meta.changed'), it.indexOf('meta.same'));
-  assert.match(changedIt, /\(prima: old &#60;b&#62;src&#60;\/b&#62;\)/);
-  assert.match(changedIt, /Nessuna scadenza <span class="muted small">\(prima: /);
-  assert.match(changedIt, /<dt>Link<\/dt><dd>supersedes -&gt; dep\.b <span class="muted small">\(prima: depends_on -&gt; dep\.a\)<\/span><\/dd>/);
+  assert.match(changedIt, /· prima: old &#60;b&#62;src&#60;\/b&#62;/);
+  assert.match(changedIt, /Nessuna scadenza <span class="muted small">· prima: /);
+  assert.match(changedIt, /<dt>Link<\/dt><dd>supersedes -&gt; dep\.b <span class="muted small">· prima: depends_on -&gt; dep\.a<\/span><\/dd>/);
 
   // Unchanged metadata card shows no was:/prima: and no Links row.
   const sameEn = en.slice(en.indexOf('meta.same'), en.indexOf('meta.new'));
-  assert.doesNotMatch(sameEn, /\(was:/);
+  assert.doesNotMatch(sameEn, /· was:/);
   assert.doesNotMatch(sameEn, /<dt>Links<\/dt>/);
 });
 

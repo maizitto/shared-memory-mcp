@@ -11,7 +11,7 @@ Versions follow the repository's own numbering; every change is in `git log`. Ev
 - If saving an edited proposal fails, the edited text is shown again instead of being lost.
 - A fact page shows when a proposal is waiting for that fact, Inbox cards link to the current fact, and the confirmation links to the saved fact.
 - The Inbox link in the navigation shows how many proposals are waiting.
-- Notices on Health, Activity, Inspector and Trust Center are shorter; the full text is under "About this view". Overview is shorter too.
+- Notices on Health, Activity, Inspector and Trust Center are shorter; the full text opens on request. Overview, Health and Getting started are shorter too, and counts use correct singular and plural forms.
 - Approving a deletion in Inbox now confirms that the fact was deleted; before, the message said that it was saved. Rejecting names the fact.
 - Update cards also show the previous source, validity dates and links when they change, and fact history marks the words added in each version.
 - Inbox keeps the collection filter after each action and lists the waiting proposals at the top when there are more than three.

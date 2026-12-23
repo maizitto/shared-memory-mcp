@@ -97,7 +97,7 @@ function card(p, csrf, presenceOnly, t, returnCollection = '') {
   const c = p.command, put = c.operation === 'put';
   const statusPill = p.problem ? pill(t('cannot apply', 'non applicabile'), 'blocked') : pill(t('pending', 'in attesa'), 'pending');
   const badge = put ? statusPill : `<span>${statusPill} ${pill(t('deletion', 'eliminazione'), 'danger')}</span>`;
-  const was = html => ` <span class="muted small">(${t('was', 'prima')}: ${html})</span>`;
+  const was = html => ` <span class="muted small">· ${t('was', 'prima')}: ${html}</span>`;
   const updating = put && Boolean(p.current);
   const sourceChanged = updating && (p.current.source ?? null) !== (c.source ?? null);
   const sourceValue = (c.source != null && c.source !== '' ? text(c.source) : text(t('none', 'nessuno')))
