@@ -3,6 +3,19 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## [1.2.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.2.0) — 2026-12-23
+
+- Studio Inbox shows the proposed text before its metadata. Current and proposed text use the same size and wrapping, so changes are easier to compare.
+- Deletion proposals are labelled as deletions, have their own "Approve deletion" button, and are counted in the "approve everything shown" button. Before, they looked like any other proposal.
+- The Italian Getting started page is translated correctly. In 1.1.0 parts of it mixed English and Italian and one notice lost its style.
+- A fact page shows the text first and its history right after it, before the edit and delete forms.
+- Health lists what it found first and groups the checks with no findings.
+- An invalid Library search no longer says that there are no facts.
+- Dates are shown as `2026-12-23 09:28 UTC`. Validity dates that include seconds keep the full value.
+- Form fields and header controls have borders with more contrast; approve and reject buttons are linked to their fact ID for screen readers.
+- The Italian interface uses the names Inspector and Trust Center everywhere.
+- No change to the database, the MCP tools, the CLI or the approval rules.
+
 ## [1.1.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.1.0) — 2026-12-21
 
 - `import <file.md> --workspace <dir>` (opt-in) attaches `file_exists` evidence that is true at import time: the single lockfile of the one package manager a note names, and existing files it mentions in backticks.

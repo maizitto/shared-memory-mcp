@@ -1,6 +1,6 @@
 # Memory Studio
 
-Versione pubblicata: [1.1.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.1.0).
+Versione pubblicata: [1.2.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.2.0).
 
 Memory Studio è un'app web locale per chi possiede un file SQLite di shared-memory. Gli assistenti propongono fatti; tu li controlli. Non cambia lo schema, non aggiunge dipendenze a runtime e non esiste in cloud: legge e scrive lo stesso file locale della CLI. [English](studio.md).
 
@@ -18,7 +18,7 @@ Per una prova manuale su un database fittizio usa-e-getta, vedi la [guida smoke]
 
 ## Sezioni
 
-La navigazione mostra per prime **Start**, **Inbox**, **Libreria**, **Salute** e **Impostazioni**. **Panoramica**, **Attività**, **Contesto**, **Ispettore** e **Fiducia** stanno sotto il menu a comparsa **Avanzate** nella stessa navigazione, che è aperto ed evidenziato quando ti trovi in una di queste pagine. È un elemento nativo `details`, quindi funziona senza JavaScript. URL e scorciatoie da tastiera non cambiano.
+La navigazione mostra per prime **Start**, **Inbox**, **Libreria**, **Salute** e **Impostazioni**. **Panoramica**, **Attività**, **Contesto**, **Inspector** e **Trust Center** stanno sotto il menu a comparsa **Avanzate** nella stessa navigazione, che è aperto ed evidenziato quando ti trovi in una di queste pagine. È un elemento nativo `details`, quindi funziona senza JavaScript. URL e scorciatoie da tastiera non cambiano.
 
 | Sezione | Cosa fa |
 | --- | --- |
@@ -39,7 +39,7 @@ L'import trasforma elenchi o sezioni Markdown in proposte in attesa dopo un'ante
 
 ### Lingua
 
-L'intestazione offre un selettore esplicito Inglese/Italiano. L'inglese è predefinito; la scelta resta solo in un cookie di sessione, si applica inviando il modulo ed è reversibile in qualsiasi momento. L'italiano copre ora tutte le pagine di Studio (Per iniziare, Panoramica, Libreria, Inbox, Salute, Attività, Contesto, Ispettore, Fiducia, Impostazioni con importazione/esportazione) e gli elementi condivisi: navigazione, controlli dell'intestazione, banner di notifica, messaggi di errore fissi, pagine di errore, finestra di aiuto e pulsanti di copia. Il `lang` del documento segue la lingua scelta in ogni pagina. Restano in inglese, marcati `lang="en"` nelle pagine italiane dove compaiono: i testi prodotti dal runtime o dal modello di lettura (per esempio note e motivi di conflitto di Salute, descrizioni e note di ricerca di Contesto e Ispettore, consigli dell'Inbox, motivi delle relazioni, motivi di salto dell'importazione, titoli di configurazione dei client, avviso di sessione in sola lettura ed eventuali messaggi personalizzati delle azioni). Comandi, identificativi, snippet, codici di stato e i tuoi dati non vengono mai tradotti. La lingua vale solo per la sessione e l'inglese è predefinito; non è una localizzazione completa di CLI, risposte MCP o documentazione. Il cambio lingua usa un POST same-origin protetto da CSRF e reindirizza solo a pagine interne fisse; nessun dato della pagina è incluso nel redirect o inviato all'esterno. Il selettore resta disponibile con il firmatario bloccato e non sblocca né autorizza scritture.
+L'intestazione offre un selettore esplicito Inglese/Italiano. L'inglese è predefinito; la scelta resta solo in un cookie di sessione, si applica inviando il modulo ed è reversibile in qualsiasi momento. L'italiano copre ora tutte le pagine di Studio (Per iniziare, Panoramica, Libreria, Inbox, Salute, Attività, Contesto, Inspector, Trust Center, Impostazioni con importazione/esportazione) e gli elementi condivisi: navigazione, controlli dell'intestazione, banner di notifica, messaggi di errore fissi, pagine di errore, finestra di aiuto e pulsanti di copia. Il `lang` del documento segue la lingua scelta in ogni pagina. Restano in inglese, marcati `lang="en"` nelle pagine italiane dove compaiono: i testi prodotti dal runtime o dal modello di lettura (per esempio note e motivi di conflitto di Salute, descrizioni e note di ricerca di Contesto e Inspector, consigli dell'Inbox, motivi delle relazioni, motivi di salto dell'importazione, titoli di configurazione dei client, avviso di sessione in sola lettura ed eventuali messaggi personalizzati delle azioni). Comandi, identificativi, snippet, codici di stato e i tuoi dati non vengono mai tradotti. La lingua vale solo per la sessione e l'inglese è predefinito; non è una localizzazione completa di CLI, risposte MCP o documentazione. Il cambio lingua usa un POST same-origin protetto da CSRF e reindirizza solo a pagine interne fisse; nessun dato della pagina è incluso nel redirect o inviato all'esterno. Il selettore resta disponibile con il firmatario bloccato e non sblocca né autorizza scritture.
 
 Getting started (`/start`, voce di navigazione **Start**, scorciatoia `g g`) è un percorso di onboarding non bloccante e in sola lettura. È linkato dallo stato vuoto di Overview e resta riapribile dalla navigazione e da Overview in qualsiasi momento. Non aggiunge dati automatici, non simula uno stato di connessione e non traccia progressi.
 

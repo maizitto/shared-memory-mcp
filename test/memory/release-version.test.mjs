@@ -19,7 +19,7 @@ test('package and lockfile versions match the generated macOS plist', async () =
 test('macOS release build numbers are unique and increasing across component boundaries', () => {
   const cases = [['0.0.1', '1'], ['0.9.0', '900'], ['0.9.4', '904'], ['0.9.99', '999'],
     ['0.10.0', '1000.10.0'], ['0.10.1', '1000.10.1'], ['0.99.99', '1000.99.99'],
-    ['1.0.0', '1001.0.0'], ['1.0.1', '1001.0.1'], ['1.1.0', '1001.1.0'],
+    ['1.0.0', '1001.0.0'], ['1.0.1', '1001.0.1'], ['1.1.0', '1001.1.0'], ['1.2.0', '1001.2.0'],
     ['8999.99.99', '9999.99.99']];
   const components = value => {
     const parts = value.split('.').map(Number);
