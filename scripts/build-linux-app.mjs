@@ -24,7 +24,7 @@ export const RUNTIME_FILES = [
   ...[
     'anchor-operator', 'trust-anchors', 'config', 'db', 'external-signer', 'git-ledger',
     'import', 'instructions', 'keys', 'living', 'markdown', 'ollama', 'review', 'runtime',
-    'status', 'stdio', 'sync', 'signing-trace', 'signer-session', 'sign-now',
+    'status', 'stdio', 'sync', 'signing-trace', 'proposal-outcomes', 'in-chat', 'signer-session', 'sign-now',
     'presence-signer', 'usage', 'witnesses', 'studio-server', 'web-review', 'web-security',
     'preview', 'preview-service'
   ].map(name => `local/${name}.mjs`),

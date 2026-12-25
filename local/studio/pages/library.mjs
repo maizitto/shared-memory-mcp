@@ -104,6 +104,23 @@ export function mount(router, deps) {
       body: `${conflict && values.fact_id ? `<p>${link(factHref(values.collection, values.fact_id), t('Reload the current version', 'Ricarica la versione corrente'))} ${t('to compare, then paste your text if you still want it.', 'per confrontarla, poi incolla il tuo testo se lo vuoi ancora.')}</p>` : ''}${factForm({ csrf: deps.csrf, collections: [...principal.collections], values, errors, creating, idPrefix: 'retry', t })}` }, { status: result.status });
   });
 
+  router.post('/library/confirm', async ({ form }) => {
+    const principal = await deps.principal();
+    const values = fromForm(form);
+    const result = await actions.confirmFact(db, principal, values, deps.signerOptions?.() ?? {});
+    if (result.ok) {
+      const code = result.unchanged ? 'already_confirmed' : result.signing_warning ? 'saved_unsigned' : 'confirmed';
+      return redirect(noticeUrl(factHref(result.collection, result.id), code));
+    }
+    if (result.code === 'VERSION_CONFLICT') {
+      return failurePage(deps, result, values, noticeFrom(new URLSearchParams({ notice: 'confirm_conflict' }), deps.language));
+    }
+    if (result.code === 'NOT_CURRENT') {
+      return failurePage(deps, result, values, noticeFrom(new URLSearchParams({ notice: 'confirm_not_current' }), deps.language));
+    }
+    return failurePage(deps, result, values);
+  });
+
   router.post('/library/delete', async ({ form }) => {
     const principal = await deps.principal();
     const values = fromForm(form);
@@ -141,10 +158,10 @@ const STATES = { current: 'current', inactive: 'inactive', deleted: 'deleted' };
 const STATES_IT = { current: 'corrente', inactive: 'inattivo', deleted: 'eliminato' };
 const stateLabel = (state, t) => t(STATES[state] ?? String(state ?? ''), STATES_IT[state] ?? String(state ?? ''));
 
-function failurePage(deps, result, values) {
+function failurePage(deps, result, values, error = deps.errors.resultError(result, deps.language)) {
   const t = tr(deps.language);
   const back = values.collection && values.fact_id ? link(factHref(values.collection, values.fact_id), t('Reload this fact', 'Ricarica questo fatto')) : link('/library', t('Back to Library', 'Torna alla Libreria'));
-  return deps.render({ title: t('Not done', 'Non eseguito'), section: 'library', index: t('(02) Library', '(02) Libreria'), heading: t('Not done', 'Non eseguito'), error: deps.errors.resultError(result, deps.language), body: `<p>${back}</p>` }, { status: result.status });
+  return deps.render({ title: t('Not done', 'Non eseguito'), section: 'library', index: t('(02) Library', '(02) Libreria'), heading: t('Not done', 'Non eseguito'), error, body: `<p>${back}</p>` }, { status: result.status });
 }
 
 function historyList(d, t) {
@@ -236,11 +253,14 @@ function detailPage(d, { csrf, notice, presenceOnly, t }) {
   }
   const f = d.fact;
   const values = { collection: f.collection, fact_id: f.id, expected_version: String(f.version), content: f.content, source: f.source, observed_at: dateOnly(f.observed_at), valid_from: dateOnly(f.valid_from), expires_at: dateOnly(f.expires_at), links: f.links !== undefined ? JSON.stringify(f.links, null, 1) : '' };
+  const confirmForm = !presenceOnly && d.state === 'current'
+    ? `<form method="post" action="/library/confirm">${hidden({ csrf, collection: f.collection, fact_id: f.id, expected_version: String(f.version) })}<div class="actions"><button class="button button-outline" aria-describedby="confirm-help">${t('Still true', 'È ancora vero')}</button></div></form><p id="confirm-help" class="muted small">${t("Saves the same text again with today's date as last confirmed. The expiry does not change.", 'Salva di nuovo lo stesso testo con la data di oggi come ultima conferma. La scadenza non cambia.')}</p>`
+    : '';
   return { title: f.id, section: 'library', index: t('(02) Library · Fact', '(02) Libreria · Fatto'), heading: f.id, headingIsId: true, notice, returnTo,
     description: `${d.state === 'inactive' ? t('<span class="marker">Not valid right now</span> (expired or not yet valid). ', '<span class="marker">Non valido in questo momento</span> (scaduto o non ancora valido). ') : ''}${t('Version', 'Versione')} ${f.version} ${t('of', 'di')} ${esc(d.history.length)}.`,
     body: `${crumb}${pending}<section class="panel" aria-labelledby="fact-h"><div class="panel-head"><h2 id="fact-h">${t('Current text', 'Testo corrente')}</h2>${pill(`v${f.version}`, 'current')}</div>
       ${preText(f.content, 'proposed-text')}
-      ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), timestamp(f.recorded_at_utc)], [t('Observed', 'Osservato'), timestamp(f.observed_at, { exact: true })], [t('Valid from', 'Valido dal'), timestamp(f.valid_from, { exact: true })], [t('Valid until', 'Valido fino al'), f.expires_at != null ? timestamp(f.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))]])}</section>
+      ${metaList([[t('Collection', 'Collezione'), text(f.collection)], [t('Source', 'Fonte'), text(f.source)], [t('Actor', 'Autore'), text(f.actor)], [t('Recorded', 'Registrato'), timestamp(f.recorded_at_utc)], [t('Observed', 'Osservato'), timestamp(f.observed_at, { exact: true })], [t('Valid from', 'Valido dal'), timestamp(f.valid_from, { exact: true })], [t('Valid until', 'Valido fino al'), f.expires_at != null ? timestamp(f.expires_at, { exact: true }) : text(t('No expiry', 'Nessuna scadenza'))]])}${confirmForm}</section>
       ${relationsPanel(d, t)}${evidencePanel(d, t)}
       <h2>${t('History', 'Cronologia')}</h2>${historyList(d, t)}
       ${timeTravelPanel(d, t)}

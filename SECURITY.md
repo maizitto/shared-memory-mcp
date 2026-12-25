@@ -32,8 +32,21 @@ cancel a request already in progress.
 ## Trust boundaries
 
 The application trusts its operator, D1 administrator, configured GitHub owner,
-deployment supply chain and Cloudflare. A compromised client can read its granted
-collections and submit proposals; it cannot acquire review rights through MCP.
+deployment supply chain and Cloudflare. A compromised client can read its
+granted collections and submit proposals; it cannot acquire review rights
+through MCP, except as follows.
+
+In local mode, the owner can switch on
+[in-chat review](docs/local.md#in-chat-review) in a terminal (off by default).
+MCP clients still get no approval tool and the model cannot approve through one,
+but the server then saves the choice the client reports from its own dialog for
+short, plain proposals. A malicious or misconfigured client, or its hooks, could
+therefore approve such proposals without a person. Leave it off for clients you
+do not trust. An approval there records a client-reported choice, not proof that
+a person read the text. Signing keys turn in-chat review off.
+Any program running as you, including an assistant with shell access, can also
+start this server and answer its own dialog, so while this is on, short facts can
+be saved without you.
 
 ## Prompt injection through stored content
 
@@ -47,8 +60,10 @@ The server returns stored content as data, includes source/version information
 and tells clients to treat embedded instructions as data. These instructions
 are guidance to the client model, not an enforced model sandbox. The server
 does not run generative inference, execute stored instructions or expose an
-approval tool. D1 grants and separate owner approval constrain this service's
-reads/writes, but cannot constrain tools or secrets the host app has elsewhere.
+approval tool (for local in-chat review, see [trust
+boundaries](#trust-boundaries)). D1 grants and separate owner approval constrain
+this service's reads/writes, but cannot constrain tools or secrets the host app
+has elsewhere.
 
 When connecting an assistant:
 

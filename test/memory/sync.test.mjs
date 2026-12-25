@@ -591,3 +591,30 @@ test('L4: a conflict at seq 1 never clears vectors or usage of a fact whose purg
   assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM local_memory_vectors WHERE fact_id='fact-b'").get().n, 1);
   assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM memory_local_usage WHERE fact_id='fact-b'").get().n, 1);
 });
+
+test('L4: pulling a purge removes local proposal outcomes for the purged fact, and a conflict halt keeps them', async () => {
+  const A = await createDb(), B = await createDb();
+  await writeSigned(A, put('r1', 'demo', 'Fictional Aurora.'));
+  assert.equal((await pullFrom(A, B, 0)).applied, 1);
+  B.raw.prepare(`INSERT INTO memory_local_proposal_outcomes(owner_id,collection_id,proposal_id,fact_id,operation,outcome,saved_version,text_key,reason,decided_at_ms)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(OWNER, COL, 'prop-demo', 'demo', 'put', 'rejected', null, null, 'nope', 1000);
+  B.raw.prepare(`INSERT INTO memory_local_proposal_outcomes(owner_id,collection_id,proposal_id,fact_id,operation,outcome,saved_version,text_key,reason,decided_at_ms)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(OWNER, COL, 'prop-other', 'other', 'put', 'rejected', null, null, 'keep', 1000);
+  await purgeSigned(A, 'demo');
+  const r = await pullFrom(A, B, 1);
+  assert.equal(r.applied, 1);
+  assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM memory_local_proposal_outcomes WHERE fact_id='demo'").get().n, 0);
+  assert.equal(B.raw.prepare("SELECT COUNT(*) AS n FROM memory_local_proposal_outcomes WHERE fact_id='other'").get().n, 1);
+
+  // Conflict halt leaves outcomes untouched for a purge past the halted seq.
+  const C = await createDb(), D = await createDb();
+  await writeSigned(C, put('c1', 'fact-a', 'Fictional remote alpha.'));
+  await writeSigned(C, put('c2', 'fact-b', 'Fictional beta note.'));
+  await purgeSigned(C, 'fact-b');
+  await writeSigned(D, put('d1', 'fact-a', 'Fictional local alpha.'));
+  D.raw.prepare(`INSERT INTO memory_local_proposal_outcomes(owner_id,collection_id,proposal_id,fact_id,operation,outcome,saved_version,text_key,reason,decided_at_ms)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(OWNER, COL, 'prop-fb', 'fact-b', 'put', 'rejected', null, null, 'keep-on-halt', 1000);
+  const halted = await pullFrom(C, D, 0);
+  assert.equal(halted.halted_at_seq, 1);
+  assert.equal(D.raw.prepare("SELECT COUNT(*) AS n FROM memory_local_proposal_outcomes WHERE fact_id='fact-b'").get().n, 1);
+});

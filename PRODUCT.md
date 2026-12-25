@@ -20,7 +20,7 @@ Success means the owner can tell an assistant something once, approve it once, a
 
 ## Positioning
 
-Nothing becomes memory until the owner approves the exact text. MCP clients get no approval tool, each approval is bound to a digest and a version, and an edit based on a stale version is refused.
+Nothing becomes memory until the owner approves the exact text. MCP clients get no approval tool (with in-chat review, which the owner must switch on in a terminal and which signing keys turn off, the client's own dialog reports the owner's choice on short proposals; that is not proof a person read it), each approval is bound to a digest and a version, and an edit based on a stale version is refused.
 
 Persistent agent memory, semantic retrieval and MCP are existing categories. Do not claim otherwise, and do not claim that alternatives lack particular features (see [scope](docs/scope.md)).
 
@@ -34,7 +34,7 @@ Persistent agent memory, semantic retrieval and MCP are existing categories. Do 
 ## Capabilities and Constraints
 
 - The owner can approve, edit before saving, reject, search, correct with a new version, inspect history, delete, permanently erase, import and export.
-- Approve, reject, edit, delete and erase always need a button. Keyboard shortcuts only navigate, focus search or open help.
+- In Studio, approve, reject, edit, delete and erase always need a button. Keyboard shortcuts only navigate, focus search or open help. Optional local in-chat review (off by default) takes approve or reject from the MCP client's dialog instead.
 - Studio works without an account, an API key or `npm install`. Core reading and approval must not depend on client-side script.
 - The UI loads no remote resources: fonts and assets are self-hosted. Optional semantic search uses an Ollama host configured by the owner.
 - The content security policy excludes inline styles and scripts.

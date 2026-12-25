@@ -93,6 +93,33 @@ The change feed, doctor, proposal suggestions and context budget add no table an
 (receipts and purge rows by rowid, current heads for text). A feed entry is always hydrated from the current head, so
 deleted and purged facts return no text. Details and limits: [living memory](living-memory.md).
 
+In local mode only, `memory_local_proposal_outcomes` (`local/proposal-outcomes.mjs`) records owner rejections (with an
+optional reason up to 300 characters in the terminal review, Memory Studio, `review --web` or the in-chat dialog) and
+edits (with the saved version). Records are ignored after 180 days and deleted the next time a decision is recorded,
+so assistants stop retrying silently. The proposed text is never stored; rejecting deletes it as before. Only a
+SHA-256 hash of a strict form of the text (Unicode NFC, whitespace runs collapsed to one space, trimmed, trailing full
+stops removed; case, symbols and punctuation kept) is stored for exact-match detection on `put` proposals. Limits: a
+hash of short text can be guessed by someone with the database file; an assistant connected to the collection that
+proposes the exact rejected text also learns that it was rejected, under which ID, and the reason, though every
+attempt stays visible to the owner as a waiting proposal. For other waiting proposals, assistants see only whether one
+shares the same ID or is similar (never its text or whether it is identical or conflicting). Records are deleted on
+`purge <id>` (even for an ID that was never saved), never synced, and never read or imported by the cloud Worker; the
+cloud review page is unchanged.
+
+## In-chat review
+
+In local mode only, and off unless the owner runs `review --in-chat on`, this changes the trust boundary: the `serve`
+process an assistant talks to can now save. `local/in-chat.mjs` sends an MCP `elicitation/create` for a proposal that
+the current `propose_fact` call created, and saves or rejects with owner grants for that one collection when the client
+reports a clear choice. Before asking it checks the setting, the client capability, that there is no sign of signing
+(it never loads a signing key), and that the proposal is short, plain and has nothing that needs the full review
+([list](local.md#in-chat-review)). All of this is checked again just before saving, and the proposal digest and dialog
+text must be unchanged. A doubt, error or race saves nothing. Approval rows record `local-owner:review:in-chat`.
+
+The checks cannot show who answered: the client, or a hook in it, can answer without a person. The setting lives in the
+local table `memory_local_settings`, which is never synced or exported. The cloud Worker is unchanged and does not
+import this module.
+
 ## Receipt attestation
 
 Optional ES256 (ECDSA P-256 + SHA-256) signatures attest receipts and purges in a unified per-collection
@@ -189,7 +216,8 @@ See [OAuth](oauth.md) for configuration, revocation and consistency limits.
 ## Boundaries
 
 The entry point refuses disabled or incomplete configuration. Limiter bindings
-are mandatory there; approximate per-location limits are not global quotas.
-There is no public SQL, arbitrary file/URL loader, reviewer capability in MCP,
-restore endpoint or automatic conversation capture. The operator and database
+are mandatory there; approximate per-location limits are not global quotas. The
+Worker has no public SQL, arbitrary file/URL loader, reviewer capability in MCP,
+restore endpoint or automatic conversation capture. Local [in-chat
+review](#in-chat-review) does not change this. The operator and database
 administrator are trusted; database access can bypass application policy.

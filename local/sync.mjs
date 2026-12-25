@@ -8,6 +8,7 @@ import { exportSignedDelta, applySignedDelta } from '../src/memory/sync.mjs';
 import { GENESIS_HASH, verifyCollectionChain } from '../src/memory/attestation.mjs';
 import { ownerPrincipal } from './runtime.mjs';
 import { purgeUsageForFact } from './usage.mjs';
+import { purgeOutcomesForFact } from './proposal-outcomes.mjs';
 
 export const SYNC_PATH = '/memory/sync';
 export const SYNC_CHECKPOINT_FORMAT = 'shared-memory-sync-checkpoint-v1';
@@ -218,6 +219,7 @@ export async function pullSignedDelta(db, { remoteUrl, token, collection, sinceS
   for (const factId of purgedIds) {
     try { await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run(); } catch { /* table absent or locked: best effort */ }
     try { await purgeUsageForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
+    try { await purgeOutcomesForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
   }
   return { direction: 'pull', collection, ...applied, has_more: bundle.has_more === true, remote_tip_hash: bundle.tip_hash ?? null,
     completeness: noAnchorCompleteness() };

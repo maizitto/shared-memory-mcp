@@ -1428,6 +1428,150 @@
           "leaked": 0
         }
       }
+    },
+    {
+      "key": "local-default",
+      "label": "Local default: exact + BM25 + partial words",
+      "mode": "lexical",
+      "exact_lookup": true,
+      "partial_fallback": true,
+      "embeddings_available": true,
+      "development": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.6364,
+        "recall_at_3": 0.6818,
+        "recall_at_5": 0.6818,
+        "mrr": 0.6591,
+        "abstained": 1,
+        "leaked": 0,
+        "recall_at_3_wilson_95": {
+          "lower": 0.4732,
+          "upper": 0.8364
+        },
+        "abstention_wilson_95": {
+          "lower": 0.0362,
+          "upper": 0.6245
+        }
+      },
+      "holdout": {
+        "queries": 27,
+        "answerable": 22,
+        "unanswerable": 5,
+        "recall_at_1": 0.7727,
+        "recall_at_3": 0.8182,
+        "recall_at_5": 0.8182,
+        "mrr": 0.7879,
+        "abstained": 0,
+        "leaked": 0,
+        "recall_at_3_wilson_95": {
+          "lower": 0.6148,
+          "upper": 0.9269
+        },
+        "abstention_wilson_95": {
+          "lower": 0,
+          "upper": 0.4345
+        }
+      },
+      "all": {
+        "queries": 54,
+        "answerable": 44,
+        "unanswerable": 10,
+        "recall_at_1": 0.7045,
+        "recall_at_3": 0.75,
+        "recall_at_5": 0.75,
+        "mrr": 0.7235,
+        "abstained": 1,
+        "leaked": 0,
+        "recall_at_3_wilson_95": {
+          "lower": 0.6056,
+          "upper": 0.8543
+        },
+        "abstention_wilson_95": {
+          "lower": 0.0179,
+          "upper": 0.4042
+        }
+      },
+      "by_category": {
+        "exact_id": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "id_mention": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "keyword": {
+          "queries": 10,
+          "answerable": 10,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "paraphrase": {
+          "queries": 12,
+          "answerable": 12,
+          "unanswerable": 0,
+          "recall_at_1": 0.25,
+          "recall_at_3": 0.4167,
+          "recall_at_5": 0.4167,
+          "mrr": 0.3194,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "cross_lingual": {
+          "queries": 6,
+          "answerable": 6,
+          "unanswerable": 0,
+          "recall_at_1": 0.3333,
+          "recall_at_3": 0.3333,
+          "recall_at_5": 0.3333,
+          "mrr": 0.3333,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "correction": {
+          "queries": 4,
+          "answerable": 4,
+          "unanswerable": 0,
+          "recall_at_1": 1,
+          "recall_at_3": 1,
+          "recall_at_5": 1,
+          "mrr": 1,
+          "abstained": 0,
+          "leaked": 0
+        },
+        "no_answer": {
+          "queries": 10,
+          "answerable": 0,
+          "unanswerable": 10,
+          "recall_at_1": null,
+          "recall_at_3": null,
+          "recall_at_5": null,
+          "mrr": null,
+          "abstained": 1,
+          "leaked": 0
+        }
+      }
     }
   ],
   "observed": {
@@ -4080,6 +4224,432 @@
         "result_ids": [],
         "method": "lexical",
         "degraded": true
+      }
+    ],
+    "local-default": [
+      {
+        "query": "exact.01",
+        "result_ids": [
+          "decision.003"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.02",
+        "result_ids": [
+          "budget.boreal"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.03",
+        "result_ids": [
+          "pref.notifications"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.04",
+        "result_ids": [
+          "orion.window"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.05",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "exact.06",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "exact"
+      },
+      {
+        "query": "mention.01",
+        "result_ids": [
+          "decision.002"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.02",
+        "result_ids": [
+          "decision.004"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.03",
+        "result_ids": [
+          "proc.restore"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.04",
+        "result_ids": [
+          "travel.policy"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.05",
+        "result_ids": [
+          "style.naming"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "mention.06",
+        "result_ids": [
+          "office.coffee"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.01",
+        "result_ids": [
+          "ref.test-batch"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.02",
+        "result_ids": [
+          "kestrel.invoice",
+          "decision.002"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.03",
+        "result_ids": [
+          "docs.minutes"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.04",
+        "result_ids": [
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.05",
+        "result_ids": [
+          "office.plants"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.06",
+        "result_ids": [
+          "travel.lisbon"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.07",
+        "result_ids": [
+          "tool.editor"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.08",
+        "result_ids": [
+          "atlas.handbook"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.09",
+        "result_ids": [
+          "glossary.wip"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "keyword.10",
+        "result_ids": [
+          "cinder.beta"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.01",
+        "result_ids": [
+          "proc.onboarding",
+          "aurora.audience",
+          "deadline.aurora"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.02",
+        "result_ids": [
+          "pref.writing",
+          "glossary.wip",
+          "docs.minutes"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.03",
+        "result_ids": [
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.04",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.05",
+        "result_ids": [
+          "boreal.equipment",
+          "pref.notifications"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.06",
+        "result_ids": [
+          "proc.release"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.07",
+        "result_ids": [
+          "cinder.platforms",
+          "meeting.aurora",
+          "proc.onboarding"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.08",
+        "result_ids": [
+          "travel.policy",
+          "pref.writing",
+          "cinder.beta"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.09",
+        "result_ids": [
+          "decision.003",
+          "docs.minutes"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.10",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "paraphrase.11",
+        "result_ids": [
+          "boreal.equipment",
+          "proc.release"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "paraphrase.12",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.01",
+        "result_ids": [
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "crossling.02",
+        "result_ids": [
+          "aurora.audience",
+          "deadline.aurora",
+          "aurora.launch"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "crossling.03",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.04",
+        "result_ids": [
+          "cinder.platforms",
+          "decision.001",
+          "cinder.beta"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "crossling.05",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "crossling.06",
+        "result_ids": [
+          "team.holidays",
+          "tool.editor",
+          "meeting.orion"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "correction.01",
+        "result_ids": [
+          "deadline.aurora"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "correction.02",
+        "result_ids": [
+          "deadline.aurora"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "correction.03",
+        "result_ids": [
+          "aurora.pricing",
+          "aurora.audience",
+          "deadline.aurora"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "correction.04",
+        "result_ids": [
+          "aurora.pricing"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.01",
+        "result_ids": [
+          "cinder.platforms",
+          "decision.001"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.02",
+        "result_ids": [
+          "cinder.platforms",
+          "meeting.boreal",
+          "pref.meeting-length"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "none.03",
+        "result_ids": [],
+        "method": "lexical"
+      },
+      {
+        "query": "none.04",
+        "result_ids": [
+          "team.holidays",
+          "tool.editor",
+          "meeting.orion"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "none.05",
+        "result_ids": [
+          "budget.boreal",
+          "boreal.contact",
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.06",
+        "result_ids": [
+          "meeting.boreal",
+          "boreal.equipment"
+        ],
+        "method": "lexical"
+      },
+      {
+        "query": "none.07",
+        "result_ids": [
+          "security.secrets"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "none.08",
+        "result_ids": [
+          "decision.004",
+          "pref.atlas-urgent"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "none.09",
+        "result_ids": [
+          "office.plants",
+          "office.coffee"
+        ],
+        "method": "lexical",
+        "match": "partial"
+      },
+      {
+        "query": "none.10",
+        "result_ids": [
+          "meeting.orion",
+          "team.holidays",
+          "budget.orion"
+        ],
+        "method": "lexical",
+        "match": "partial"
       }
     ]
   },

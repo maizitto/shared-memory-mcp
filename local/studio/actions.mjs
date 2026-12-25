@@ -4,15 +4,16 @@
  * nothing in this file writes SQL except removing a purged fact's local vectors, exactly as `shared-memory purge` does.
  * Each action returns { ok: true, ... } or { ok: false, code, status, message, field? } with a message that is safe to show.
  */
-import { approveAndWrite, authorize, getCollectionCapacity, identifier, proposeFact, MemoryError, MAX_CONTENT, MAX_BATCH_APPROVALS } from '../../src/memory/ledger.mjs';
+import { approveAndWrite, authorize, getCollectionCapacity, identifier, isCurrent, proposeFact, MemoryError, MAX_CONTENT, MAX_BATCH_APPROVALS } from '../../src/memory/ledger.mjs';
 import { discardProposal, purgeFact } from '../../src/memory/retention.mjs';
 import { attachPurgeAttestation } from '../../src/memory/attestation.mjs';
-import { listPending, approve, reject, reviseAndApprove, approveShown } from '../review.mjs';
+import { listPending, approve, reject, reviseAndApprove, approveShown, confirmFactDirect } from '../review.mjs';
 import { assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from '../runtime.mjs';
 import { signReceiptsForProposals, resolveSigner } from '../keys.mjs';
 import { validatePresenceApprovalOptions } from '../presence-signer.mjs';
 import { recordSigningFailure } from '../signing-trace.mjs';
 import { purgeUsageForFact } from '../usage.mjs';
+import { purgeOutcomesForFact } from '../proposal-outcomes.mjs';
 import { importMarkdown } from '../import.mjs';
 import { parseMarkdown } from '../markdown.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings, validateOllamaHost, DEFAULT_OLLAMA_HOST } from '../ollama.mjs';
@@ -105,6 +106,7 @@ async function proposeAndWrite(db, principal, collection, command, options = {})
   const signer = options.signer ?? null;
   const created = await proposeFact(db, assistantPrincipal({ client: 'owner-studio', collections: [collection] }),
     { request_id: crypto.randomUUID(), collection, ...command }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
+  const discardCreated = () => discardProposal(db, principal, { collection, proposal_id: created.proposal_id }).catch(() => {});
   if (usingPresence) {
     // Same single-proposal presence flow as review.approve; never falls back to a generic signer.
     try {
@@ -113,12 +115,13 @@ async function proposeAndWrite(db, principal, collection, command, options = {})
       return { signed: true };
     } catch (error) {
       if (error?.saved) throw postCommitSigningError(error, error.saved);
+      if (error?.code === 'VERSION_CONFLICT') await discardCreated();
       throw error;
     }
   }
   const result = await approveAndWrite(db, principal, { collection, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }] });
   if (!result.written.includes(created.proposal_id)) {
-    await discardProposal(db, principal, { collection, proposal_id: created.proposal_id }).catch(() => {});
+    await discardCreated();
     throw new StudioError('VERSION_CONFLICT');
   }
   let signed = false;
@@ -186,6 +189,43 @@ export const saveFactDirect = guarded(undefined, async (db, principal, input, op
     ...(signing.signing_warning && { signing_warning: signing.signing_warning }) };
 });
 
+/** Confirm a current fact is still true by saving a new version with today's timestamp and keeping its expiry. */
+export const confirmFact = guarded(undefined, async (db, principal, input, options = {}) => {
+  assertSessionActive(options);
+  const usingPresence = options.presence !== undefined;
+  if (usingPresence) validatePresenceApprovalOptions(options);
+  const collection = identifier(input.collection), factId = identifier(input.fact_id);
+  const [owner] = authorize(principal, collection, 'memory:approve');
+  const expected = expectedVersion(input.expected_version);
+  const current = await head(db, owner, collection, factId);
+  if (!current || !current.payload_json) throw new StudioError('NOT_FOUND');
+  if (current.deleted) throw new StudioError('DELETED_ID', { field: 'fact_id' });
+  if (current.version !== expected) throw new StudioError('VERSION_CONFLICT');
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  if (!isCurrent(current, now)) throw new StudioError('NOT_CURRENT');
+  const existing = JSON.parse(current.payload_json);
+  const todayUtc = new Date(now).toISOString().slice(0, 10);
+  const parsedObserved = existing.observed_at ? Date.parse(existing.observed_at) : NaN;
+  if (Number.isFinite(parsedObserved) && new Date(parsedObserved).toISOString().slice(0, 10) === todayUtc) {
+    return withSigning({ ok: true, id: factId, collection, version: current.version, expires_at: existing.expires_at ?? null, unchanged: true }, { signed: false }, options);
+  }
+  const signer = usingPresence ? null : await requiredSigner(db, principal, options);
+  let result;
+  try {
+    result = await confirmFactDirect(db, { collection, fact_id: factId, expected_version: expected }, principal,
+      usingPresence ? { ...options } : { ...options, signer });
+  } catch (error) {
+    if (error?.saved) throw postCommitSigningError(error, error.saved);
+    throw error;
+  }
+  if (result.unchanged) {
+    return withSigning({ ok: true, id: result.id, collection: result.collection, version: result.version, expires_at: result.expires_at ?? null, unchanged: true }, { signed: false }, options);
+  }
+  const attested = (usingPresence || signer) ? await versionAttested(db, owner, collection, factId, result.version) : false;
+  if ((usingPresence || signer) && !attested) throw postCommitSigningError(new MemoryError('SIGNING_FAILED'), { id: factId, collection, version: result.version });
+  return { ok: true, id: result.id, collection: result.collection, version: result.version, expires_at: result.expires_at ?? null, unchanged: false, signed: attested };
+});
+
 export const deleteFactDirect = guarded(undefined, async (db, principal, input, options = {}) => {
   assertSessionActive(options);
   const usingPresence = options.presence !== undefined;
@@ -219,6 +259,7 @@ export const purgeFactDirect = guarded(undefined, async (db, principal, input, o
   const result = await purgeFact(db, principal, { collection, fact_id: factId });
   await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(owner, collection, factId).run();
   try { await purgeUsageForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
+  try { await purgeOutcomesForFact(db, { owner_id: owner, collection_id: collection, fact_id: factId }); } catch { /* best effort */ }
   let signed = alreadyAttested;
   // Also retry after an already_purged result when the signed purge event is still missing.
   if (!alreadyAttested && signer) {
@@ -301,10 +342,10 @@ export const inboxEdit = guarded(undefined, async (db, principal, input, options
     }
     throw error;
   }
-  if (outcome === 'edited and saved') {
+  if (outcome === 'saved' || outcome === 'edited and saved') {
     const signed = await versionAttested(db, principal.owner_id, p.collection, p.command.fact_id, expectedVersion);
     if (signer && !signed) throw postCommitSigningError(new MemoryError('SIGNING_FAILED'), { id: p.command.fact_id, collection: p.collection, version: expectedVersion });
-    const out = withSigning({ ok: true, outcome: 'edited' }, { signed }, options);
+    const out = withSigning({ ok: true, outcome: outcome === 'saved' ? 'saved' : 'edited' }, { signed }, options);
     Object.defineProperty(out, 'fact', { value: { collection: p.collection, id: p.command.fact_id }, enumerable: false, configurable: true });
     return out;
   }
@@ -315,7 +356,7 @@ export const inboxReject = guarded(undefined, async (db, principal, input, optio
   assertSessionActive(options);
   const p = await findPending(db, principal, input.collection, input.proposal_id);
   if (!p) return { ok: true, outcome: 'already_handled' };
-  const outcome = (await reject(db, p, principal)) === 'rejected' ? 'rejected' : 'already_handled';
+  const outcome = (await reject(db, p, principal, { reason: input.reason })) === 'rejected' ? 'rejected' : 'already_handled';
   const out = { ok: true, outcome };
   if (outcome === 'rejected') {
     Object.defineProperty(out, 'fact', { value: { collection: p.collection, id: p.command.fact_id }, enumerable: false, configurable: true });

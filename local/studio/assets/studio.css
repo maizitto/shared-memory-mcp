@@ -281,6 +281,10 @@ fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); margi
 .filters > .button, .filters > button { flex: 0 0 auto; margin-top: 24px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
 .actions form { margin: 0; }
+.reject-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.reject-form > details { margin-top: 0; }
+.reject-form:has(details[open]) { flex: 1 0 100%; }
+.reject-form > details[open] { flex: 1 0 100%; }
 
 .button, button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1.5px solid transparent; background: transparent; font-weight: 600; font-size: 14px; line-height: 1.2; text-decoration: none; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
 .button-dark { background: var(--ink); color: var(--paper); border-color: var(--ink); }

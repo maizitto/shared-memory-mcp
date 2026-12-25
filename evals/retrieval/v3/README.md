@@ -4,7 +4,9 @@ The approved inputs are the 150 facts in [corpus-v3.json](../corpus-v3.json) and
 
 ## Check the published report offline
 
-From the repository root run `npm run eval -- --check`. The command checks the original eval from scratch and regenerates the new statistics in memory from the frozen per-question observations. It verifies input and vector hashes. `npm run eval -- --write` updates the tables from the same observations. Neither operation repeats the holdout search.
+From the repository root run `npm run eval -- --check`. The command checks the original eval from scratch, regenerates the new statistics in memory from the frozen per-question observations, and reruns the lexical-only local default measurement ([local-default.mjs](local-default.mjs)) against [local-default.json](local-default.json). It verifies input and vector hashes. `npm run eval -- --write` updates the tables and `local-default.json` from the same sources. Neither operation repeats the embedding-based holdout search.
+
+`local-default.mjs` runs `mode: "lexical"` with exact IDs and `partialFallback: true` (plus a `partialFallback: false` control that must match `observations.json`'s `hybrid:embeddings-unavailable` row per question). No embeddings are read; `build()` passes a constant vector solely for its index job. Run it standalone with `node --experimental-sqlite evals/retrieval/v3/local-default.mjs --check`.
 
 ## Reproduce the measurement independently
 

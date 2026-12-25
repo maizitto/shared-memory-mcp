@@ -61,7 +61,7 @@ function report(r, t) {
     [`exp-${esc(c)}`, t('Expired', 'Scaduti'), o.expired.length, () => simple(o.expired, [t('Fact', 'Fatto'), t('Expired', 'Scaduto il'), t('Days ago', 'Giorni fa')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_ago}</td></tr>`)],
     [`soon-${esc(c)}`, t('Expiring soon', 'In scadenza a breve'), o.expiring_soon.length, () => simple(o.expiring_soon, [t('Fact', 'Fatto'), t('Expires', 'Scade il'), t('Days left', 'Giorni rimasti')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.expires_at)}</td><td>${x.days_left}</td></tr>`)],
     [`nyv-${esc(c)}`, t('Not yet valid', 'Non ancora validi'), o.not_yet_valid.length, () => simple(o.not_yet_valid, [t('Fact', 'Fatto'), t('Valid from', 'Valido dal')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.valid_from)}</td></tr>`)],
-    [`old-${esc(c)}`, t('Possibly stale', 'Forse obsoleti'), o.possibly_stale.length, () => simple(o.possibly_stale, [t('Fact', 'Fatto'), t('Last confirmed', 'Ultima conferma'), t('Days old', 'Giorni di età')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`)]
+    [`old-${esc(c)}`, t('Possibly stale', 'Forse obsoleti'), o.possibly_stale.length, () => `<p class="muted small">${t('Open a fact to confirm it is still true or correct it.', 'Apri un fatto per confermare che è ancora vero o per correggerlo.')}</p>${simple(o.possibly_stale, [t('Fact', 'Fatto'), t('Last confirmed', 'Ultima conferma'), t('Days old', 'Giorni di età')], x => `<tr><td>${idLink(c, x)}</td><td class="mono">${text(x.last_confirmed)}</td><td>${x.days_old}</td></tr>`)}`]
   ];
   const activeSections = [];
   const zeroChecks = [];

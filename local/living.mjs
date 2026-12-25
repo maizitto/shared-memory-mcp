@@ -108,6 +108,7 @@ export function doctorText(reports) {
     for (const x of r.obsolescence.expiring_soon) out.push(`  expiring ${sanitize(x.id)} (v${x.version}) in ${x.days_left} day(s)`);
     for (const x of r.obsolescence.not_yet_valid) out.push(`  not yet valid ${sanitize(x.id)} (v${x.version}) from ${sanitize(x.valid_from)}`);
     for (const x of r.obsolescence.possibly_stale) out.push(`  possibly stale ${sanitize(x.id)} (v${x.version}) last confirmed ${x.days_old} day(s) ago`);
+    if (r.obsolescence.possibly_stale.length) out.push('  confirm with: shared-memory confirm <id>');
     if (r.evidence) {
       for (const x of r.evidence.dependency_drift ?? []) {
         const targetCollection = x.collection && x.collection !== r.collection ? ` (${sanitize(x.collection)})` : '';

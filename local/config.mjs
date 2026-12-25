@@ -48,19 +48,40 @@ export function reviewCommand({ binPath = BIN_PATH, execPath, database, collecti
 
 export const CONTEXT_HOOK_BUDGET = 1500;
 
-/** A Claude Code settings.json snippet that loads approved facts when a session starts. Printed only, never written. */
-export function claudeCodeHookConfig({ execPath, binPath = BIN_PATH, database, collection, workspace, platform = process.platform } = {}) {
+function contextHookHandlers({ execPath, binPath = BIN_PATH, database, collection, workspace, platform = process.platform, extraArgs = [] } = {}) {
   const { command, prefix } = launcher({ execPath, binPath });
   const db = database ? ['--db', database === ':memory:' ? database : resolve(database)] : [];
   // Witness paths are relative to one project, so the workspace is written as an absolute path.
   const project = workspace ? ['--workspace', resolve(workspace)] : [];
   // One hook per collection, always named: "context" serves a single collection.
-  const hooks = (collection ? parseCollections(collection) : [DEFAULT_COLLECTION]).map(name => ({ type: 'command',
-    command: shellCommand([programName(command, binPath, platform), ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name, ...project]
+  return (collection ? parseCollections(collection) : [DEFAULT_COLLECTION]).map(name => ({ type: 'command',
+    command: shellCommand([programName(command, binPath, platform), ...prefix, 'context', '--budget', String(CONTEXT_HOOK_BUDGET), ...db, '--collection', name, ...project, ...extraArgs]
       .map(word => platform === 'win32' ? word.replaceAll('\\', '/') : word), platform) }));
-  return { title: workspace ? "Claude Code: merge into this project's .claude/settings.json (the workspace check is for one project)"
+}
+
+/** A Claude Code settings.json snippet that loads approved facts when a session starts. Printed only, never written. */
+export function claudeCodeHookConfig(options = {}) {
+  const hooks = contextHookHandlers(options);
+  return { title: options.workspace ? "Claude Code: merge into this project's .claude/settings.json (the workspace check is for one project)"
       : 'Claude Code: merge into ~/.claude/settings.json (all projects) or .claude/settings.json (one project)',
     text: JSON.stringify({ hooks: { SessionStart: [{ hooks }] } }, null, 2) };
+}
+
+/** An Antigravity hooks.json snippet that loads approved facts when a session starts. Printed only, never written. */
+export function antigravityHookConfig(options = {}) {
+  const handlers = contextHookHandlers({ ...options, extraArgs: ['--hook', 'antigravity'] });
+  return { title: options.workspace ? "Antigravity: merge the \"shared-memory\" key into this project's .agents/hooks.json (the workspace check is for one project)"
+      : 'Antigravity: merge the "shared-memory" key into ~/.gemini/config/hooks.json (all projects) or .agents/hooks.json (one project)',
+    text: JSON.stringify({ 'shared-memory': { SessionStart: handlers } }, null, 2) };
+}
+
+/** A Codex CLI hooks.json snippet that loads approved facts when a session starts. Printed only, never written. */
+export function codexHookConfig(options = {}) {
+  const hooks = contextHookHandlers({ ...options, extraArgs: ['--hook', 'codex'] });
+  const where = options.workspace ? "Codex CLI: merge into this project's .codex/hooks.json, in a trusted project (the workspace check is for one project)"
+    : 'Codex CLI: merge into ~/.codex/hooks.json (all projects) or .codex/hooks.json (one trusted project)';
+  return { title: `${where}\n# Codex skips a new or changed hook, with no visible warning, until you review it with /hooks in Codex.`,
+    text: JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup|resume|clear|compact', hooks }] } }, null, 2) };
 }
 
 /** Manual one-shot stdio client for the disposable Studio demo, never a personal client setup. */

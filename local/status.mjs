@@ -2,10 +2,11 @@
 import { statSync } from 'node:fs';
 import { DEFAULT_COLLECTION, openLocalDb, parseOwnerCollections } from './db.mjs';
 import { listPending } from './review.mjs';
+import { inChatEnabled, signingAbsent } from './in-chat.mjs';
 import { createLocalContext, handleLine, ownerPrincipal } from './runtime.mjs';
 import { currentRows, isCurrent, getCollectionCapacity } from '../src/memory/ledger.mjs';
 
-export async function status(db, collectionOrList = DEFAULT_COLLECTION) {
+export async function status(db, collectionOrList = DEFAULT_COLLECTION, { keysDir, attestationMode = 'off' } = {}) {
   const cols = parseOwnerCollections(collectionOrList);
   const owner = ownerPrincipal({ collections: cols });
   const perCol = [];
@@ -24,6 +25,7 @@ export async function status(db, collectionOrList = DEFAULT_COLLECTION) {
   return { database: db.path, bytes, collection: cols[0], collections: perCol, facts: totalFacts, capacity: totalCapacity,
     pending_proposals: pending.length, pending_blocked: pending.filter(p => p.problem).length,
     oldest_pending_expires_at: pending.length ? new Date(Math.min(...pending.map(p => p.expires_at_ms))).toISOString() : null,
+    ...(inChatEnabled(db) && { in_chat_review: keysDir === undefined || signingAbsent(db, keysDir, attestationMode) ? 'on' : 'inactive' }),
     node: process.version };
 }
 

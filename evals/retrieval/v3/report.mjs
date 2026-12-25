@@ -5,13 +5,13 @@ import { fresh, original, extra, inputHashes } from './prepare.mjs';
 
 const file = name => new URL(name, import.meta.url);
 const read = name => JSON.parse(readFileSync(file(name)));
-const keys = ['exact','bm25','embeddings:BGE-M3','embeddings:MiniLM-L12','hybrid:BGE-M3','hybrid:MiniLM-L12','hybrid:embeddings-unavailable'];
+export const keys = ['exact','bm25','embeddings:BGE-M3','embeddings:MiniLM-L12','hybrid:BGE-M3','hybrid:MiniLM-L12','hybrid:embeddings-unavailable'];
 const names = ['Exact ID','BM25','BGE-M3','MiniLM','Hybrid BGE-M3','Hybrid MiniLM','Fallback'];
 const comparisons = ['embeddings:BGE-M3', 'bm25'];
 const fixed = x => x.toFixed(3);
 const ci = interval => [interval.lower, interval.upper].map(fixed).join('–');
 
-function measure(rows, versions) {
+export function measure(rows, versions) {
   const s = summarize(rows, { isLeak: r => versions.get(r.id) !== r.version, wilsonIntervals: true });
   const pos = rows.filter(r => r.relevant.length);
   if (!s.recall_at_3_wilson_95 && pos.length) {

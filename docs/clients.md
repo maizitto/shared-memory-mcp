@@ -1,8 +1,15 @@
 # Connecting clients
 
 For [local mode](local.md) (stdio, no account) run `npx -y github:maizitto/shared-memory-mcp config <client>`, or
-`node bin/shared-memory.mjs config <client>` from a clone. For Claude Code, `config claude-code-hook` prints an optional
-`SessionStart` hook that loads approved notes when a session starts. The rest of this page is about the cloud service.
+`node bin/shared-memory.mjs config <client>` from a clone. For Claude Code, Google Antigravity and Codex CLI,
+`config claude-code-hook`, `config antigravity-hook` and `config codex-hook` print optional `SessionStart` hooks that
+load approved notes when a session starts. Codex skips a new or changed hook, with no visible warning, until you
+review it with `/hooks`.
+
+Local [in-chat review](local.md#in-chat-review) dialogs were tried interactively in Claude Code 2.1.358 only.
+Antigravity CLI 1.6.4 declares support and answered "cancel" in print mode; its interactive dialog was not tested.
+Codex dialogs and desktop apps were not tested. See [verification](verification.md). The rest of this page is about
+the cloud service.
 
 Use `https://YOUR_HOST/memory/mcp`. It supports registered `pmm_` bearer tokens
 and optional OAuth. Choose the method supported by your application; both end

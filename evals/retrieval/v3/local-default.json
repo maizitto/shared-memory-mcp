@@ -1,0 +1,6731 @@
+{
+  "format": "shared-memory-local-default-v3-v1",
+  "generated_by": "npm run eval -- --write",
+  "scope": {
+    "fictional_corpus": true,
+    "labels_frozen_before_first_run": true,
+    "live_inference": false,
+    "network": false,
+    "embeddings_used": false,
+    "notes": "Runs lexical search with exact IDs on corpus-v3.json and holdout-v3.json. build() uses a constant vector because lexical search never reads vectors."
+  },
+  "inputs": {
+    "corpus_v3_sha256": "60f8088205a97e07bec9c41f5c2b3048b3918e223fb8038845ff125391c9c53a",
+    "holdout_v3_sha256": "a5a6a6603d27e362961d04f85254afdedf233bbe1fe42bcc4238fbda5a77cf6c",
+    "observations_sha256": "00fb5389a5093ffa62b6c62c8cde5f27ced5f596d247130dca7124fb3c0f4c36"
+  },
+  "settings": {
+    "result_limit": 5,
+    "mode": "lexical",
+    "exact_lookup": true
+  },
+  "summary": {
+    "local-default": {
+      "queries": 180,
+      "answerable": 128,
+      "unanswerable": 52,
+      "recall_at_1": 0.6797,
+      "recall_at_3": 0.7617,
+      "recall_at_5": 0.7617,
+      "mrr": 0.7422,
+      "abstained": 4,
+      "leaked": 0,
+      "recall_at_3_wilson_95": null,
+      "abstention_wilson_95": {
+        "lower": 0.0303,
+        "upper": 0.1817
+      },
+      "recall_at_3_joint_wilson_95": {
+        "lower": 0.6685,
+        "upper": 0.8352
+      },
+      "partial_matches": 132,
+      "partial_matches_answerable": 92,
+      "partial_matches_unanswerable": 40
+    },
+    "control": {
+      "queries": 180,
+      "answerable": 128,
+      "unanswerable": 52,
+      "recall_at_1": 0.2148,
+      "recall_at_3": 0.2148,
+      "recall_at_5": 0.2148,
+      "mrr": 0.2188,
+      "abstained": 44,
+      "leaked": 0,
+      "recall_at_3_wilson_95": null,
+      "abstention_wilson_95": {
+        "lower": 0.7248,
+        "upper": 0.9199
+      },
+      "recall_at_3_joint_wilson_95": {
+        "lower": 0.1451,
+        "upper": 0.3061
+      },
+      "partial_matches": 0,
+      "partial_matches_answerable": 0,
+      "partial_matches_unanswerable": 0
+    }
+  },
+  "control_matches_published_fallback": true,
+  "observed": {
+    "local-default": [
+      {
+        "id": "v3.001",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "lantern.sync"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "lantern.sync"
+        ],
+        "results": [
+          {
+            "id": "lantern.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.002",
+        "split": "holdout-v3",
+        "category": "correction",
+        "relevant": [
+          "lantern.deadline"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.deadline",
+          "mosaic.cancel",
+          "lantern.samples"
+        ],
+        "results": [
+          {
+            "id": "lantern.deadline",
+            "version": 2
+          },
+          {
+            "id": "mosaic.cancel",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.003",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "lantern.audience"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.captions",
+          "lantern.preview",
+          "lantern.samples"
+        ],
+        "results": [
+          {
+            "id": "lantern.captions",
+            "version": 1
+          },
+          {
+            "id": "lantern.preview",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.004",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "lantern.minutes"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.audience",
+          "spruce.labels",
+          "harbor.cash"
+        ],
+        "results": [
+          {
+            "id": "lantern.audience",
+            "version": 1
+          },
+          {
+            "id": "spruce.labels",
+            "version": 1
+          },
+          {
+            "id": "harbor.cash",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.005",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "lantern.lighting"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.lighting",
+          "lantern.captions",
+          "journey.policy"
+        ],
+        "results": [
+          {
+            "id": "lantern.lighting",
+            "version": 1
+          },
+          {
+            "id": "lantern.captions",
+            "version": 1
+          },
+          {
+            "id": "journey.policy",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.006",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "lantern.shipping"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.shipping",
+          "lantern.samples",
+          "lantern.lighting"
+        ],
+        "results": [
+          {
+            "id": "lantern.shipping",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          },
+          {
+            "id": "lantern.lighting",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.007",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "lantern.preview"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.preview",
+          "vendor.pineglass",
+          "pebble.feedback"
+        ],
+        "results": [
+          {
+            "id": "lantern.preview",
+            "version": 1
+          },
+          {
+            "id": "vendor.pineglass",
+            "version": 1
+          },
+          {
+            "id": "pebble.feedback",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.008",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "lantern.captions"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.captions",
+          "lantern.print",
+          "lantern.preview"
+        ],
+        "results": [
+          {
+            "id": "lantern.captions",
+            "version": 1
+          },
+          {
+            "id": "lantern.print",
+            "version": 1
+          },
+          {
+            "id": "lantern.preview",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.009",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "juniper.sync"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "juniper.sync"
+        ],
+        "results": [
+          {
+            "id": "juniper.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.010",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "juniper.budget"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.budget",
+          "juniper.borrow",
+          "juniper.catalog"
+        ],
+        "results": [
+          {
+            "id": "juniper.budget",
+            "version": 1
+          },
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          },
+          {
+            "id": "juniper.catalog",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.011",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "juniper.catalog"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.catalog",
+          "juniper.intake",
+          "juniper.borrow"
+        ],
+        "results": [
+          {
+            "id": "juniper.catalog",
+            "version": 1
+          },
+          {
+            "id": "juniper.intake",
+            "version": 1
+          },
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.012",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "juniper.borrow"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.borrow",
+          "juniper.sync",
+          "juniper.budget"
+        ],
+        "results": [
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          },
+          {
+            "id": "juniper.sync",
+            "version": 1
+          },
+          {
+            "id": "juniper.budget",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.013",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "juniper.intake"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.catalog",
+          "juniper.contact",
+          "juniper.storage"
+        ],
+        "results": [
+          {
+            "id": "juniper.catalog",
+            "version": 1
+          },
+          {
+            "id": "juniper.contact",
+            "version": 1
+          },
+          {
+            "id": "juniper.storage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.014",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "juniper.notice"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.safety",
+          "juniper.notice",
+          "team.review"
+        ],
+        "results": [
+          {
+            "id": "juniper.safety",
+            "version": 1
+          },
+          {
+            "id": "juniper.notice",
+            "version": 1
+          },
+          {
+            "id": "team.review",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.015",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "juniper.safety"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.storage",
+          "juniper.safety",
+          "juniper.borrow"
+        ],
+        "results": [
+          {
+            "id": "juniper.storage",
+            "version": 1
+          },
+          {
+            "id": "juniper.safety",
+            "version": 1
+          },
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.016",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "juniper.storage"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "juniper.storage"
+        ],
+        "results": [
+          {
+            "id": "juniper.storage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.017",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "pebble.platforms"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "pebble.platforms"
+        ],
+        "results": [
+          {
+            "id": "pebble.platforms",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.018",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "pebble.drafts"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "studio.cleaners",
+          "team.notes",
+          "pebble.feedback"
+        ],
+        "results": [
+          {
+            "id": "studio.cleaners",
+            "version": 1
+          },
+          {
+            "id": "team.notes",
+            "version": 1
+          },
+          {
+            "id": "pebble.feedback",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.019",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "pebble.pilot"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "pebble.pilot"
+        ],
+        "results": [
+          {
+            "id": "pebble.pilot",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.020",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "pebble.feedback"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.baseline",
+          "pebble.drafts",
+          "pebble.kit"
+        ],
+        "results": [
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          },
+          {
+            "id": "pebble.drafts",
+            "version": 1
+          },
+          {
+            "id": "pebble.kit",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.021",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "pebble.export"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.baseline",
+          "pebble.drafts",
+          "pebble.kit"
+        ],
+        "results": [
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          },
+          {
+            "id": "pebble.drafts",
+            "version": 1
+          },
+          {
+            "id": "pebble.kit",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.022",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "pebble.location"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.location",
+          "pebble.feedback",
+          "vendor.pumice"
+        ],
+        "results": [
+          {
+            "id": "pebble.location",
+            "version": 1
+          },
+          {
+            "id": "pebble.feedback",
+            "version": 1
+          },
+          {
+            "id": "vendor.pumice",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.023",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "pebble.permissions"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.baseline",
+          "pebble.feedback",
+          "tool.issues-v3"
+        ],
+        "results": [
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          },
+          {
+            "id": "pebble.feedback",
+            "version": 1
+          },
+          {
+            "id": "tool.issues-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.024",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "pebble.sync"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.sync",
+          "spruce.upload",
+          "team.timezone"
+        ],
+        "results": [
+          {
+            "id": "pebble.sync",
+            "version": 1
+          },
+          {
+            "id": "spruce.upload",
+            "version": 1
+          },
+          {
+            "id": "team.timezone",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.025",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "saffron.source"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "saffron.restore"
+        ],
+        "results": [
+          {
+            "id": "saffron.restore",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.026",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "saffron.window"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.window",
+          "saffron.contact",
+          "saffron.source"
+        ],
+        "results": [
+          {
+            "id": "saffron.window",
+            "version": 1
+          },
+          {
+            "id": "saffron.contact",
+            "version": 1
+          },
+          {
+            "id": "saffron.source",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.027",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "saffron.verify"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.flag",
+          "saffron.naming",
+          "saffron.verify"
+        ],
+        "results": [
+          {
+            "id": "saffron.flag",
+            "version": 1
+          },
+          {
+            "id": "saffron.naming",
+            "version": 1
+          },
+          {
+            "id": "saffron.verify",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.028",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "saffron.restore"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.verify",
+          "saffron.flag",
+          "saffron.backup"
+        ],
+        "results": [
+          {
+            "id": "saffron.verify",
+            "version": 1
+          },
+          {
+            "id": "saffron.flag",
+            "version": 1
+          },
+          {
+            "id": "saffron.backup",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.029",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "saffron.naming"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "tool.ids-v3",
+          "clover.rotation",
+          "ember.clock"
+        ],
+        "results": [
+          {
+            "id": "tool.ids-v3",
+            "version": 1
+          },
+          {
+            "id": "clover.rotation",
+            "version": 1
+          },
+          {
+            "id": "ember.clock",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.030",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "saffron.retention"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.retention",
+          "clover.boundary",
+          "saffron.restore"
+        ],
+        "results": [
+          {
+            "id": "saffron.retention",
+            "version": 1
+          },
+          {
+            "id": "clover.boundary",
+            "version": 1
+          },
+          {
+            "id": "saffron.restore",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.031",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "saffron.contact"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.flag",
+          "saffron.retention",
+          "saffron.naming"
+        ],
+        "results": [
+          {
+            "id": "saffron.flag",
+            "version": 1
+          },
+          {
+            "id": "saffron.retention",
+            "version": 1
+          },
+          {
+            "id": "saffron.naming",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.032",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "saffron.backup"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "saffron.backup"
+        ],
+        "results": [
+          {
+            "id": "saffron.backup",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.033",
+        "split": "holdout-v3",
+        "category": "correction",
+        "relevant": [
+          "mosaic.price"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.price",
+          "mosaic.guests",
+          "mosaic.pickup"
+        ],
+        "results": [
+          {
+            "id": "mosaic.price",
+            "version": 2
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          },
+          {
+            "id": "mosaic.pickup",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.034",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "mosaic.audience"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.tools",
+          "vendor.pumice",
+          "studio.packing"
+        ],
+        "results": [
+          {
+            "id": "mosaic.tools",
+            "version": 1
+          },
+          {
+            "id": "vendor.pumice",
+            "version": 1
+          },
+          {
+            "id": "studio.packing",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.035",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "mosaic.launch"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.pause",
+          "mosaic.tools",
+          "journey.luggage"
+        ],
+        "results": [
+          {
+            "id": "clover.pause",
+            "version": 1
+          },
+          {
+            "id": "mosaic.tools",
+            "version": 1
+          },
+          {
+            "id": "journey.luggage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.036",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "mosaic.duration"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.duration",
+          "vendor.pineglass",
+          "mosaic.cancel"
+        ],
+        "results": [
+          {
+            "id": "mosaic.duration",
+            "version": 1
+          },
+          {
+            "id": "vendor.pineglass",
+            "version": 1
+          },
+          {
+            "id": "mosaic.cancel",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.037",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "mosaic.guests"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.guests",
+          "mosaic.tools",
+          "mosaic.price"
+        ],
+        "results": [
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          },
+          {
+            "id": "mosaic.tools",
+            "version": 1
+          },
+          {
+            "id": "mosaic.price",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "id": "v3.038",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "mosaic.waitlist"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.tools",
+          "mosaic.duration",
+          "mosaic.guests"
+        ],
+        "results": [
+          {
+            "id": "mosaic.tools",
+            "version": 1
+          },
+          {
+            "id": "mosaic.duration",
+            "version": 1
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.039",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "mosaic.tools"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.tools"
+        ],
+        "results": [
+          {
+            "id": "mosaic.tools",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.040",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "mosaic.cancel"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.cancel",
+          "mosaic.pickup",
+          "mosaic.guests"
+        ],
+        "results": [
+          {
+            "id": "mosaic.cancel",
+            "version": 1
+          },
+          {
+            "id": "mosaic.pickup",
+            "version": 1
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.041",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "harbor.sync"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "harbor.sync"
+        ],
+        "results": [
+          {
+            "id": "harbor.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.042",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "harbor.channels"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.channels",
+          "harbor.signage",
+          "harbor.supplies"
+        ],
+        "results": [
+          {
+            "id": "harbor.channels",
+            "version": 1
+          },
+          {
+            "id": "harbor.signage",
+            "version": 1
+          },
+          {
+            "id": "harbor.supplies",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.043",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "harbor.cash"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "harbor.cash"
+        ],
+        "results": [
+          {
+            "id": "harbor.cash",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.044",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "harbor.signage"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.signage",
+          "harbor.channels",
+          "harbor.training"
+        ],
+        "results": [
+          {
+            "id": "harbor.signage",
+            "version": 1
+          },
+          {
+            "id": "harbor.channels",
+            "version": 1
+          },
+          {
+            "id": "harbor.training",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.045",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "harbor.pause"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.pause",
+          "harbor.training",
+          "harbor.sync"
+        ],
+        "results": [
+          {
+            "id": "harbor.pause",
+            "version": 1
+          },
+          {
+            "id": "harbor.training",
+            "version": 1
+          },
+          {
+            "id": "harbor.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.046",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "harbor.cleaning"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.delivery",
+          "harbor.receipts",
+          "harbor.supplies"
+        ],
+        "results": [
+          {
+            "id": "harbor.delivery",
+            "version": 1
+          },
+          {
+            "id": "harbor.receipts",
+            "version": 1
+          },
+          {
+            "id": "harbor.supplies",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.047",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "harbor.supplies"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "harbor.supplies"
+        ],
+        "results": [
+          {
+            "id": "harbor.supplies",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.048",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "harbor.training"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.training",
+          "team.onboarding",
+          "clover.boundary"
+        ],
+        "results": [
+          {
+            "id": "harbor.training",
+            "version": 1
+          },
+          {
+            "id": "team.onboarding",
+            "version": 1
+          },
+          {
+            "id": "clover.boundary",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.049",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "spruce.field-day"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "spruce.field-day",
+          "spruce.loan"
+        ],
+        "results": [
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          },
+          {
+            "id": "spruce.loan",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.050",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "spruce.route"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "spruce.weather",
+          "spruce.field-day"
+        ],
+        "results": [
+          {
+            "id": "spruce.weather",
+            "version": 1
+          },
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.051",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "spruce.labels"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.notebooks",
+          "spruce.labels",
+          "tool.backup-v3"
+        ],
+        "results": [
+          {
+            "id": "spruce.notebooks",
+            "version": 1
+          },
+          {
+            "id": "spruce.labels",
+            "version": 1
+          },
+          {
+            "id": "tool.backup-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.052",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "spruce.weather"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.break",
+          "pebble.baseline",
+          "juniper.sync"
+        ],
+        "results": [
+          {
+            "id": "spruce.break",
+            "version": 1
+          },
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          },
+          {
+            "id": "juniper.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.053",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "spruce.notebooks"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.weather",
+          "spruce.break",
+          "spruce.field-day"
+        ],
+        "results": [
+          {
+            "id": "spruce.weather",
+            "version": 1
+          },
+          {
+            "id": "spruce.break",
+            "version": 1
+          },
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.054",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "spruce.counters"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.counters",
+          "lark.format",
+          "pebble.platforms"
+        ],
+        "results": [
+          {
+            "id": "spruce.counters",
+            "version": 1
+          },
+          {
+            "id": "lark.format",
+            "version": 1
+          },
+          {
+            "id": "pebble.platforms",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.055",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "spruce.upload"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.upload",
+          "spruce.field-day",
+          "spruce.weather"
+        ],
+        "results": [
+          {
+            "id": "spruce.upload",
+            "version": 1
+          },
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          },
+          {
+            "id": "spruce.weather",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.056",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "spruce.loan"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.loan",
+          "spruce.notebooks",
+          "clover.files"
+        ],
+        "results": [
+          {
+            "id": "spruce.loan",
+            "version": 1
+          },
+          {
+            "id": "spruce.notebooks",
+            "version": 1
+          },
+          {
+            "id": "clover.files",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.057",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "ember.language"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.language",
+          "ember.mailing",
+          "ember.access"
+        ],
+        "results": [
+          {
+            "id": "ember.language",
+            "version": 1
+          },
+          {
+            "id": "ember.mailing",
+            "version": 1
+          },
+          {
+            "id": "ember.access",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.058",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "ember.style"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "ember.style"
+        ],
+        "results": [
+          {
+            "id": "ember.style",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.059",
+        "split": "holdout-v3",
+        "category": "correction",
+        "relevant": [
+          "ember.deadline"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.deadline",
+          "tool.backup-v3",
+          "ember.review"
+        ],
+        "results": [
+          {
+            "id": "ember.deadline",
+            "version": 2
+          },
+          {
+            "id": "tool.backup-v3",
+            "version": 1
+          },
+          {
+            "id": "ember.review",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.060",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "ember.review"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.review",
+          "ember.notes",
+          "ember.loudspeakers"
+        ],
+        "results": [
+          {
+            "id": "ember.review",
+            "version": 1
+          },
+          {
+            "id": "ember.notes",
+            "version": 1
+          },
+          {
+            "id": "ember.loudspeakers",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.061",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "ember.access"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.loudspeakers",
+          "vendor.kilnstone",
+          "ember.access"
+        ],
+        "results": [
+          {
+            "id": "ember.loudspeakers",
+            "version": 1
+          },
+          {
+            "id": "vendor.kilnstone",
+            "version": 1
+          },
+          {
+            "id": "ember.access",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.062",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "ember.notes"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "ember.notes"
+        ],
+        "results": [
+          {
+            "id": "ember.notes",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.063",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "ember.mailing"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.mailing",
+          "ember.loudspeakers",
+          "ember.language"
+        ],
+        "results": [
+          {
+            "id": "ember.mailing",
+            "version": 1
+          },
+          {
+            "id": "ember.loudspeakers",
+            "version": 1
+          },
+          {
+            "id": "ember.language",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.064",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "ember.reserve"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.reserve",
+          "journey.policy",
+          "team.timezone"
+        ],
+        "results": [
+          {
+            "id": "ember.reserve",
+            "version": 1
+          },
+          {
+            "id": "journey.policy",
+            "version": 1
+          },
+          {
+            "id": "team.timezone",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.065",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "lark.format"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "lark.format"
+        ],
+        "results": [
+          {
+            "id": "lark.format",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.066",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "lark.recording"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.recording",
+          "clover.pause",
+          "saffron.access"
+        ],
+        "results": [
+          {
+            "id": "lark.recording",
+            "version": 1
+          },
+          {
+            "id": "clover.pause",
+            "version": 1
+          },
+          {
+            "id": "saffron.access",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.067",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "lark.consent"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.consent",
+          "lark.file",
+          "lark.transfer"
+        ],
+        "results": [
+          {
+            "id": "lark.consent",
+            "version": 1
+          },
+          {
+            "id": "lark.file",
+            "version": 1
+          },
+          {
+            "id": "lark.transfer",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.068",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "lark.edits"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.search",
+          "lark.transfer",
+          "lark.edits"
+        ],
+        "results": [
+          {
+            "id": "lark.search",
+            "version": 1
+          },
+          {
+            "id": "lark.transfer",
+            "version": 1
+          },
+          {
+            "id": "lark.edits",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.069",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "lark.search"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lark.search"
+        ],
+        "results": [
+          {
+            "id": "lark.search",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.070",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "lark.length"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lark.length"
+        ],
+        "results": [
+          {
+            "id": "lark.length",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.071",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "lark.file"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.length",
+          "lark.display",
+          "lark.search"
+        ],
+        "results": [
+          {
+            "id": "lark.length",
+            "version": 1
+          },
+          {
+            "id": "lark.display",
+            "version": 1
+          },
+          {
+            "id": "lark.search",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.072",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "lark.identifier"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lark.identifier"
+        ],
+        "results": [
+          {
+            "id": "lark.identifier",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.073",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "clover.sync"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.policy",
+          "vendor.pumice",
+          "clover.boundary"
+        ],
+        "results": [
+          {
+            "id": "journey.policy",
+            "version": 1
+          },
+          {
+            "id": "vendor.pumice",
+            "version": 1
+          },
+          {
+            "id": "clover.boundary",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.074",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "clover.rotation"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.pumice",
+          "clover.summary",
+          "team.roles"
+        ],
+        "results": [
+          {
+            "id": "vendor.pumice",
+            "version": 1
+          },
+          {
+            "id": "clover.summary",
+            "version": 1
+          },
+          {
+            "id": "team.roles",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.075",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "clover.summary"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.summary",
+          "clover.rotation",
+          "clover.boundary"
+        ],
+        "results": [
+          {
+            "id": "clover.summary",
+            "version": 1
+          },
+          {
+            "id": "clover.rotation",
+            "version": 1
+          },
+          {
+            "id": "clover.boundary",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.076",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "clover.boundary"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.boundary",
+          "clover.pause",
+          "pebble.baseline"
+        ],
+        "results": [
+          {
+            "id": "clover.boundary",
+            "version": 1
+          },
+          {
+            "id": "clover.pause",
+            "version": 1
+          },
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.077",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "clover.outreach"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.boundary",
+          "clover.guest",
+          "clover.pause"
+        ],
+        "results": [
+          {
+            "id": "clover.boundary",
+            "version": 1
+          },
+          {
+            "id": "clover.guest",
+            "version": 1
+          },
+          {
+            "id": "clover.pause",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.078",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "clover.files"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.079",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "clover.wip"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.wip",
+          "clover.boundary",
+          "clover.guest"
+        ],
+        "results": [
+          {
+            "id": "clover.wip",
+            "version": 1
+          },
+          {
+            "id": "clover.boundary",
+            "version": 1
+          },
+          {
+            "id": "clover.guest",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.080",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "clover.pause"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.pause",
+          "juniper.borrow",
+          "team.break"
+        ],
+        "results": [
+          {
+            "id": "clover.pause",
+            "version": 1
+          },
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          },
+          {
+            "id": "team.break",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.081",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "journey.workshop"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "journey.workshop"
+        ],
+        "results": [
+          {
+            "id": "journey.workshop",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.082",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "journey.policy"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.policy",
+          "vendor.tamarind",
+          "journey.luggage"
+        ],
+        "results": [
+          {
+            "id": "journey.policy",
+            "version": 1
+          },
+          {
+            "id": "vendor.tamarind",
+            "version": 1
+          },
+          {
+            "id": "journey.luggage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.083",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "studio.plants"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "studio.plants",
+          "studio.windows",
+          "studio.keys"
+        ],
+        "results": [
+          {
+            "id": "studio.plants",
+            "version": 1
+          },
+          {
+            "id": "studio.windows",
+            "version": 1
+          },
+          {
+            "id": "studio.keys",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.084",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "studio.kiln"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.kiln"
+        ],
+        "results": [
+          {
+            "id": "studio.kiln",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.085",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "team.language"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.086",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "team.onboarding"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "team.onboarding"
+        ],
+        "results": [
+          {
+            "id": "team.onboarding",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.087",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "tool.editor-v3"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "tool.editor-v3"
+        ],
+        "results": [
+          {
+            "id": "tool.editor-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.088",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "tool.release-v3"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "tool.release-v3"
+        ],
+        "results": [
+          {
+            "id": "tool.release-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.089",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "vendor.pineglass"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.pineglass",
+          "spruce.counters",
+          "tool.metrics-v3"
+        ],
+        "results": [
+          {
+            "id": "vendor.pineglass",
+            "version": 1
+          },
+          {
+            "id": "spruce.counters",
+            "version": 1
+          },
+          {
+            "id": "tool.metrics-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.090",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "vendor.russet"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.russet",
+          "juniper.borrow",
+          "journey.claims"
+        ],
+        "results": [
+          {
+            "id": "vendor.russet",
+            "version": 1
+          },
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          },
+          {
+            "id": "journey.claims",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.091",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "lantern.print",
+          "lantern.samples"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lantern.samples"
+        ],
+        "results": [
+          {
+            "id": "lantern.samples",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.092",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "juniper.contact",
+          "juniper.order-cycle"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.order-cycle",
+          "juniper.contact",
+          "juniper.intake"
+        ],
+        "results": [
+          {
+            "id": "juniper.order-cycle",
+            "version": 1
+          },
+          {
+            "id": "juniper.contact",
+            "version": 1
+          },
+          {
+            "id": "juniper.intake",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.093",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "pebble.baseline",
+          "pebble.kit"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.baseline",
+          "pebble.kit",
+          "pebble.drafts"
+        ],
+        "results": [
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          },
+          {
+            "id": "pebble.kit",
+            "version": 1
+          },
+          {
+            "id": "pebble.drafts",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.094",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "saffron.flag",
+          "saffron.access"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.access",
+          "saffron.flag",
+          "saffron.source"
+        ],
+        "results": [
+          {
+            "id": "saffron.access",
+            "version": 1
+          },
+          {
+            "id": "saffron.flag",
+            "version": 1
+          },
+          {
+            "id": "saffron.source",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.095",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "mosaic.glaze",
+          "mosaic.pickup"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.glaze",
+          "mosaic.pickup",
+          "pebble.baseline"
+        ],
+        "results": [
+          {
+            "id": "mosaic.glaze",
+            "version": 1
+          },
+          {
+            "id": "mosaic.pickup",
+            "version": 1
+          },
+          {
+            "id": "pebble.baseline",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.096",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "harbor.receipts",
+          "harbor.delivery"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.receipts",
+          "harbor.cash",
+          "lantern.samples"
+        ],
+        "results": [
+          {
+            "id": "harbor.receipts",
+            "version": 1
+          },
+          {
+            "id": "harbor.cash",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.097",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "spruce.break",
+          "spruce.map"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.weather",
+          "spruce.break",
+          "spruce.field-day"
+        ],
+        "results": [
+          {
+            "id": "spruce.weather",
+            "version": 1
+          },
+          {
+            "id": "spruce.break",
+            "version": 1
+          },
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.098",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "ember.loudspeakers",
+          "ember.clock"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.loudspeakers",
+          "ember.reserve",
+          "ember.clock"
+        ],
+        "results": [
+          {
+            "id": "ember.loudspeakers",
+            "version": 1
+          },
+          {
+            "id": "ember.reserve",
+            "version": 1
+          },
+          {
+            "id": "ember.clock",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.099",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "lark.transfer",
+          "lark.display"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.display",
+          "lark.transfer",
+          "lark.identifier"
+        ],
+        "results": [
+          {
+            "id": "lark.display",
+            "version": 1
+          },
+          {
+            "id": "lark.transfer",
+            "version": 1
+          },
+          {
+            "id": "lark.identifier",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.100",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "clover.screens",
+          "clover.guest"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.guest",
+          "clover.screens",
+          "mosaic.audience"
+        ],
+        "results": [
+          {
+            "id": "clover.guest",
+            "version": 1
+          },
+          {
+            "id": "clover.screens",
+            "version": 1
+          },
+          {
+            "id": "mosaic.audience",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.101",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.preview",
+          "lantern.sync",
+          "lantern.deadline"
+        ],
+        "results": [
+          {
+            "id": "lantern.preview",
+            "version": 1
+          },
+          {
+            "id": "lantern.sync",
+            "version": 1
+          },
+          {
+            "id": "lantern.deadline",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "id": "v3.102",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.deadline",
+          "spruce.break",
+          "vendor.windrow"
+        ],
+        "results": [
+          {
+            "id": "lantern.deadline",
+            "version": 2
+          },
+          {
+            "id": "spruce.break",
+            "version": 1
+          },
+          {
+            "id": "vendor.windrow",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.103",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lantern.shipping",
+          "lark.search",
+          "lantern.captions"
+        ],
+        "results": [
+          {
+            "id": "lantern.shipping",
+            "version": 1
+          },
+          {
+            "id": "lark.search",
+            "version": 1
+          },
+          {
+            "id": "lantern.captions",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.104",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.sync",
+          "juniper.budget",
+          "juniper.borrow"
+        ],
+        "results": [
+          {
+            "id": "juniper.sync",
+            "version": 1
+          },
+          {
+            "id": "juniper.budget",
+            "version": 1
+          },
+          {
+            "id": "juniper.borrow",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.105",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.catalog",
+          "juniper.contact",
+          "juniper.storage"
+        ],
+        "results": [
+          {
+            "id": "juniper.catalog",
+            "version": 1
+          },
+          {
+            "id": "juniper.contact",
+            "version": 1
+          },
+          {
+            "id": "juniper.storage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.106",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "juniper.storage"
+        ],
+        "results": [
+          {
+            "id": "juniper.storage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.107",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.feedback",
+          "pebble.drafts",
+          "pebble.kit"
+        ],
+        "results": [
+          {
+            "id": "pebble.feedback",
+            "version": 1
+          },
+          {
+            "id": "pebble.drafts",
+            "version": 1
+          },
+          {
+            "id": "pebble.kit",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.108",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "pebble.pilot",
+          "pebble.permissions",
+          "pebble.feedback"
+        ],
+        "results": [
+          {
+            "id": "pebble.pilot",
+            "version": 1
+          },
+          {
+            "id": "pebble.permissions",
+            "version": 1
+          },
+          {
+            "id": "pebble.feedback",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.109",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.verify",
+          "pebble.platforms",
+          "ember.notes"
+        ],
+        "results": [
+          {
+            "id": "saffron.verify",
+            "version": 1
+          },
+          {
+            "id": "pebble.platforms",
+            "version": 1
+          },
+          {
+            "id": "ember.notes",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.110",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "saffron.source"
+        ],
+        "results": [
+          {
+            "id": "saffron.source",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.111",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.price",
+          "mosaic.guests",
+          "harbor.cash"
+        ],
+        "results": [
+          {
+            "id": "mosaic.price",
+            "version": 2
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          },
+          {
+            "id": "harbor.cash",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.112",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.tools",
+          "mosaic.glaze",
+          "team.timezone"
+        ],
+        "results": [
+          {
+            "id": "mosaic.tools",
+            "version": 1
+          },
+          {
+            "id": "mosaic.glaze",
+            "version": 1
+          },
+          {
+            "id": "team.timezone",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.113",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "harbor.channels"
+        ],
+        "results": [
+          {
+            "id": "harbor.channels",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.114",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.pause",
+          "harbor.training",
+          "harbor.sync"
+        ],
+        "results": [
+          {
+            "id": "harbor.pause",
+            "version": 1
+          },
+          {
+            "id": "harbor.training",
+            "version": 1
+          },
+          {
+            "id": "harbor.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.115",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.weather",
+          "spruce.field-day",
+          "spruce.break"
+        ],
+        "results": [
+          {
+            "id": "spruce.weather",
+            "version": 1
+          },
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          },
+          {
+            "id": "spruce.break",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.116",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "spruce.route"
+        ],
+        "results": [
+          {
+            "id": "spruce.route",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.117",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.loudspeakers",
+          "ember.reserve",
+          "ember.language"
+        ],
+        "results": [
+          {
+            "id": "ember.loudspeakers",
+            "version": 1
+          },
+          {
+            "id": "ember.reserve",
+            "version": 1
+          },
+          {
+            "id": "ember.language",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.118",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "ember.deadline"
+        ],
+        "results": [
+          {
+            "id": "ember.deadline",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "id": "v3.119",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.recording",
+          "lark.file",
+          "pebble.export"
+        ],
+        "results": [
+          {
+            "id": "lark.recording",
+            "version": 1
+          },
+          {
+            "id": "lark.file",
+            "version": 1
+          },
+          {
+            "id": "pebble.export",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.120",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.display",
+          "lark.transfer",
+          "lark.consent"
+        ],
+        "results": [
+          {
+            "id": "lark.display",
+            "version": 1
+          },
+          {
+            "id": "lark.transfer",
+            "version": 1
+          },
+          {
+            "id": "lark.consent",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.121",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.boundary",
+          "clover.pause",
+          "lark.transfer"
+        ],
+        "results": [
+          {
+            "id": "clover.boundary",
+            "version": 1
+          },
+          {
+            "id": "clover.pause",
+            "version": 1
+          },
+          {
+            "id": "lark.transfer",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.122",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.checkin",
+          "journey.bikes",
+          "journey.workshop"
+        ],
+        "results": [
+          {
+            "id": "journey.checkin",
+            "version": 1
+          },
+          {
+            "id": "journey.bikes",
+            "version": 1
+          },
+          {
+            "id": "journey.workshop",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.123",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "studio.kiln",
+          "tool.metrics-v3",
+          "lark.identifier"
+        ],
+        "results": [
+          {
+            "id": "studio.kiln",
+            "version": 1
+          },
+          {
+            "id": "tool.metrics-v3",
+            "version": 1
+          },
+          {
+            "id": "lark.identifier",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.124",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "vendor.lintel"
+        ],
+        "results": [
+          {
+            "id": "vendor.lintel",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.125",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.sync",
+          "vendor.oriole"
+        ],
+        "results": [
+          {
+            "id": "harbor.sync",
+            "version": 1
+          },
+          {
+            "id": "vendor.oriole",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.126",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "saffron.retention",
+          "team.break",
+          "mosaic.price"
+        ],
+        "results": [
+          {
+            "id": "saffron.retention",
+            "version": 1
+          },
+          {
+            "id": "team.break",
+            "version": 1
+          },
+          {
+            "id": "mosaic.price",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "id": "v3.127",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.identifier"
+        ],
+        "results": [
+          {
+            "id": "lark.identifier",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.128",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.129",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.roles",
+          "lark.search",
+          "lantern.shipping"
+        ],
+        "results": [
+          {
+            "id": "team.roles",
+            "version": 1
+          },
+          {
+            "id": "lark.search",
+            "version": 1
+          },
+          {
+            "id": "lantern.shipping",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.130",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "juniper.catalog",
+          "juniper.sync",
+          "tool.metrics-v3"
+        ],
+        "results": [
+          {
+            "id": "juniper.catalog",
+            "version": 1
+          },
+          {
+            "id": "juniper.sync",
+            "version": 1
+          },
+          {
+            "id": "tool.metrics-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.131",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "spruce.map",
+          "lark.consent",
+          "team.reading"
+        ],
+        "results": [
+          {
+            "id": "spruce.map",
+            "version": 1
+          },
+          {
+            "id": "lark.consent",
+            "version": 1
+          },
+          {
+            "id": "team.reading",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.132",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "mosaic.price",
+          "mosaic.guests",
+          "journey.policy"
+        ],
+        "results": [
+          {
+            "id": "mosaic.price",
+            "version": 2
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          },
+          {
+            "id": "journey.policy",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.133",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.files",
+          "mosaic.duration",
+          "journey.timetable"
+        ],
+        "results": [
+          {
+            "id": "clover.files",
+            "version": 1
+          },
+          {
+            "id": "mosaic.duration",
+            "version": 1
+          },
+          {
+            "id": "journey.timetable",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.134",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.135",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.cash",
+          "lark.format"
+        ],
+        "results": [
+          {
+            "id": "harbor.cash",
+            "version": 1
+          },
+          {
+            "id": "lark.format",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.136",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.137",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "harbor.receipts",
+          "spruce.weather",
+          "ember.reserve"
+        ],
+        "results": [
+          {
+            "id": "harbor.receipts",
+            "version": 1
+          },
+          {
+            "id": "spruce.weather",
+            "version": 1
+          },
+          {
+            "id": "ember.reserve",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.138",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.break",
+          "team.reading",
+          "team.review"
+        ],
+        "results": [
+          {
+            "id": "team.break",
+            "version": 1
+          },
+          {
+            "id": "team.reading",
+            "version": 1
+          },
+          {
+            "id": "team.review",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.139",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "tool.ids-v3",
+          "saffron.naming",
+          "lark.file"
+        ],
+        "results": [
+          {
+            "id": "tool.ids-v3",
+            "version": 1
+          },
+          {
+            "id": "saffron.naming",
+            "version": 1
+          },
+          {
+            "id": "lark.file",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.140",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "lark.display",
+          "vendor.pineglass"
+        ],
+        "results": [
+          {
+            "id": "lark.display",
+            "version": 1
+          },
+          {
+            "id": "vendor.pineglass",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.141",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "journey.checkin"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.checkin",
+          "tool.audit-v3",
+          "journey.bikes"
+        ],
+        "results": [
+          {
+            "id": "journey.checkin",
+            "version": 1
+          },
+          {
+            "id": "tool.audit-v3",
+            "version": 1
+          },
+          {
+            "id": "journey.bikes",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.142",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "journey.receipts"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.receipts",
+          "journey.claims",
+          "team.review"
+        ],
+        "results": [
+          {
+            "id": "journey.receipts",
+            "version": 1
+          },
+          {
+            "id": "journey.claims",
+            "version": 1
+          },
+          {
+            "id": "team.review",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.143",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "journey.luggage"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.luggage",
+          "journey.workshop",
+          "journey.timetable"
+        ],
+        "results": [
+          {
+            "id": "journey.luggage",
+            "version": 1
+          },
+          {
+            "id": "journey.workshop",
+            "version": 1
+          },
+          {
+            "id": "journey.timetable",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.144",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "journey.meal"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "journey.meal"
+        ],
+        "results": [
+          {
+            "id": "journey.meal",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.145",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "journey.bikes"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.bikes",
+          "lantern.samples",
+          "journey.checkin"
+        ],
+        "results": [
+          {
+            "id": "journey.bikes",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          },
+          {
+            "id": "journey.checkin",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.146",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "journey.timetable",
+          "journey.claims"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.147",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "journey.host"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "journey.host"
+        ],
+        "results": [
+          {
+            "id": "journey.host",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.148",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "studio.windows"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.149",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "studio.labels"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.labels"
+        ],
+        "results": [
+          {
+            "id": "studio.labels",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.150",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "studio.cleaners"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.cleaners"
+        ],
+        "results": [
+          {
+            "id": "studio.cleaners",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.151",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "studio.bookings"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.bookings",
+          "studio.cleaners"
+        ],
+        "results": [
+          {
+            "id": "studio.bookings",
+            "version": 1
+          },
+          {
+            "id": "studio.cleaners",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.152",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "studio.maintenance"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "studio.maintenance",
+          "studio.windows",
+          "mosaic.guests"
+        ],
+        "results": [
+          {
+            "id": "studio.maintenance",
+            "version": 1
+          },
+          {
+            "id": "studio.windows",
+            "version": 1
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.153",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "studio.snacks"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.154",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "studio.packing"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "studio.packing",
+          "harbor.delivery",
+          "studio.labels"
+        ],
+        "results": [
+          {
+            "id": "studio.packing",
+            "version": 1
+          },
+          {
+            "id": "harbor.delivery",
+            "version": 1
+          },
+          {
+            "id": "studio.labels",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.155",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "team.timezone"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.timezone",
+          "tool.calendar-v3",
+          "clover.wip"
+        ],
+        "results": [
+          {
+            "id": "team.timezone",
+            "version": 1
+          },
+          {
+            "id": "tool.calendar-v3",
+            "version": 1
+          },
+          {
+            "id": "clover.wip",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.156",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "team.break"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.break",
+          "lantern.preview"
+        ],
+        "results": [
+          {
+            "id": "team.break",
+            "version": 1
+          },
+          {
+            "id": "lantern.preview",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.157",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "team.notes",
+          "team.decisions"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.decisions",
+          "team.notes",
+          "clover.summary"
+        ],
+        "results": [
+          {
+            "id": "team.decisions",
+            "version": 1
+          },
+          {
+            "id": "team.notes",
+            "version": 1
+          },
+          {
+            "id": "clover.summary",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.158",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "team.roles"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.roles",
+          "harbor.receipts",
+          "juniper.contact"
+        ],
+        "results": [
+          {
+            "id": "team.roles",
+            "version": 1
+          },
+          {
+            "id": "harbor.receipts",
+            "version": 1
+          },
+          {
+            "id": "juniper.contact",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.159",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "team.preference"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.preference",
+          "team.onboarding",
+          "juniper.order-cycle"
+        ],
+        "results": [
+          {
+            "id": "team.preference",
+            "version": 1
+          },
+          {
+            "id": "team.onboarding",
+            "version": 1
+          },
+          {
+            "id": "juniper.order-cycle",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.160",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "team.reading"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.reading",
+          "mosaic.guests",
+          "juniper.notice"
+        ],
+        "results": [
+          {
+            "id": "team.reading",
+            "version": 1
+          },
+          {
+            "id": "mosaic.guests",
+            "version": 1
+          },
+          {
+            "id": "juniper.notice",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.161",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "team.review"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.162",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "tool.search-v3"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "tool.search-v3",
+          "lark.format",
+          "lark.search"
+        ],
+        "results": [
+          {
+            "id": "tool.search-v3",
+            "version": 1
+          },
+          {
+            "id": "lark.format",
+            "version": 1
+          },
+          {
+            "id": "lark.search",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.163",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "tool.forms-v3"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "tool.forms-v3",
+          "mosaic.waitlist",
+          "vendor.lintel"
+        ],
+        "results": [
+          {
+            "id": "tool.forms-v3",
+            "version": 1
+          },
+          {
+            "id": "mosaic.waitlist",
+            "version": 1
+          },
+          {
+            "id": "vendor.lintel",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.164",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "tool.calendar-v3"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.deadline"
+        ],
+        "results": [
+          {
+            "id": "ember.deadline",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "id": "v3.165",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "tool.backup-v3"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "tool.backup-v3"
+        ],
+        "results": [
+          {
+            "id": "tool.backup-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.166",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "tool.audit-v3"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "tool.audit-v3",
+          "team.decisions",
+          "ember.language"
+        ],
+        "results": [
+          {
+            "id": "tool.audit-v3",
+            "version": 1
+          },
+          {
+            "id": "team.decisions",
+            "version": 1
+          },
+          {
+            "id": "ember.language",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.167",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "vendor.grebe"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.grebe",
+          "team.decisions",
+          "clover.pause"
+        ],
+        "results": [
+          {
+            "id": "vendor.grebe",
+            "version": 1
+          },
+          {
+            "id": "team.decisions",
+            "version": 1
+          },
+          {
+            "id": "clover.pause",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.168",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "vendor.windrow"
+        ],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.windrow",
+          "studio.packing"
+        ],
+        "results": [
+          {
+            "id": "vendor.windrow",
+            "version": 1
+          },
+          {
+            "id": "studio.packing",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.169",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "journey.checkin"
+        ],
+        "results": [
+          {
+            "id": "journey.checkin",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.170",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.checkin",
+          "journey.bikes",
+          "journey.workshop"
+        ],
+        "results": [
+          {
+            "id": "journey.checkin",
+            "version": 1
+          },
+          {
+            "id": "journey.bikes",
+            "version": 1
+          },
+          {
+            "id": "journey.workshop",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.171",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "studio.bookings",
+          "studio.cleaners",
+          "journey.policy"
+        ],
+        "results": [
+          {
+            "id": "studio.bookings",
+            "version": 1
+          },
+          {
+            "id": "studio.cleaners",
+            "version": 1
+          },
+          {
+            "id": "journey.policy",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.172",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "studio.maintenance"
+        ],
+        "results": [
+          {
+            "id": "studio.maintenance",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.173",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "team.roles",
+          "journey.workshop",
+          "tool.search-v3"
+        ],
+        "results": [
+          {
+            "id": "team.roles",
+            "version": 1
+          },
+          {
+            "id": "journey.workshop",
+            "version": 1
+          },
+          {
+            "id": "tool.search-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.174",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "tool.audit-v3",
+          "saffron.contact"
+        ],
+        "results": [
+          {
+            "id": "tool.audit-v3",
+            "version": 1
+          },
+          {
+            "id": "saffron.contact",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.175",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.grebe",
+          "lantern.samples",
+          "clover.pause"
+        ],
+        "results": [
+          {
+            "id": "vendor.grebe",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          },
+          {
+            "id": "clover.pause",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.176",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "vendor.windrow",
+          "lantern.samples",
+          "vendor.pumice"
+        ],
+        "results": [
+          {
+            "id": "vendor.windrow",
+            "version": 1
+          },
+          {
+            "id": "lantern.samples",
+            "version": 1
+          },
+          {
+            "id": "vendor.pumice",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.177",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "clover.summary",
+          "team.preference",
+          "clover.files"
+        ],
+        "results": [
+          {
+            "id": "clover.summary",
+            "version": 1
+          },
+          {
+            "id": "team.preference",
+            "version": 1
+          },
+          {
+            "id": "clover.files",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.178",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.179",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "ember.mailing",
+          "lantern.sync",
+          "pebble.pilot"
+        ],
+        "results": [
+          {
+            "id": "ember.mailing",
+            "version": 1
+          },
+          {
+            "id": "lantern.sync",
+            "version": 1
+          },
+          {
+            "id": "pebble.pilot",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.180",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "match": "partial",
+        "result_ids": [
+          "journey.checkin",
+          "mosaic.launch",
+          "studio.keys"
+        ],
+        "results": [
+          {
+            "id": "journey.checkin",
+            "version": 1
+          },
+          {
+            "id": "mosaic.launch",
+            "version": 1
+          },
+          {
+            "id": "studio.keys",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "control": [
+      {
+        "id": "v3.001",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "lantern.sync"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "lantern.sync"
+        ],
+        "results": [
+          {
+            "id": "lantern.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.002",
+        "split": "holdout-v3",
+        "category": "correction",
+        "relevant": [
+          "lantern.deadline"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.003",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "lantern.audience"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.004",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "lantern.minutes"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.005",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "lantern.lighting"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.006",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "lantern.shipping"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.007",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "lantern.preview"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.008",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "lantern.captions"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.009",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "juniper.sync"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "juniper.sync"
+        ],
+        "results": [
+          {
+            "id": "juniper.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.010",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "juniper.budget"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.011",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "juniper.catalog"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.012",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "juniper.borrow"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.013",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "juniper.intake"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.014",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "juniper.notice"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.015",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "juniper.safety"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.016",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "juniper.storage"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "juniper.storage"
+        ],
+        "results": [
+          {
+            "id": "juniper.storage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.017",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "pebble.platforms"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "pebble.platforms"
+        ],
+        "results": [
+          {
+            "id": "pebble.platforms",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.018",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "pebble.drafts"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.019",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "pebble.pilot"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "pebble.pilot"
+        ],
+        "results": [
+          {
+            "id": "pebble.pilot",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.020",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "pebble.feedback"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.021",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "pebble.export"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.022",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "pebble.location"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.023",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "pebble.permissions"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.024",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "pebble.sync"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.025",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "saffron.source"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "saffron.restore"
+        ],
+        "results": [
+          {
+            "id": "saffron.restore",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.026",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "saffron.window"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.027",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "saffron.verify"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.028",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "saffron.restore"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.029",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "saffron.naming"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.030",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "saffron.retention"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.031",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "saffron.contact"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.032",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "saffron.backup"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "saffron.backup"
+        ],
+        "results": [
+          {
+            "id": "saffron.backup",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.033",
+        "split": "holdout-v3",
+        "category": "correction",
+        "relevant": [
+          "mosaic.price"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.034",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "mosaic.audience"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.035",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "mosaic.launch"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.036",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "mosaic.duration"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.037",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "mosaic.guests"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.038",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "mosaic.waitlist"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.039",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "mosaic.tools"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.040",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "mosaic.cancel"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.041",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "harbor.sync"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "harbor.sync"
+        ],
+        "results": [
+          {
+            "id": "harbor.sync",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.042",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "harbor.channels"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.043",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "harbor.cash"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "harbor.cash"
+        ],
+        "results": [
+          {
+            "id": "harbor.cash",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.044",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "harbor.signage"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.045",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "harbor.pause"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.046",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "harbor.cleaning"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.047",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "harbor.supplies"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "harbor.supplies"
+        ],
+        "results": [
+          {
+            "id": "harbor.supplies",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.048",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "harbor.training"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.049",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "spruce.field-day"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "spruce.field-day",
+          "spruce.loan"
+        ],
+        "results": [
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          },
+          {
+            "id": "spruce.loan",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.050",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "spruce.route"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "spruce.weather",
+          "spruce.field-day"
+        ],
+        "results": [
+          {
+            "id": "spruce.weather",
+            "version": 1
+          },
+          {
+            "id": "spruce.field-day",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.051",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "spruce.labels"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.052",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "spruce.weather"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.053",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "spruce.notebooks"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.054",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "spruce.counters"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.055",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "spruce.upload"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.056",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "spruce.loan"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.057",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "ember.language"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.058",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "ember.style"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "ember.style"
+        ],
+        "results": [
+          {
+            "id": "ember.style",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.059",
+        "split": "holdout-v3",
+        "category": "correction",
+        "relevant": [
+          "ember.deadline"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.060",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "ember.review"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.061",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "ember.access"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.062",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "ember.notes"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "ember.notes"
+        ],
+        "results": [
+          {
+            "id": "ember.notes",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.063",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "ember.mailing"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.064",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "ember.reserve"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.065",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "lark.format"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "lark.format"
+        ],
+        "results": [
+          {
+            "id": "lark.format",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.066",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "lark.recording"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.067",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "lark.consent"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.068",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "lark.edits"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.069",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "lark.search"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lark.search"
+        ],
+        "results": [
+          {
+            "id": "lark.search",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.070",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "lark.length"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lark.length"
+        ],
+        "results": [
+          {
+            "id": "lark.length",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.071",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "lark.file"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.072",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "lark.identifier"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lark.identifier"
+        ],
+        "results": [
+          {
+            "id": "lark.identifier",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.073",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "clover.sync"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.074",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "clover.rotation"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.075",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "clover.summary"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.076",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "clover.boundary"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.077",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "clover.outreach"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.078",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "clover.files"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.079",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "clover.wip"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.080",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "clover.pause"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.081",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "journey.workshop"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "journey.workshop"
+        ],
+        "results": [
+          {
+            "id": "journey.workshop",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.082",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "journey.policy"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.083",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "studio.plants"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.084",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "studio.kiln"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.kiln"
+        ],
+        "results": [
+          {
+            "id": "studio.kiln",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.085",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "team.language"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.086",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "team.onboarding"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "team.onboarding"
+        ],
+        "results": [
+          {
+            "id": "team.onboarding",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.087",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "tool.editor-v3"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "tool.editor-v3"
+        ],
+        "results": [
+          {
+            "id": "tool.editor-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.088",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "tool.release-v3"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "tool.release-v3"
+        ],
+        "results": [
+          {
+            "id": "tool.release-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.089",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "vendor.pineglass"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.090",
+        "split": "holdout-v3",
+        "category": "number",
+        "relevant": [
+          "vendor.russet"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.091",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "lantern.print",
+          "lantern.samples"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "lantern.samples"
+        ],
+        "results": [
+          {
+            "id": "lantern.samples",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.092",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "juniper.contact",
+          "juniper.order-cycle"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.093",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "pebble.baseline",
+          "pebble.kit"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.094",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "saffron.flag",
+          "saffron.access"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.095",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "mosaic.glaze",
+          "mosaic.pickup"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.096",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "harbor.receipts",
+          "harbor.delivery"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.097",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "spruce.break",
+          "spruce.map"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.098",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "ember.loudspeakers",
+          "ember.clock"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.099",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "lark.transfer",
+          "lark.display"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.100",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "clover.screens",
+          "clover.guest"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.101",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.102",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.103",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.104",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.105",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.106",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "juniper.storage"
+        ],
+        "results": [
+          {
+            "id": "juniper.storage",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.107",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.108",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.109",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.110",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "saffron.source"
+        ],
+        "results": [
+          {
+            "id": "saffron.source",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.111",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.112",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.113",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "harbor.channels"
+        ],
+        "results": [
+          {
+            "id": "harbor.channels",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.114",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.115",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.116",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "spruce.route"
+        ],
+        "results": [
+          {
+            "id": "spruce.route",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.117",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.118",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "ember.deadline"
+        ],
+        "results": [
+          {
+            "id": "ember.deadline",
+            "version": 2
+          }
+        ]
+      },
+      {
+        "id": "v3.119",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.120",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.121",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.122",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.123",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.124",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "vendor.lintel"
+        ],
+        "results": [
+          {
+            "id": "vendor.lintel",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.125",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.126",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.127",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.128",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.129",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.130",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.131",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.132",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.133",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.134",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.135",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.136",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.137",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.138",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.139",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.140",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.141",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "journey.checkin"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.142",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "journey.receipts"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.143",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "journey.luggage"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.144",
+        "split": "holdout-v3",
+        "category": "date",
+        "relevant": [
+          "journey.meal"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "journey.meal"
+        ],
+        "results": [
+          {
+            "id": "journey.meal",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.145",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "journey.bikes"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.146",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "journey.timetable",
+          "journey.claims"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.147",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "journey.host"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "journey.host"
+        ],
+        "results": [
+          {
+            "id": "journey.host",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.148",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "studio.windows"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.149",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "studio.labels"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.labels"
+        ],
+        "results": [
+          {
+            "id": "studio.labels",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.150",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "studio.cleaners"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.cleaners"
+        ],
+        "results": [
+          {
+            "id": "studio.cleaners",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.151",
+        "split": "holdout-v3",
+        "category": "keyword",
+        "relevant": [
+          "studio.bookings"
+        ],
+        "method": "lexical",
+        "result_ids": [
+          "studio.bookings",
+          "studio.cleaners"
+        ],
+        "results": [
+          {
+            "id": "studio.bookings",
+            "version": 1
+          },
+          {
+            "id": "studio.cleaners",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.152",
+        "split": "holdout-v3",
+        "category": "typo",
+        "relevant": [
+          "studio.maintenance"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.153",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "studio.snacks"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.154",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "studio.packing"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.155",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "team.timezone"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.156",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "team.break"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.157",
+        "split": "holdout-v3",
+        "category": "multi_fact",
+        "relevant": [
+          "team.notes",
+          "team.decisions"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.158",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "team.roles"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.159",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "team.preference"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.160",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "team.reading"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.161",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "team.review"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.162",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "tool.search-v3"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.163",
+        "split": "holdout-v3",
+        "category": "conversational",
+        "relevant": [
+          "tool.forms-v3"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.164",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "tool.calendar-v3"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.165",
+        "split": "holdout-v3",
+        "category": "bare_id",
+        "relevant": [
+          "tool.backup-v3"
+        ],
+        "method": "exact",
+        "result_ids": [
+          "tool.backup-v3"
+        ],
+        "results": [
+          {
+            "id": "tool.backup-v3",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.166",
+        "split": "holdout-v3",
+        "category": "negation",
+        "relevant": [
+          "tool.audit-v3"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.167",
+        "split": "holdout-v3",
+        "category": "paraphrase",
+        "relevant": [
+          "vendor.grebe"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.168",
+        "split": "holdout-v3",
+        "category": "cross_lingual",
+        "relevant": [
+          "vendor.windrow"
+        ],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.169",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "journey.checkin"
+        ],
+        "results": [
+          {
+            "id": "journey.checkin",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.170",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.171",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.172",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [
+          "studio.maintenance"
+        ],
+        "results": [
+          {
+            "id": "studio.maintenance",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "id": "v3.173",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.174",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.175",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.176",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.177",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.178",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.179",
+        "split": "holdout-v3",
+        "category": "no_answer",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      },
+      {
+        "id": "v3.180",
+        "split": "holdout-v3",
+        "category": "near_miss",
+        "relevant": [],
+        "method": "lexical",
+        "result_ids": [],
+        "results": []
+      }
+    ]
+  }
+}

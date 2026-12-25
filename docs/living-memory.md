@@ -5,10 +5,11 @@ rewrites or deletes a fact, and no model is called.
 
 | Feature | Where | What it does |
 | --- | --- | --- |
-| `shared-memory doctor [--json]` | owner CLI | Read-only check of every collection: exact/near duplicates, possible conflicts, expired, expiring (default 14 days), not yet valid and possibly stale (no confirmation for 180 days) facts. `--stale-days`, `--expiring-days` tune it. |
+| `shared-memory doctor [--json]` | owner CLI | Read-only check of every collection: exact/near duplicates, possible conflicts, expired, expiring (default 14 days), not yet valid and possibly stale (no confirmation for 180 days) facts. `--stale-days`, `--expiring-days` tune it. When possibly stale facts are found, text output adds `confirm with: shared-memory confirm <id>`. |
 | `shared-memory changes [--since T \| --cursor C]` | owner CLI | What changed. `T` is `2026-12-01`, `2026-12-01T09:00Z`, `24h` or `7d`. Prints a `next cursor` for the next run. |
 | `get_memory_changes` | MCP tool, local and cloud | Same feed for assistants (needs `memory:read`). No arguments but `collection`: baseline cursor only. Then pass `next_cursor`. `since` is for a first sync. At most 50 per call, `has_more` signals more. |
 | Smart proposals | `propose_fact` result | A pending `put` may carry `suggestions`: facts that look identical, near-identical or in possible conflict, or an unchanged update. Advisory: the proposal stays pending and the owner decides. Hints need `memory:read` and use only current approved facts. |
+| Review loop signals | Local runtime (`propose_fact`, `put_fact`, `delete_fact`, `context`) | Local only: records rejections (optional reason up to 300 chars in terminal review, Studio, `review --web` and the [in-chat dialog](local.md#in-chat-review); rejecting a proposal that can no longer be applied without a reason is not recorded as a rejection of its text) and owner edits without storing rejected text; ignored after 180 days and deleted the next time a decision is recorded; `purge <id>` erases them even for a never-saved ID. Pending proposals may add advisory `previously_rejected` (same text, ignoring only repeated spaces and a final full stop, or same ID) and `already_waiting` (needs `memory:read`; shows only `fact_id` and whether it is the same ID or a similar proposal, not whether it is identical or conflicting, and no text, scores or other proposal IDs). `put_fact`/`delete_fact` add `proposal_outcome` on `NOT_FOUND`/`APPROVAL_REQUIRED`. `shared-memory context` appends a count-only reminder outside `--budget`. Reworded text under a new ID is not detected; the cloud review page is unchanged; every assistant on that collection can read the reason, and proposing the exact rejected text reveals that it was rejected, under which ID, and the reason (every attempt stays visible to the owner as waiting). |
 | `shared-memory context --topic T --budget N` | owner CLI | Prints a memory block for an assistant. |
 | `memory-context` prompt, `budget` argument | MCP prompt, local and cloud | With `budget` (200-32000), repeated facts are removed and facts are added in relevance order while the whole text stays within the estimate. Without it the prompt is exactly the 0.6.0 text. |
 
@@ -42,6 +43,13 @@ standalone macOS app. The latter requires a separately available local `shared-m
 Word-based signals: same words (identical), word overlap of 0.75 or more (near duplicate), or the same topic with different
 numbers, one text negated, or an opposite word pair (morning/evening, always/never, enable/disable, English and Italian lists).
 Paraphrases and other languages are **not** compared. Every item is a question for the owner.
+
+To confirm a possibly stale fact without editing its text, use `shared-memory confirm <id>` in a terminal (or **Still true**
+on the fact page in Memory Studio). Confirming saves a new version with today's UTC date as last confirmed and leaves all
+other fields unchanged. It writes nothing if already confirmed on the same UTC day, refuses expired or not-yet-valid facts,
+and does not extend an expiry. Because it creates a new version, a proposal already waiting for that fact can no longer be
+applied and must be proposed again, and any fact that records a specific version of it as evidence is reported as changed.
+Previous rejections stay in effect.
 
 ## Context budget
 

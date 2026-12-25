@@ -30,12 +30,13 @@ export async function build(fixture, corpus, search = localSearch(fixture)) {
   return { db, search };
 }
 
-export async function run(env, { mode, exactLookup = true, minSimilarity = 0, lexicalIndex = false, queries }) {
+export async function run(env, { mode, exactLookup = true, minSimilarity = 0, lexicalIndex = false, partialFallback = false, queries }) {
   const rows = [];
   for (const q of queries) {
     const r = await searchFacts(env.db, writer(), { collection: COLLECTION, query: q.query, mode, limit: LIMIT },
-      { embedding: env.search.embedding, vectors: env.search.vectors, minSimilarity, exactLookup, lexicalIndex });
+      { embedding: env.search.embedding, vectors: env.search.vectors, minSimilarity, exactLookup, lexicalIndex, partialFallback });
     rows.push({ id: q.id, split: q.split, category: q.category, relevant: q.relevant, method: r.method, degraded: r.degraded ?? false,
+      ...(r.match && { match: r.match }),
       result_ids: r.candidates.map(c => c.id), results: r.candidates.map(c => ({ id: c.id, version: c.version })) });
   }
   return rows;

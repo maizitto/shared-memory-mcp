@@ -1,9 +1,10 @@
 /** Inbox: review proposals (approve, edit with digest, reject, approve what is shown) with advisory suggestions. */
-import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, diffPre, clip, timestamp, textArea, collectionSelect, knownCollection } from '../components.mjs';
+import { esc, englishText, hidden, text, enc, factHref, link, pill, emptyState, metaList, preText, diffPre, clip, timestamp, textArea, textInput, collectionSelect, knownCollection } from '../components.mjs';
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { queryOne, one, many, redirect } from '../http.mjs';
 import { wordDiff } from '../read-model.mjs';
 import { MAX_CONTENT } from '../../../src/memory/ledger.mjs';
+import { MAX_REASON } from '../../proposal-outcomes.mjs';
 import { mountPreview, previewBlock } from '../preview-view.mjs';
 
 export const nav = { id: 'inbox', label: 'Inbox', href: '/inbox', order: 1 };
@@ -94,7 +95,32 @@ function evidenceBlock(command, t) {
   return parts.length ? `<div class="evidence">${parts.join('')}</div>` : '';
 }
 
-function card(p, csrf, presenceOnly, t, returnCollection = '', preview = '') {
+const reasonHelp = t => t(
+  'Optional. Assistants connected to this collection can read it.',
+  'Facoltativo. Gli assistenti collegati a questa collezione possono leggerlo.'
+);
+
+function priorRejectionBlock(pr, t) {
+  if (!pr) return '';
+  const when = timestamp(pr.rejected_at);
+  let sentence;
+  if (pr.match === 'same_text') sentence = t(`You rejected this same text on ${when}.`, `Hai rifiutato questo stesso testo il ${when}.`);
+  else if (pr.match === 'same_fact_id') sentence = t(`You rejected another text for this ID on ${when}.`, `Hai rifiutato un altro testo per questo ID il ${when}.`);
+  else if (pr.match === 'same_deletion') sentence = t(`You rejected deleting this fact on ${when}.`, `Hai rifiutato l’eliminazione di questo fatto il ${when}.`);
+  else sentence = t(`You rejected a similar proposal on ${when}.`, `Hai rifiutato una proposta simile il ${when}.`);
+  const reason = pr.reason ? ` <span class="small">${t('Reason', 'Motivo')}: ${text(pr.reason)}</span>` : '';
+  return `<aside class="notice notice-warn" aria-label="${t('Previous rejection', 'Rifiuto precedente')}"><strong>${t('Advice, not a decision.', 'Un consiglio, non una decisione.')}</strong> ${sentence}${reason}</aside>`;
+}
+
+function waitingTwinsBlock(twins, renderedIds, t) {
+  if (!Array.isArray(twins) || !twins.length) return '';
+  const items = twins.map(tw => renderedIds.has(tw.proposal_id)
+    ? `<a href="#p-${esc(tw.proposal_id)}-h">${text(tw.fact_id)}</a>`
+    : text(tw.fact_id)).join(', ');
+  return `<aside class="notice notice-warn" aria-label="${t('Similar waiting proposals', 'Proposte simili in attesa')}">${t('Similar proposal waiting:', 'Proposta simile in attesa:')} ${items}</aside>`;
+}
+
+function card(p, csrf, presenceOnly, t, returnCollection = '', preview = '', renderedIds = new Set()) {
   const c = p.command, put = c.operation === 'put';
   const statusPill = p.problem ? pill(t('cannot apply', 'non applicabile'), 'blocked') : pill(t('pending', 'in attesa'), 'pending');
   const badge = put ? statusPill : `<span>${statusPill} ${pill(t('deletion', 'eliminazione'), 'danger')}</span>`;
@@ -140,14 +166,21 @@ function card(p, csrf, presenceOnly, t, returnCollection = '', preview = '') {
   const isUpdateOrDelete = !put || c.expected_version > 0;
   const heading = isUpdateOrDelete && p.current ? link(factHref(p.collection, c.fact_id), c.fact_id) : text(c.fact_id);
   const returnHidden = returnCollection ? { return_collection: returnCollection } : {};
-  const reject = `<form method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id, ...returnHidden })}<button class="button button-outline" aria-describedby="${id}-h">${t('Reject', 'Rifiuta')}</button></form>`;
+  const reasonField = textInput({
+    id: `${id}-reason`,
+    name: 'reason',
+    label: t('Reason (optional)', 'Motivo (facoltativo)'),
+    maxlength: MAX_REASON,
+    hint: reasonHelp(t)
+  });
+  const reject = `<form class="reject-form" method="post" action="/inbox/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id, ...returnHidden })}<button class="button button-outline" aria-describedby="${id}-h">${t('Reject', 'Rifiuta')}</button><details><summary>${t('Add a reason', 'Aggiungi un motivo')}</summary>${reasonField}</details></form>`;
   const controls = p.problem
     ? `<p class="small">${problemText(p.problem, t)}</p><div class="actions">${reject}</div>`
     : `<div class="actions"><form method="post" action="/inbox/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest, ...returnHidden })}<button class="button ${put ? 'button-dark' : 'button-danger'}" aria-describedby="${id}-h">${put ? t('Approve and save', 'Approva e salva') : t('Approve deletion', 'Approva eliminazione')}</button></form>${reject}</div>
        ${put && !presenceOnly ? `<details><summary>${t('Edit text before saving', 'Modifica il testo prima di salvare')}</summary><form method="post" action="/inbox/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest, ...returnHidden })}
          ${textArea({ id: `${id}-content`, name: 'content', value: c.content, label: t('Edited text', 'Testo modificato'), rows: 5, maxlength: MAX_CONTENT, required: true })}
          <div class="actions"><button class="button button-dark">${t('Save edited fact', 'Salva il fatto modificato')}</button></div></form></details>` : ''}`;
-  return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${heading}</h3>${badge}</div>${body}${suggestionsBlock(p.suggestions, p.collection, t)}${evidence}${meta}${controls}${preview}</article>`;
+  return `<article class="panel" aria-labelledby="${id}-h"><div class="panel-head"><h3 id="${id}-h">${heading}</h3>${badge}</div>${body}${priorRejectionBlock(p.previously_rejected, t)}${waitingTwinsBlock(p.already_waiting, renderedIds, t)}${suggestionsBlock(p.suggestions, p.collection, t)}${evidence}${meta}${controls}${preview}</article>`;
 }
 
 export function mount(router, deps) {
@@ -181,11 +214,12 @@ export function mount(router, deps) {
     const unavailable = deps.previewUnavailable === 'presence'
       ? t('Effect preview is not available in presence-only mode.', 'L’anteprima dell’effetto non è disponibile in modalità solo presenza.')
       : deps.previewUnavailable === 'strict' ? t('Effect preview is not available in strict attestation mode.', 'L’anteprima dell’effetto non è disponibile in modalità di attestazione strict.') : '';
+    const renderedIds = new Set(model.items.map(p => p.id));
     const body = `${filters}${unavailable ? `<p class="muted small">${unavailable}</p>` : ''}
       <h2>${t('Waiting', 'In attesa')} (${model.items.length})</h2>
       ${jumpList}
       ${deps.presenceOnly ? `<p class="muted small">${t('Presence confirmation is available for one unedited proposal at a time. Requests are not queued.', 'La conferma di presenza è disponibile per una sola proposta non modificata alla volta. Le richieste non vengono messe in coda.')}</p>` : ''}
-      ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t, collection, previews.get(p.id))).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
+      ${model.items.length ? model.items.map(p => card(p, deps.csrf, deps.presenceOnly, t, collection, previews.get(p.id), renderedIds)).join('') : emptyState(t('Nothing is waiting', 'Nulla in attesa'), t('When an assistant proposes a fact, or you import a file, it shows up here for you to approve, edit or reject.', 'Quando un assistente propone un fatto, o importi un file, compare qui per essere approvato, modificato o rifiutato.'))}
       ${bulk ? `<h2>${hasDeletions ? t('Approve all except deletions', 'Approva tutto tranne le eliminazioni') : t('Approve everything shown', 'Approva tutto ciò che è mostrato')}</h2><p class="muted small">${t('Only the proposals listed above, exactly as displayed. A proposal that changed meanwhile is skipped.', 'Solo le proposte elencate sopra, esattamente come mostrate. Una proposta cambiata nel frattempo viene saltata.')}${hasDeletions ? ` ${t('Deletions are not included: approve each one on its own.', 'Le eliminazioni non sono incluse: approva ognuna singolarmente.')}` : ''}</p><div class="actions">${bulk}</div>` : ''}`;
     return deps.render({ title: 'Inbox', section: 'inbox', index: '(01) Inbox', heading: 'Inbox',
       description: t('<span class="marker">Nothing is memory until you approve it.</span> Each approval is bound to the exact text and digest you see.', '<span class="marker">Nulla diventa memoria finché non lo approvi.</span> Ogni approvazione è legata al testo e al digest esatti che vedi.'), body, notice: noticeFrom(url.searchParams, deps.language) });
@@ -235,13 +269,27 @@ export function mount(router, deps) {
       }
       return fail(result, extra, rc);
     }
-    return redirect(inboxNoticeUrl(result.signing_warning ? 'approved_unsigned' : 'edited', {}, result.fact ?? null, rc));
+    return redirect(inboxNoticeUrl(result.signing_warning ? 'approved_unsigned' : (result.outcome === 'saved' ? 'approved' : 'edited'), {}, result.fact ?? null, rc));
   });
   router.post('/inbox/reject', async ({ form }) => {
+    const t = tr(deps.language);
     const principal = await deps.principal();
     const rc = returnCol(form, principal);
-    const result = await deps.actions.inboxReject(deps.db, principal, ids(form), deps.signerOptions?.() ?? {});
-    return result.ok ? redirect(inboxNoticeUrl(result.outcome, {}, result.outcome === 'rejected' ? (result.fact ?? null) : null, rc)) : fail(result, '', rc);
+    const reason = one(form, 'reason');
+    const input = { ...ids(form), ...(reason !== undefined ? { reason } : {}) };
+    const result = await deps.actions.inboxReject(deps.db, principal, input, deps.signerOptions?.() ?? {});
+    if (!result.ok) {
+      let extra = '';
+      if (result.code === 'INVALID_REASON') {
+        const err = (m => (typeof m === 'object' ? m.text : m))(deps.errors.resultError(result, deps.language));
+        extra = `<p class="muted small">${t('The proposal was not rejected and is still waiting.', 'La proposta non è stata rifiutata e resta in attesa.')}</p>
+          <form method="post" action="/inbox/reject">${hidden({ csrf: deps.csrf, collection: input.collection, proposal_id: input.proposal_id, ...(rc ? { return_collection: rc } : {}) })}
+          ${textInput({ id: 'retry-reject-reason', name: 'reason', value: reason ?? '', label: t('Reason (optional)', 'Motivo (facoltativo)'), maxlength: MAX_REASON, hint: reasonHelp(t), error: err })}
+          <div class="actions"><button class="button button-outline">${t('Reject', 'Rifiuta')}</button></div></form>`;
+      }
+      return fail(result, extra, rc);
+    }
+    return redirect(inboxNoticeUrl(result.outcome, {}, result.outcome === 'rejected' ? (result.fact ?? null) : null, rc));
   });
   router.post('/inbox/approve-all', async ({ form }) => {
     const principal = await deps.principal();

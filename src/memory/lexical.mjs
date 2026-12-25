@@ -44,9 +44,10 @@ const FUNCTION_WORDS=new Set(('am are was were be been being do does did done do
  'sto sta stai stiamo stanno sei siamo siete ero eri erano abbiamo avete avevo aveva faccio fai fanno facciamo posso puoi puo possiamo possono devo devi deve dobbiamo devono voglio vuoi vuole '+
  'nei sui dai coi fra senza sopra sotto dopo prima').split(' '));
 export const contentTerms=text=>queryTerms(text).filter(t=>!/^\p{L}$/u.test(t)&&!FUNCTION_WORDS.has(t));
-/** BM25 over facts matching at least one term. */
+/** BM25 over facts matching at least one term. matched: the terms found in each fact, in question order. */
 export function partialRanks(rows,terms,payload){
  if(!terms.length)return [];
- const wanted=queryPattern(terms);
- return rankDocuments(rows.map(row=>queryDocument(row,terms,payload,wanted)),terms,1);
+ const wanted=queryPattern(terms),docs=rows.map(row=>queryDocument(row,terms,payload,wanted));
+ const frequencies=new Map(docs.map(d=>[d.row,d.frequency]));
+ return rankDocuments(docs,terms,1).map(hit=>({...hit,matched:terms.filter(t=>frequencies.get(hit.row).has(t))}));
 }

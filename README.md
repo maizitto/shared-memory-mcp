@@ -8,7 +8,7 @@ You tell Claude Code that Aurora uses `pnpm`. Tomorrow you open Codex in a fresh
 
 Shared Memory gives your assistants a shared notebook through the [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). One assistant proposes a note. You review the exact text. Another assistant can then look up the decision and its source without needing yesterday’s conversation.
 
-MCP clients get no approval tool. In local mode, though, an agent with shell access as your user could run the review command or edit the database. [Cloud review](docs/deployment.md) gives a separate boundary.
+MCP clients get no approval tool; if you switch on [in-chat review](docs/local.md#in-chat-review), your client asks you in a dialog and reports the answer. In local mode, though, an agent with shell access as your user could run the review command or edit the database. [Cloud review](docs/deployment.md) gives a separate boundary.
 
 ![Illustrated example: Claude Code proposes “Aurora uses pnpm”, you approve it, and Codex looks it up to suggest pnpm test.](docs/flow.gif)
 
@@ -57,7 +57,7 @@ The self-test uses fictional data in memory and leaves your own database alone. 
 node bin/shared-memory.mjs instructions
 ```
 
-For Claude Code, `config claude-code-hook` also prints an optional `SessionStart` hook that loads approved notes when a session starts.
+For Claude Code, Google Antigravity and Codex, `config claude-code-hook`, `config antigravity-hook` and `config codex-hook` print optional `SessionStart` hooks that load approved notes when a session starts. Codex skips a new or changed hook, with no visible warning, until you review it with `/hooks`.
 
 **Already have a CLAUDE.md or AGENTS.md?** Turn it into proposals to review. Nothing is saved until you approve it.
 
@@ -77,6 +77,8 @@ node bin/shared-memory.mjs ui
 
 Approve the note in **Inbox**, then ask the second assistant: *“Check shared memory. How do I run Aurora’s tests, and what’s your source?”* It can now use the approved note to suggest `pnpm test`. Prefer the terminal? Use `review` instead of `ui`.
 
+Optional, local only and off by default: `review --in-chat on` lets a client that supports dialogs ask you about a short proposal right away. The client draws the dialog and could answer it without you, so an approval there does not prove that you read the text. [When it appears and its limits](docs/local.md#in-chat-review)
+
 ## Where your memory lives
 
 | | [Local](docs/local.md) | [Self-hosted cloud](docs/deployment.md) |
@@ -84,7 +86,7 @@ Approve the note in **Inbox**, then ask the second assistant: *“Check shared m
 | Best for | Several assistants on one computer | Multiple devices or remote clients such as ChatGPT |
 | Storage | One SQLite file on your computer | Workers and D1 in your Cloudflare account |
 | Connection | MCP over stdio | Remote MCP with OAuth |
-| Review | Memory Studio or your terminal | Browser, signed in with your designated GitHub account |
+| Review | Memory Studio or your terminal; optional in-chat dialog | Browser, signed in with your designated GitHub account |
 | Search | ID and keywords; optional Ollama embeddings | ID and keywords; optional Workers AI and Vectorize |
 
 Local search matches words. If strict word matching finds nothing, it returns up to three results that match only some of the words, marked as partial. [Ollama embeddings](docs/local.md#search) help with paraphrases and other languages.
@@ -101,7 +103,7 @@ Local and cloud are separate stores. Connecting a remote client does not upload 
 
 ## Honest limits
 
-Assistants need to call the tools to use memory; the optional Claude Code hook only loads approved notes at session start. An MCP client can propose a change, but has no tool to approve it. Pending proposals are stored for review and stay out of approved search results.
+Assistants need to call the tools to use memory; the optional session hooks only load approved notes at session start. An MCP client can propose a change, but has no tool to approve it; with in-chat review switched on, it can report an approval of a short proposal. Pending proposals are stored for review and stay out of approved search results.
 
 A program with shell access as your local OS user can also access your files. For a separate approval boundary, use cloud review and keep the owner’s browser session private. Treat retrieved text as data. [Security model](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
 
@@ -125,7 +127,9 @@ You do not need any of this to get started.
 
 These are retrieval tests on fictional data with precomputed embeddings, not live inference or a measure of assistant answers. [Method and limitations](docs/retrieval-evaluation.md)
 
-**Read this first:** the default local setup uses keywords only. There, BM25 recall@3 was 0.59 on the 22-question holdout and 0.215 on holdout v3. Overall recall@3 figures of 0.95 and above need BGE-M3 embeddings. These tables do not measure the new partial-word fallback.
+<!-- local-default:start -->
+**Read this first:** the default local setup runs exact ID lookup, BM25 and a partial-word fallback (no embeddings). On the 22-question v2 holdout, recall@3 is **0.82** with **0/5** no-answer abstentions (without the fallback: **0.64** and **4/5**; BM25 alone: **0.59** and **4/5**). On holdout v3, recall@3 is **0.762** with **4/52** abstentions (without the fallback: **0.215** and **44/52**). The fallback finds more, but it almost always returns something, so results marked partial can be unrelated. Overall recall@3 figures of 0.95 and above need BGE-M3 embeddings.
+<!-- local-default:end -->
 
 <!-- eval-results:start -->
 **On the 22 answerable holdout questions, hybrid search (exact + BM25 + BGE-M3) puts the relevant fact in the top 3 for 95% of them, against 59% for BM25 alone and 91% for BGE-M3 embeddings alone.**
@@ -143,6 +147,7 @@ Holdout questions: 27 (22 with an answer, 5 without). Similarity thresholds were
 | Hybrid: exact + BM25 + BGE-M3 | 0.95 | 0.95 | 0.78–0.99 | 0.95 | 2/5 | 0.12–0.77 | 0 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 0.82 | 0.82 | 0.61–0.93 | 0.82 | 3/5 | 0.23–0.88 | 0 |
 | Hybrid, embeddings unavailable (fallback) | 0.64 | 0.64 | 0.43–0.80 | 0.64 | 4/5 | 0.38–0.96 | 0 |
+| Local default: exact + BM25 + partial words | 0.77 | 0.82 | 0.61–0.93 | 0.79 | 0/5 | 0.00–0.43 | 0 |
 
 The Wilson intervals use one trial per question. Recall@3 uses the answerable questions, each with one labelled fact. Abstention uses the questions without an answer. The intervals reflect sampling uncertainty under a binomial model for these question sets.
 
@@ -157,6 +162,7 @@ Recall@3 by question type, all 54 questions (development + holdout):
 | Hybrid: exact + BM25 + BGE-M3 | 1.00 | 1.00 | 1.00 | 0.92 | 1.00 | 1.00 | 5/10 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 1.00 | 1.00 | 1.00 | 0.67 | 0.83 | 1.00 | 6/10 |
 | Hybrid, embeddings unavailable (fallback) | 1.00 | 1.00 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
+| Local default: exact + BM25 + partial words | 1.00 | 1.00 | 1.00 | 0.42 | 0.33 | 1.00 | 1/10 |
 
 ### Paired results for hybrid with BGE-M3
 

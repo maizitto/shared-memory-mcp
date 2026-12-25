@@ -42,7 +42,7 @@ test('every assistant-facing approval text shows a runnable command and keeps ap
   const refused = await tool('put_fact', { collection: 'shared', proposal_id: proposal.proposal_id }, relativeContext);
   for (const text of [proposal.next_step, init.instructions, described, refused.hint, instructionsText({ database: path, collections: ['shared', 'aurora'] })]) {
     assert.ok(text.includes(CLI) && /--db ['"]/.test(text) && text.includes(resolve(path)), text);
-    assert.match(text, /Never run the review, set or ui commands yourself/);
+    assert.ok(text.includes('Never run the review, set, confirm or ui commands yourself: approval belongs to the owner.'), text);
   }
   assert.match(instructionsText(), /next_step/);
   assert.ok(!instructionsText({ collections: ['aurora'] }).includes(CLI), 'no command for an unknown database');

@@ -215,7 +215,7 @@ test('B1: review --web --unsigned is rejected before opening the DB or web serve
   });
   // The project requires a recent Node; run without --experimental-sqlite on current Node if unsupported flag is harmless.
   assert.equal(res.status, 2, res.stderr);
-  assert.match(res.stderr, /--unsigned is only accepted by terminal review, set and purge/);
+  assert.match(res.stderr, /--unsigned is only accepted by terminal review, set, confirm and purge/);
   assert.equal(res.stdout, '');
   await assert.rejects(stat(dbPath), /ENOENT/, 'database is not created before the --unsigned/--web validation');
   const reversed = spawnSync(process.execPath, [CLI, '--db', dbPath, '--keys-dir', keysDir, '--unsigned', '--web', 'review'], { encoding: 'utf8', env: cleanEnv({ SHARED_MEMORY_KEY_PASSPHRASE: undefined }) });

@@ -11,6 +11,7 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { build, run } from './harness.mjs';
 import { syncExperiment } from './v3/report.mjs';
+import { syncLocalDefault } from './v3/local-default.mjs';
 import { summarize, chooseThreshold, pairedDifferences } from './metrics.mjs';
 
 const here = new URL('./', import.meta.url), root = new URL('../../', import.meta.url);
@@ -21,7 +22,8 @@ const GRID = Array.from({ length: 13 }, (_, i) => Math.round((0.2 + i * 0.05) * 
 const CATEGORIES = [['exact_id', 'Exact ID'], ['id_mention', 'ID in question'], ['keyword', 'Keyword'], ['paraphrase', 'Paraphrase'],
   ['cross_lingual', 'Italian → English'], ['correction', 'Corrected fact']];
 const PAIRED_METRICS = [['recall_at_1', 'Recall@1'], ['recall_at_3', 'Recall@3'], ['mrr', 'MRR@5'], ['abstention', 'Abstention']];
-const READMES = ['README.md', 'README.it.md'], START = '<!-- eval-results:start -->', END = '<!-- eval-results:end -->';
+const READMES = [['README.md', 'en'], ['README.it.md', 'it']], START = '<!-- eval-results:start -->', END = '<!-- eval-results:end -->';
+const LOCAL_START = '<!-- local-default:start -->', LOCAL_END = '<!-- local-default:end -->';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const corpusBytes = await readFile(new URL('corpus.json', here)), corpus = JSON.parse(corpusBytes);
@@ -67,6 +69,7 @@ try {
   for (const [i, m] of models.entries()) configs.push({ key: `embeddings:${m.label}`, label: `Embeddings only (${m.label})`, env: envs[i], options: { mode: 'semantic', exactLookup: false, minSimilarity: m.threshold } });
   for (const [i, m] of models.entries()) configs.push({ key: `hybrid:${m.label}`, label: `Hybrid: exact + BM25 + ${m.label}`, env: envs[i], options: { mode: 'hybrid', minSimilarity: m.threshold } });
   configs.push({ key: 'hybrid:embeddings-unavailable', label: 'Hybrid, embeddings unavailable (fallback)', options: { mode: 'hybrid', minSimilarity: models[0].threshold }, offline: true });
+  configs.push({ key: 'local-default', label: 'Local default: exact + BM25 + partial words', options: { mode: 'lexical', exactLookup: true, partialFallback: true } });
   for (const c of configs) {
     const env = c.env ?? base;
     env.search.state.failAI = !!c.offline;
@@ -90,8 +93,9 @@ try {
     models: models.map(m => ({ label: m.label, model: m.fixture.model, revision: m.fixture.revision ?? null, dimensions: m.fixture.dimensions, vectors: `evals/retrieval/${m.file}`,
       selected_threshold: m.threshold, calibration: m.calibration })),
     rows: configs.map(c => ({ key: c.key, label: c.label, mode: c.options.mode, exact_lookup: c.options.mode === 'exact' || c.options.exactLookup !== false,
+      ...(c.options.partialFallback && { partial_fallback: true }),
       embeddings_available: !c.offline, ...(c.options.minSimilarity !== undefined && { min_similarity: c.options.minSimilarity }), ...measure(c.rows) })),
-    observed: Object.fromEntries(configs.map(c => [c.key, c.rows.map(r => ({ query: r.id, result_ids: r.result_ids, method: r.method, ...(r.degraded && { degraded: true }) }))])),
+    observed: Object.fromEntries(configs.map(c => [c.key, c.rows.map(r => ({ query: r.id, result_ids: r.result_ids, method: r.method, ...(r.degraded && { degraded: true }), ...(r.match && { match: r.match }) }))])),
     paired_comparisons: hybrid ? baselines.map(baseline => ({
       hybrid: hybrid.key, baseline: baseline.key, differences: pairedDifferences(hybrid.rows, baseline.rows),
     })) : [],
@@ -101,16 +105,25 @@ try {
   if (flags[0] === '--json') process.stdout.write(json);
   else if (flags[0] === '--write') {
     await writeFile(new URL('results.json', here), json);
-    for (const name of READMES) await writeFile(new URL(name, root), replaceBlock(await readFile(new URL(name, root), 'utf8'), table, name));
     syncExperiment(true);
-    console.log(table + `\nWrote evals/retrieval/results.json and ${READMES.join(', ')}.`);
+    const v3Local = await syncLocalDefault(true);
+    for (const [name, lang] of READMES) {
+      let text = replaceBlock(await readFile(new URL(name, root), 'utf8'), table, name, START, END);
+      text = replaceBlock(text, localDefaultMarkdown(report, v3Local, lang), name, LOCAL_START, LOCAL_END);
+      await writeFile(new URL(name, root), text);
+    }
+    console.log(table + `\nWrote evals/retrieval/results.json, evals/retrieval/v3/local-default.json and ${READMES.map(([n]) => n).join(', ')}.`);
   } else if (flags[0] === '--check') {
     syncExperiment(false);
+    const v3Local = await syncLocalDefault(false);
     const stale = [];
     if (await readFile(new URL('results.json', here), 'utf8').catch(() => '') !== json) stale.push('evals/retrieval/results.json');
-    for (const name of READMES) { const text = await readFile(new URL(name, root), 'utf8'); if (replaceBlock(text, table, name) !== text) stale.push(name); }
+    for (const [name, lang] of READMES) {
+      const text = await readFile(new URL(name, root), 'utf8');
+      if (replaceBlock(text, table, name, START, END) !== text || replaceBlock(text, localDefaultMarkdown(report, v3Local, lang), name, LOCAL_START, LOCAL_END) !== text) stale.push(name);
+    }
     if (stale.length) { console.error(`Out of date: ${stale.join(', ')}. Run npm run eval -- --write and review the diff.`); process.exitCode = 1; }
-    else console.log(JSON.stringify({ eval_results: 'match', readme_tables: 'match', rows: report.rows.length, queries: corpus.queries.length }));
+    else console.log(JSON.stringify({ eval_results: 'match', local_default_v3: 'match', readme_tables: 'match', rows: report.rows.length, queries: corpus.queries.length }));
   } else console.log(table);
 } finally { for (const env of envs) env.db.close(); }
 
@@ -171,8 +184,19 @@ function pairedMarkdown(report) {
   ];
 }
 
-function replaceBlock(text, table, name) {
-  const start = text.indexOf(START), end = text.indexOf(END);
-  if (start < 0 || end < start) throw new Error(`${name} needs ${START} and ${END} markers.`);
-  return `${text.slice(0, start + START.length)}\n${table}\n${text.slice(end)}`;
+function localDefaultMarkdown(report, v3Local, lang) {
+  const row = key => report.rows.find(r => r.key === key).holdout;
+  const v2Local = row('local-default'), v2NoFallback = row('hybrid:embeddings-unavailable'), v2Bm25 = row('bm25');
+  const v3Default = v3Local.summary['local-default'], v3Control = v3Local.summary.control;
+  const dec = (v, n) => lang === 'it' ? v.toFixed(n).replace('.', ',') : v.toFixed(n);
+  if (lang === 'it') {
+    return `**Da leggere prima:** la configurazione locale predefinita usa ricerca per ID esatto, BM25 e ripiego sulle parole parziali (senza embedding). Sul primo holdout di ${v2Local.answerable} domande, il recall@3 è **${dec(v2Local.recall_at_3, 2)}** con **${v2Local.abstained}/${v2Local.unanswerable}** astensioni sulle domande senza risposta (senza ripiego: **${dec(v2NoFallback.recall_at_3, 2)}** e **${v2NoFallback.abstained}/${v2NoFallback.unanswerable}**; solo BM25: **${dec(v2Bm25.recall_at_3, 2)}** e **${v2Bm25.abstained}/${v2Bm25.unanswerable}**). Sull’holdout v3, il recall@3 è **${dec(v3Default.recall_at_3, 3)}** con **${v3Default.abstained}/${v3Default.unanswerable}** astensioni (senza ripiego: **${dec(v3Control.recall_at_3, 3)}** e **${v3Control.abstained}/${v3Control.unanswerable}**). Il ripiego trova più risultati, ma restituisce quasi sempre qualcosa: i risultati indicati come parziali possono essere estranei alla domanda. I valori complessivi di recall@3 da 0,95 in su richiedono gli embedding BGE-M3.`;
+  }
+  return `**Read this first:** the default local setup runs exact ID lookup, BM25 and a partial-word fallback (no embeddings). On the ${v2Local.answerable}-question v2 holdout, recall@3 is **${dec(v2Local.recall_at_3, 2)}** with **${v2Local.abstained}/${v2Local.unanswerable}** no-answer abstentions (without the fallback: **${dec(v2NoFallback.recall_at_3, 2)}** and **${v2NoFallback.abstained}/${v2NoFallback.unanswerable}**; BM25 alone: **${dec(v2Bm25.recall_at_3, 2)}** and **${v2Bm25.abstained}/${v2Bm25.unanswerable}**). On holdout v3, recall@3 is **${dec(v3Default.recall_at_3, 3)}** with **${v3Default.abstained}/${v3Default.unanswerable}** abstentions (without the fallback: **${dec(v3Control.recall_at_3, 3)}** and **${v3Control.abstained}/${v3Control.unanswerable}**). The fallback finds more, but it almost always returns something, so results marked partial can be unrelated. Overall recall@3 figures of 0.95 and above need BGE-M3 embeddings.`;
+}
+
+function replaceBlock(text, table, name, startMarker = START, endMarker = END) {
+  const start = text.indexOf(startMarker), end = text.indexOf(endMarker);
+  if (start < 0 || end < start) throw new Error(`${name} needs ${startMarker} and ${endMarker} markers.`);
+  return `${text.slice(0, start + startMarker.length)}\n${table}\n${text.slice(end)}`;
 }

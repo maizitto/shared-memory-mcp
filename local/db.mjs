@@ -14,6 +14,7 @@ import { ATTESTATION_SCHEMA } from '../src/memory/attestation-schema.mjs';
 import { GENESIS_HASH, verifyReceiptSnapshot } from '../src/memory/attestation.mjs';
 import { LOCAL_USAGE_SCHEMA } from './usage.mjs';
 import { LOCAL_SIGNING_TRACE_SCHEMA } from './signing-trace.mjs';
+import { LOCAL_PROPOSAL_OUTCOMES_SCHEMA } from './proposal-outcomes.mjs';
 import { identifier, isCurrent, MemoryError } from '../src/memory/ledger.mjs';
 
 /**
@@ -144,6 +145,14 @@ export function defaultDatabasePath(env = process.env) {
 export function defaultKeysDir(env = process.env) {
   return join(env.SHARED_MEMORY_HOME ?? join(homedir(), '.shared-memory-mcp'), 'keys');
 }
+
+/** Owner choices kept on this computer only: never synchronized, exported or read by the Worker. */
+const LOCAL_SETTINGS_SCHEMA = `CREATE TABLE IF NOT EXISTS memory_local_settings(
+ owner_id TEXT NOT NULL,
+ key TEXT NOT NULL,
+ value TEXT NOT NULL,
+ updated_at_ms INTEGER NOT NULL,
+ PRIMARY KEY(owner_id,key))`;
 
 export class LocalDb {
   constructor(path) {
@@ -283,7 +292,7 @@ export class LocalDb {
   }
 
   async init() {
-    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA, LOCAL_USAGE_SCHEMA, LOCAL_SIGNING_TRACE_SCHEMA]) await this.prepare(sql).run();
+    for (const sql of [...SCHEMA, ...LEXICAL_SCHEMA, ...RETENTION_SCHEMA, ...ATTESTATION_SCHEMA, ...LOCAL_VECTOR_SCHEMA, LOCAL_USAGE_SCHEMA, LOCAL_SIGNING_TRACE_SCHEMA, LOCAL_PROPOSAL_OUTCOMES_SCHEMA, LOCAL_SETTINGS_SCHEMA]) await this.prepare(sql).run();
     // Databases created by 0.8.0 keep the old fixed guard (>=200) because CREATE TRIGGER IF NOT EXISTS preserves it.
     // Replace it atomically so there is never a window without a commit guard.
     const guard = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='memory_commit_guard'").get();

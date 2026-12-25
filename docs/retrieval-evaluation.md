@@ -117,6 +117,69 @@ checks every vector like the Worker adapter does and writes
   its own on its own data.
 - No latency, CPU, database-operation or cost measurement.
 
+## Local default search (with partial-word fallback)
+
+The local runtime (`local/runtime.mjs`) sets `defaultSearchMode: "lexical"` and
+`localSearch: true`, which passes `partialFallback: true` to `searchFacts` with
+exact-ID lookup on. When strict whole-word BM25 (plus exact/mentioned IDs)
+returns nothing, a second pass over a fresh canonical snapshot returns up to
+three facts matching at least one content word, marked `match: "partial"`.
+
+### Method
+
+- **v2 suite (`evals/retrieval/run.mjs`)**: adds the `local-default` row
+  (`mode: "lexical"`, `exactLookup: true`, `partialFallback: true`) and checks
+  derived lexical-index parity against the canonical scan. Existing rows,
+  thresholds and paired comparisons are unchanged.
+- **Holdout v3 (`evals/retrieval/v3/local-default.mjs`)**: runs the same
+  local default and a no-fallback control (`partialFallback: false`) on
+  `corpus-v3.json` (150 facts) and `holdout-v3.json` (180 questions). No
+  embeddings are used; `build()` receives a constant vector solely to satisfy
+  the index job, which lexical search never reads. The control must match the
+  published `hybrid:embeddings-unavailable` ("Fallback") row in
+  `evals/retrieval/v3/observations.json` question for question.
+  `evals/retrieval/v3/local-default.json` records input SHA-256 hashes,
+  summaries (reusing `measure` from `evals/retrieval/v3/report.mjs`) and
+  per-question IDs. `npm run eval -- --write` and `--check` regenerate and
+  verify both the v3 JSON and the summary block in `README.md` / `README.it.md`.
+
+### Results
+
+| Set | Mode | Recall@1 | Recall@3 | Recall@3 95% CI | MRR@5 | Abstained | Abstention Wilson 95% CI | Partial-match queries | Leaked |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v2 development (27) | Exact + BM25 (no fallback) | 0.591 | 0.591 | – | 0.591 | 3/5 | – | 0 | 0 |
+| v2 development (27) | Local default (+ partial words) | 0.636 | 0.682 | – | 0.659 | 1/5 | – | 9 (7 ans, 2 no-ans) | 0 |
+| v2 holdout (27) | Exact + BM25 (no fallback) | 0.636 | 0.636 | 0.430–0.803 | 0.636 | 4/5 | 0.376–0.964 | 0 | 0 |
+| v2 holdout (27) | Local default (+ partial words) | 0.773 | 0.818 | 0.615–0.927 | 0.788 | 0/5 | 0.000–0.435 | 10 (6 ans, 4 no-ans) | 0 |
+| holdout v3 (180) | Exact + BM25 (no fallback) | 0.215 | 0.215 | 0.145–0.306 | 0.219 | 44/52 | 0.725–0.920 | 0 | 0 |
+| holdout v3 (180) | Local default (+ partial words) | 0.680 | 0.762 | 0.669–0.835 | 0.742 | 4/52 | 0.030–0.182 | 132 (92 ans, 40 no-ans) | 0 |
+
+For v2 holdout, the Recall@3 interval is a two-sided Wilson 95% interval; for
+holdout v3, it is the Bonferroni joint Wilson 95% interval described in the
+README. On v2 holdout and holdout v3, the partial-word fallback raises recall@3
+substantially (0.636 → 0.818 and 0.215 → 0.762) at the cost of abstention
+(4/5 → 0/5 and 44/52 → 4/52): it almost always returns candidates, so results
+marked `partial` can be unrelated. No leaks occurred.
+
+### Limit
+
+The partial-word fallback was already designed before this measurement, and
+nothing was tuned on these questions. Evidence is native in-memory SQLite on
+fictional data with simulated identity, not live user memory or cloud traffic.
+
+### Telling useful partial results apart (negative result)
+
+Partial results now show which words matched (`matched_words`, `query_words`);
+ranking is unchanged. We also looked for a signal to drop the useless ones. On
+the v2 corpus (`corpus.json`), 20 questions got a partial answer from word
+search alone, without the ID lookup: 14 that have an answer and 6 that do not.
+(The local default above has 19, because one of them is answered by its ID.) The
+right fact was in the top three for 7 of the 20. Neither the score, the ratio to
+the second result's score nor the number of matched words separated useful from
+useless results, so no threshold was added. These 20 include rows marked
+holdout, so they were only looked at, not used to tune anything. This was a
+one-off check, not part of `npm run eval`.
+
 ## Offline abstention experiments (not promoted)
 
 `npm run eval:abstention -- --check` evaluates the actual opt-in `abstention-v1` search path, including

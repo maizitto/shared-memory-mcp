@@ -36,7 +36,25 @@ For Claude Code there is also an optional `SessionStart` hook that loads approve
 node bin/shared-memory.mjs config claude-code-hook
 ```
 
-It only prints the configuration; you decide whether to add it.
+For Google Antigravity (`agy`), `config antigravity-hook` prints a `SessionStart` snippet in the JSON format Antigravity reads (handlers run `context --hook antigravity`, wrapping stdout in one `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}` line):
+
+```sh
+node bin/shared-memory.mjs config antigravity-hook
+```
+
+Paste it into `~/.gemini/config/hooks.json` (all projects) or `.agents/hooks.json` (one project), merging the `"shared-memory"` key if other hooks are already there.
+
+For Codex CLI, `config codex-hook` prints a `SessionStart` snippet for `~/.codex/hooks.json` (all projects) or `.codex/hooks.json` in a trusted project (handlers run `context --hook codex`, which wraps stdout in one JSON line with `hookSpecificOutput.additionalContext`):
+
+```sh
+node bin/shared-memory.mjs config codex-hook
+```
+
+Codex skips a new or changed hook, with no visible warning, until you review it with `/hooks` in Codex.
+
+All three commands only print the configuration; you decide whether to add it.
+
+Limits for the Antigravity hook: resuming a conversation does not reload it; start a new conversation to see newer facts. Hook failures are logged and ignored by Antigravity.
 
 Each assistant starts its own `serve` process on the same file. The `--client` label is recorded as the proposer and is
 shown when you review.
@@ -72,20 +90,118 @@ See [local trust anchors](trust-anchors.md) for the full contract and limits.
    text too. You approve, edit (`[e]dit` opens `$VISUAL` / `$EDITOR` for multi-line edits when set, or prompts in the terminal), reject or skip. Approving (or saving an edited `put`) saves it in the same step, bound to the digest you saw.
 3. Any assistant reads it with `get_fact`, `list_facts`, `search_facts`, or the MCP resources (`memory://<collection>` and `memory://<collection>/<fact_id>`).
 
+With [in-chat review](#in-chat-review) switched on, a short proposal can also be approved or rejected in a dialog of
+the MCP client, without step 2.
+
 For an ephemeral browser UI on your machine, run `shared-memory review --web` (add `--no-open` to print the loopback URL without launching a browser). It binds strictly to `127.0.0.1` on an ephemeral port with a single-use bootstrap link, an `HttpOnly; SameSite=Strict` cookie, a dynamic CSP hash, and `Origin` + CSRF checks on every action, and shuts down after 15 minutes of inactivity. To stop it immediately, click **Done (close server)** or press Ctrl+C in the terminal. Closing the tab alone leaves the server running until timeout.
 
 `review --all` prints every waiting proposal in full, then asks you to type `yes` to approve exactly those. A proposal
 that cannot be applied (it starts from an outdated version) is shown but never approved in bulk. Local proposals expire after
 7 days (168 hours), giving you time to batch review across sessions or large markdown imports.
 
+### In-chat review
+
+Off by default, local only. Switch it on or off for one database (all its collections) from a terminal:
+
+```sh
+node bin/shared-memory.mjs review --in-chat on     # explains the limits and asks you to type yes
+node bin/shared-memory.mjs review --in-chat off
+```
+
+When an assistant then proposes a short fact and its MCP client supports elicitation forms (MCP 2025-06-18), the
+client shows a dialog with the fact ID, collection, version, text, the text it replaces, the source and the proposer.
+Dates are not shown. You approve, reject (with an optional reason of up to 300 characters) or leave it. The assistant
+gets the result with the answer to `propose_fact`.
+
+Anything other than a clear choice saves and rejects nothing, and the proposal waits for the normal review. That
+includes closing the dialog, leaving it for 5 minutes, or approving with text in the reason box. If the fact changed
+while the dialog was open, nothing is saved either; the normal review may then show that the proposal can no longer be
+applied. If the write itself fails after you approve (for example, the collection is full), the proposal is removed
+and has to be proposed again.
+
+No dialog appears, and you review as before, when:
+
+- the proposal is a deletion;
+- the text is long or has a line break. The whole message, including the ID and source lines, must fit in four lines
+  of 70 columns: about two short lines for a new fact, about one each for the old and new text of an update. Letters
+  other than Latin, Greek and Cyrillic, and symbols outside Latin-1 (common dashes and quotes aside), count as two
+  columns;
+- the text, source or proposer name has unusual characters: double spaces, right-to-left or invisible characters, or
+  letters outside the Latin, Greek, Cyrillic, Chinese, Japanese and Korean scripts;
+- the proposal has links to other facts, evidence checks or an expiry, or the assistant chose its dates; or it updates
+  a fact that has links, evidence checks or an expiry;
+- it resembles or conflicts with a saved fact, matches a previously rejected proposal or a waiting one, or another
+  proposal is open for the same fact ID;
+- it repeats an earlier request instead of creating a new proposal;
+- signing is configured for the database or keys directory, or attestation is not `off`. `--in-chat on` is refused
+  then, and keys added later stop the dialogs (`status` then shows in-chat review as
+  `on, but inactive`);
+- the same server process already has a dialog open, or a dialog was dismissed, left unanswered or unclear, or a save
+  from one failed, less than 10 minutes ago.
+
+Limits:
+
+- Any program running as you, including an assistant with shell access, can also start this server and answer its own
+  dialog, so while this is on, short facts can be saved without you.
+- The client draws the dialog. A client, or a hook configured in it (Claude Code has an `Elicitation` hook), can
+  answer without a person. An approval here records that the client reported a choice, not proof that you read the
+  text. It is stored with the approver `local-owner:review:in-chat`.
+- For stronger evidence set up signing keys, which turn in-chat review off.
+- In a narrow window (under about 76 columns) the client may hide part of the message.
+- See [verification](verification.md) for which clients were tried.
+
+### Review outcomes and reminders
+
+When you reject a proposal in `shared-memory review`, Memory Studio, `review --web` or the in-chat dialog, you can add
+an optional one-line reason (up to 300 characters; newlines and control or bidi characters are removed). Pressing
+Enter in the terminal skips the reason; interrupting the prompt (Ctrl-D, Ctrl-C or a closed terminal) leaves the
+proposal waiting and stops the review loop. Rejecting a proposal that can no longer be applied, without a reason, is
+not recorded as a rejection of its text. When you edit a proposal before saving, the original proposal ID is recorded
+as edited with the saved version. Only a SHA-256 hash of the text (same text, ignoring only repeated spaces and a
+final full stop) is stored for exact-match detection; the proposed text itself is deleted on rejection as before.
+
+Records are ignored after 180 days and deleted the next time a decision is recorded. `shared-memory purge <id>` erases
+them even for an ID that was never saved. For such an ID it also erases the proposals not yet saved, printing
+`{"status":"waiting_proposals_erased",...}` (or `rejection_record_erased` when only records existed) and, when
+something was erased, exiting 0 without requiring a signing key. This removes the rows from the database; it does not
+guarantee that the bytes are gone from the disk. If the ID is saved while such a purge runs, it says that the ID was
+NOT erased and exits 1; run `purge` again.
+
+When an assistant later checks or repeats a proposal in local mode:
+
+- `put_fact` and `delete_fact` return `proposal_outcome` on `NOT_FOUND` or `APPROVAL_REQUIRED` with a specific hint:
+  `edited` (points to the saved fact ID and version), `rejected` (date and optional reason as data), or `expired`
+  (unreviewed past 7 days, still present before cleanup).
+- A pending `propose_fact` may include advisory `previously_rejected` (same text, ignoring only repeated spaces and
+  a final full stop, or same fact ID within 180 days; ignored after a later save for that rejected fact ID) and
+  `already_waiting` (other pending proposals sharing the fact ID or lexically similar, showing only `fact_id` and
+  whether it is the same ID or a similar proposal; it does not say whether the text is identical or conflicting, and
+  never includes text, similarity scores or other proposal IDs). Both require `memory:read` and never block or
+  change the digest.
+- `shared-memory context` (used by the `SessionStart` hook) appends a short reminder after the context block when
+  unexpired proposals are waiting for that collection: count, oldest expiry date, the review command and the
+  owner-only rule, with no fact IDs or text. This reminder is printed outside the `--budget` estimate. Nothing is
+  printed when no proposals are waiting, and a missing database still creates nothing.
+
+Limits: local only (the cloud review page and Worker are unchanged); reworded text under a new fact ID is not
+detected as a prior rejection; every assistant connected to that collection can read the rejection reason; an
+assistant connected to the collection that proposes exactly the rejected text also learns that it was rejected,
+under which ID, and the reason; every attempt stays visible to the owner as a waiting proposal.
+
 You can also write or inspect facts directly from your terminal:
 
 ```sh
 node bin/shared-memory.mjs set project.timezone "Europe/Rome (CET)" --source "owner terminal"
+node bin/shared-memory.mjs set project.release "Freeze ends Friday." --expires 2026-12-31
+node bin/shared-memory.mjs confirm project.timezone
 node bin/shared-memory.mjs history project.timezone
 ```
 
-`set` requires an interactive terminal and creates a versioned, source-tagged fact (or updates an existing one to the next version). `history` prints every saved version in chronological order.
+`set` requires an interactive terminal and creates a versioned, source-tagged fact (or updates an existing one to the next version). When updating an existing fact without `--expires`, a future expiry is kept and printed (`expires <YYYY-MM-DD>`); a past expiry is not kept and `set` prints a notice. `--expires <date>` sets an expiry accepted by the ledger (ISO 8601), and `--expires never` saves without an expiry.
+
+`confirm <fact-id> [--collection <name>]` requires an interactive terminal. It shows the current text, version, source, last-confirmed date and expiry, then asks `Still true? [y]es, [n]o > `. Only `y` saves: it writes a new version with today's UTC date as last confirmed and keeps the text, source, validity dates, links and witnesses unchanged. Confirming twice on the same UTC day saves nothing. It passes the displayed version as `expected_version`, refuses expired or not-yet-valid facts, and does not extend an expiry. Because confirming creates a new version, a proposal already waiting for that fact can no longer be applied and must be proposed again, a fact recording a specific version of it as evidence is reported as changed, and previous rejections stay in effect.
+
+`history` prints every saved version in chronological order.
 
 Text from an assistant is shown with control and bidirectional-override characters replaced, so it cannot redraw the
 screen or reorder what you read.
@@ -147,7 +263,9 @@ facts may fit.
 Editing a fact's text with `set`, the review editor or Studio keeps its evidence, so the warning stays even when the new
 text is right. To clear it, approve an update from an assistant (`propose_fact`) that carries no `witnesses`, then review it.
 
-The hook writes the workspace as an absolute path; add it to that project's `.claude/settings.json`.
+The hook writes the workspace as an absolute path; add it to that project's `.claude/settings.json`. For Antigravity, use
+`config antigravity-hook --collection aurora --workspace /path/to/aurora` and merge it into `.agents/hooks.json`; for
+Codex, use `config codex-hook` with the same options and merge it into that project's `.codex/hooks.json`.
 Use one collection per project: paths are relative to one folder, so a shared collection gives false warnings.
 
 Limits: this looks only at lockfiles and at files that exist. It does not understand what a note means, a file that
@@ -156,7 +274,7 @@ advisory only.
 
 ## Search
 
-Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required. If strict word matching finds nothing, up to three results that match only some of the words are returned, marked as partial: check them before relying on them. Word search does not handle paraphrases or other languages well; embeddings help with both.
+Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required. If strict word matching finds nothing, up to three results that match only some of the words are returned, marked as partial: check them before relying on them. `query_words` lists the question's content words and each partial result's `retrieval.matched_words` shows which it contains; ranking is unchanged. Word search does not handle paraphrases or other languages well; embeddings help with both.
 
 If you run [Ollama](https://ollama.com) locally, you can opt into local semantic and hybrid (RRF) search with zero npm dependencies:
 
@@ -174,13 +292,18 @@ A change in vector dimensions or in the model digest reported by `/api/tags` tri
 
 ## What this does and does not protect
 
-The guarantee: **a client speaking MCP cannot approve its own proposal.** Its identity has no `memory:approve` scope and
-the server offers no tool that approves, purges or exports.
+The guarantee, with [in-chat review](#in-chat-review) off (the default): **a client speaking MCP cannot approve its own
+proposal.** Its identity has no `memory:approve` scope and the server offers no tool that approves, purges or exports.
+
+With in-chat review on there is still no such tool, but the server saves what the client reports from the dialog, so a
+client, or a hook in it, can approve a short proposal without a person. The guarantee then does not hold against the
+client.
 
 It is **not** protection against a process that runs as you. An assistant with a shell tool (Claude Code, Codex) can open
 the SQLite file or run `shared-memory review` itself. Two things reduce accidents; neither is a security boundary:
 
 - `review` and `purge` refuse to run without an interactive terminal, so a shell tool normally cannot approve by mistake.
+  With [in-chat review](#in-chat-review) switched on this no longer holds for short facts.
 - Approval binds the exact digest of the text shown to you.
 
 If your assistants run commands as you and you need the guarantee to hold against them, use the cloud service: there

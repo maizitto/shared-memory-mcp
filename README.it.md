@@ -8,7 +8,7 @@ Spieghi a Claude Code che per il progetto Aurora usate `pnpm`. Domani apri una n
 
 Shared Memory mette a disposizione dei tuoi assistenti un taccuino comune tramite il [Model Context Protocol](https://modelcontextprotocol.io/) (MCP). Un assistente propone una nota. Tu ne controlli il testo e la approvi. Un altro assistente può poi consultare la decisione e citarne la fonte senza leggere la conversazione di ieri.
 
-I client MCP non hanno uno strumento per approvare. In locale, però, un agente con accesso alla shell con il tuo utente potrebbe eseguire il comando di revisione o modificare il database. La [revisione nel cloud](docs/deployment.md) tiene l’approvazione separata dal computer.
+I client MCP non hanno uno strumento per approvare; se attivi la [revisione in chat](docs/local.md#in-chat-review), il client te lo chiede con una finestra di dialogo e riferisce la risposta. In locale, però, un agente con accesso alla shell con il tuo utente potrebbe eseguire il comando di revisione o modificare il database. La [revisione nel cloud](docs/deployment.md) tiene l’approvazione separata dal computer.
 
 ![Esempio illustrato: Claude Code propone «Aurora usa pnpm», tu approvi e Codex consulta la nota per suggerire pnpm test.](docs/flow.it.gif)
 
@@ -57,7 +57,7 @@ Il test usa dati fittizi in memoria, senza aprire il tuo database. Clonare non a
 node bin/shared-memory.mjs instructions
 ```
 
-Per Claude Code, `config claude-code-hook` stampa anche un hook `SessionStart` opzionale che carica le note approvate all’avvio di una sessione.
+Per Claude Code, Google Antigravity e Codex, `config claude-code-hook`, `config antigravity-hook` e `config codex-hook` stampano hook `SessionStart` opzionali che caricano le note approvate all’avvio di una sessione. Codex salta un hook nuovo o modificato, senza avvisi visibili, finché non lo controlli con `/hooks`.
 
 **Hai già un CLAUDE.md o un AGENTS.md?** Trasformalo in proposte da rivedere. Non viene salvato nulla finché non approvi.
 
@@ -77,6 +77,8 @@ node bin/shared-memory.mjs ui
 
 Approva la proposta in **Inbox**, poi chiedi al secondo assistente: *«Consulta la memoria condivisa. Come lancio i test di Aurora? Citami la fonte.»* Ora può usare la nota per suggerirti `pnpm test`. Se preferisci il terminale, usa `review` al posto di `ui`.
 
+Facoltativo, solo in locale e disattivato in partenza: con `review --in-chat on` un client che supporta queste finestre può chiederti subito di una proposta breve. La finestra la disegna il client, che potrebbe rispondere senza di te: un’approvazione data lì non prova che tu abbia letto il testo. [Quando compare e con quali limiti](docs/local.md#in-chat-review) (in inglese)
+
 ## Dove tenere la memoria
 
 | | [In locale](docs/local.md) | [Nel tuo cloud](docs/deployment.md) |
@@ -84,7 +86,7 @@ Approva la proposta in **Inbox**, poi chiedi al secondo assistente: *«Consulta 
 | Quando conviene | Usi più assistenti sullo stesso computer | Lavori su più dispositivi o con client remoti come ChatGPT |
 | Dati | Un file SQLite sul computer | Workers e D1 nel tuo account Cloudflare |
 | Connessione | MCP tramite stdio | MCP remoto con OAuth |
-| Approvazione | Memory Studio o terminale | Browser con l’account GitHub che hai autorizzato |
+| Approvazione | Memory Studio o terminale; finestra in chat opzionale | Browser con l’account GitHub che hai autorizzato |
 | Ricerca | ID e parole chiave, con Ollama opzionale | ID e parole chiave, con Workers AI e Vectorize opzionali |
 
 La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova nulla, restituisce fino a tre risultati che contengono solo alcune delle parole, indicati come parziali. Gli [embedding di Ollama](docs/local.md#search) aiutano con le parafrasi e con altre lingue.
@@ -101,7 +103,7 @@ Gli archivi sono separati. Collegare un client remoto non carica automaticamente
 
 ## Chi può approvare?
 
-Per usare la memoria gli assistenti devono richiamarne gli strumenti; l’hook opzionale di Claude Code si limita a caricare le note approvate all’avvio della sessione. Un client MCP può proporre una modifica, ma non ha uno strumento per approvarla. Le proposte restano in attesa di revisione e sono escluse dai risultati di ricerca delle note approvate.
+Per usare la memoria gli assistenti devono richiamarne gli strumenti; gli hook di sessione opzionali si limitano a caricare le note approvate all’avvio della sessione. Un client MCP può proporre una modifica, ma non ha uno strumento per approvarla; con la revisione in chat attiva, può riferire l’approvazione di una proposta breve. Le proposte restano in attesa di revisione e sono escluse dai risultati di ricerca delle note approvate.
 
 Un programma che esegue comandi con il tuo utente locale può anche accedere ai tuoi file. Per separare l’approvazione dall’accesso al computer, usa il cloud e mantieni privata la sessione del proprietario nel browser. Tratta le note come dati. [Modello di sicurezza](https://github.com/maizitto/shared-memory-mcp/blob/HEAD/SECURITY.md)
 
@@ -125,7 +127,9 @@ Per iniziare non ti serve niente di tutto questo.
 
 Le prove misurano il recupero di note su dati fittizi con vettori precalcolati. Non misurano l’inferenza dal vivo o la qualità delle risposte degli assistenti. [Metodo e limiti](docs/retrieval-evaluation.md)
 
-**Da leggere prima:** la configurazione locale predefinita usa solo parole chiave. In quel caso il recall@3 di BM25 è stato 0,59 sulle 22 domande del primo holdout e 0,215 sull’holdout v3. I valori complessivi di recall@3 da 0,95 in su richiedono gli embedding BGE-M3. Queste tabelle non misurano il nuovo ripiego sulle corrispondenze parziali.
+<!-- local-default:start -->
+**Da leggere prima:** la configurazione locale predefinita usa ricerca per ID esatto, BM25 e ripiego sulle parole parziali (senza embedding). Sul primo holdout di 22 domande, il recall@3 è **0,82** con **0/5** astensioni sulle domande senza risposta (senza ripiego: **0,64** e **4/5**; solo BM25: **0,59** e **4/5**). Sull’holdout v3, il recall@3 è **0,762** con **4/52** astensioni (senza ripiego: **0,215** e **44/52**). Il ripiego trova più risultati, ma restituisce quasi sempre qualcosa: i risultati indicati come parziali possono essere estranei alla domanda. I valori complessivi di recall@3 da 0,95 in su richiedono gli embedding BGE-M3.
+<!-- local-default:end -->
 
 <!-- eval-results:start -->
 **On the 22 answerable holdout questions, hybrid search (exact + BM25 + BGE-M3) puts the relevant fact in the top 3 for 95% of them, against 59% for BM25 alone and 91% for BGE-M3 embeddings alone.**
@@ -143,6 +147,7 @@ Holdout questions: 27 (22 with an answer, 5 without). Similarity thresholds were
 | Hybrid: exact + BM25 + BGE-M3 | 0.95 | 0.95 | 0.78–0.99 | 0.95 | 2/5 | 0.12–0.77 | 0 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 0.82 | 0.82 | 0.61–0.93 | 0.82 | 3/5 | 0.23–0.88 | 0 |
 | Hybrid, embeddings unavailable (fallback) | 0.64 | 0.64 | 0.43–0.80 | 0.64 | 4/5 | 0.38–0.96 | 0 |
+| Local default: exact + BM25 + partial words | 0.77 | 0.82 | 0.61–0.93 | 0.79 | 0/5 | 0.00–0.43 | 0 |
 
 The Wilson intervals use one trial per question. Recall@3 uses the answerable questions, each with one labelled fact. Abstention uses the questions without an answer. The intervals reflect sampling uncertainty under a binomial model for these question sets.
 
@@ -157,6 +162,7 @@ Recall@3 by question type, all 54 questions (development + holdout):
 | Hybrid: exact + BM25 + BGE-M3 | 1.00 | 1.00 | 1.00 | 0.92 | 1.00 | 1.00 | 5/10 |
 | Hybrid: exact + BM25 + MiniLM-L12 | 1.00 | 1.00 | 1.00 | 0.67 | 0.83 | 1.00 | 6/10 |
 | Hybrid, embeddings unavailable (fallback) | 1.00 | 1.00 | 1.00 | 0.17 | 0.00 | 0.75 | 7/10 |
+| Local default: exact + BM25 + partial words | 1.00 | 1.00 | 1.00 | 0.42 | 0.33 | 1.00 | 1/10 |
 
 ### Paired results for hybrid with BGE-M3
 

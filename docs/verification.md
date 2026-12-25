@@ -1,5 +1,47 @@
 # Verification
 
+## Unreleased: in-chat review dialogs and Codex session hook, 2026-12-25
+
+Evidence type: live local clients, a probe server and a local fake model endpoint, with temporary databases and
+fictional data, working tree after 1.4.0.
+
+- Claude Code 2.1.358, interactive, real server: the dialog showed the full text. Approve saved version 1 and the
+  assistant said so. Reject with a typed reason was recorded and the assistant did not retry. In print mode (`-p`) the
+  client answered `cancel` by itself and the proposal stayed waiting.
+- With a probe server, Claude Code showed at most 4 rows of a message and replaced the rest with `+N more lines`. The
+  length limit of the dialog comes from this.
+- Antigravity CLI 1.6.4 declared elicitation support and answered `cancel` in print mode. Its interactive dialog was
+  not tested.
+- Codex CLI 0.179.0 with the printed `config codex-hook` snippet, a path containing a space and an apostrophe and 40
+  facts, against a local fake model endpoint (no real model, no account), with an isolated `CODEX_HOME`: the text
+  arrived whole as a developer message and unapproved text was absent. An unreviewed hook did not run and showed no
+  warning.
+
+Not covered: Codex dialogs and desktop apps.
+
+## Unreleased: Google Antigravity CLI over stdio and session hook, 2026-12-25
+
+Evidence type: live `agy` 1.6.4 print sessions (`-p`, model `gemini-helium-high`) on macOS arm64,
+working tree after 1.4.0, temporary SQLite databases, fictional data, project-level `.agents/`
+files only.
+
+- Over stdio, with `.agents/mcp_config.json` and an allow rule limited to this server, the
+  assistant proposed a fact, reported it as not saved and relayed the full review command.
+- The proposal was rejected with a reason by a script calling the same `reject` function as the
+  review. This stands in for the owner. A new session proposed the same text under another ID,
+  received `previously_rejected`, reported the reason and said it would not retry under another ID.
+- The unmodified output of `config antigravity-hook` for two collections, with a database path
+  containing a space and an apostrophe, loaded both collections without an MCP server or a tool
+  call. The answer cited fact IDs, version and source, said that one proposal waited for the owner,
+  and the unapproved text was not in the answer. The database had been written by the 1.4.0 code.
+- With a missing database the hook loaded an empty block and created no file.
+- Format check: `SessionStart` ran in `-p` sessions; only `injectSteps` with `systemMessage`
+  reached the model; plain text and `additional_context` were ignored without an error. Resuming
+  the conversation did not run the hook again.
+
+One run each. Not covered: Windows, the global hooks file, the Antigravity app and IDE, and other
+models.
+
 ## 1.0.1: local Claude Code to Codex handoff, 2026-12-21
 
 Evidence type: live local clients over stdio, a temporary SQLite database and fictional data, on macOS arm64

@@ -2,7 +2,8 @@
 import { createInterface } from 'node:readline';
 import { defaultDatabasePath, defaultKeysDir, openLocalDb } from './db.mjs';
 import { openAnchorRuntime } from './anchor-operator.mjs';
-import { createLocalContext, handleLine, hasConfiguredAttestation, resolveLocalAttestationMode } from './runtime.mjs';
+import { createLocalContext, hasConfiguredAttestation, resolveLocalAttestationMode } from './runtime.mjs';
+import { createInChat } from './in-chat.mjs';
 
 function anchorPathProblem(error) {
   if (error?.code === 'ANCHOR_PLATFORM_UNSUPPORTED') {
@@ -15,7 +16,7 @@ function anchorPathProblem(error) {
   return null;
 }
 
-export async function serveStdio({ databasePath = defaultDatabasePath(), keysDir = process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir(), client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource = 'default', noAnchors = false, input = process.stdin, output = process.stdout, log = (...args) => console.error(...args) } = {}) {
+export async function serveStdio({ databasePath = defaultDatabasePath(), keysDir = process.env.SHARED_MEMORY_KEYS_DIR ?? defaultKeysDir(), client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource = 'default', noAnchors = false, input = process.stdin, output = process.stdout, log = (...args) => console.error(...args), inChatTimeoutMs, inChatCooldownMs } = {}) {
   let db, anchorVerifier;
   if (noAnchors) {
     db = await openLocalDb(databasePath);
@@ -58,15 +59,18 @@ export async function serveStdio({ databasePath = defaultDatabasePath(), keysDir
     log(`attestation mode: ${context.attestationMode}${attestationSource !== 'default' ? ` (${attestationSource})` : ''}${attestationSource === 'default' ? ` (default${configured ? '' : '; no keys or attestations yet'})` : ''}`);
     const lines = createInterface({ input, crlfDelay: Infinity });
     let queue = Promise.resolve();
+    // A failed task is reported and never stops the next one; the queue itself never rejects, so close waits for all of it.
+    // A real closed pipe still ends the process: stdout reports it as an 'error' event, which is left unhandled.
+    const enqueue = task => (queue = queue.then(task).catch(error => log(`request failed: ${error?.code ?? 'error'}`)));
+    const inChat = createInChat({ context, keysDir, enqueue, write: out => output.write(out + '\n'), timeoutMs: inChatTimeoutMs, cooldownMs: inChatCooldownMs });
     lines.on('line', line => {
       if (!line.trim()) return;
-      // Answer in order: a client may pipeline requests.
-      queue = queue.then(async () => {
-        const out = await handleLine(line, context).catch(() => null);
-        if (out) output.write(out + '\n');
-      });
+      const call = inChat.arrived(line);
+      // Answer in order: a client may pipeline requests. Only a proposal waiting in a dialog is answered later.
+      if (call) enqueue(() => inChat.handle(line, call));
     });
     await new Promise(resolve => lines.on('close', resolve));
-    await queue;
+    inChat.end();
+    await inChat.drain(() => queue);
   } finally { db.close(); }
 }

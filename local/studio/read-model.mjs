@@ -7,6 +7,7 @@ import { statSync } from 'node:fs';
 import { authorize, currentRows, isCurrent, factView, listFacts, getFact, getCollectionCapacity, identifier, MemoryError } from '../../src/memory/ledger.mjs';
 import { getFactAsOf } from '../../src/memory/bitemporal.mjs';
 import { getUsageReport } from '../usage.mjs';
+import { priorRejection, waitingTwinsBatch, waitingTwinCandidates } from '../proposal-outcomes.mjs';
 import { diagnoseCollection, findRelations, suggestForProposal, DEFAULT_STALE_DAYS, DEFAULT_EXPIRING_DAYS } from '../../src/memory/living.mjs';
 import { getMemoryChanges, CHANGES_DEFAULT_LIMIT, CHANGES_MAX_LIMIT } from '../../src/memory/changes.mjs';
 import { buildMemoryContext, parseBudget } from '../../src/memory/context.mjs';
@@ -14,7 +15,7 @@ import { searchFacts } from '../../src/memory/indexer.mjs';
 import { exportCollection } from '../../src/memory/retention.mjs';
 import { detectExplicitConflicts } from '../../src/memory/trust.mjs';
 import { listOwnerKeys, publicKeyFingerprint, verifyFactAttestation } from '../../src/memory/attestation.mjs';
-import { listPending, factHistory, sanitize } from '../review.mjs';
+import { listPending, factHistory, sanitize, PENDING_LIMIT } from '../review.mjs';
 import { attestationCounts, runDoctor, resolveSince } from '../living.mjs';
 import { applyAttestation, captureLocalReadFence, createLocalContext, handleLine, matchesVerifiedPayload, resolveLocalAttestationMode } from '../runtime.mjs';
 import { parseMarkdown, toMarkdown } from '../markdown.mjs';
@@ -316,7 +317,15 @@ export async function factDetail(db, principal, { collection, id, valid_at, reco
 export async function inboxModel(db, principal, { collection } = {}) {
   const cols = selectCollections(principal, collection);
   const scoped = { ...principal, collections: cols };
-  const pending = await listPending(db, scoped);
+  const now = Date.now();
+  const pending = await listPending(db, scoped, now);
+  let twinsByProposal = new Map();
+  try {
+    // A full listing holds the oldest rows only; the assistant signal compares with the newest ones.
+    const candidates = pending.length < PENDING_LIMIT ? null
+      : await waitingTwinCandidates(db, principal.owner_id, pending.map(p => p.collection), { now });
+    twinsByProposal = waitingTwinsBatch(pending, { now, candidates });
+  } catch { twinsByProposal = new Map(); }
   const cache = new Map();
   const contentCache = new Map();
   const items = [];
@@ -339,7 +348,16 @@ export async function inboxModel(db, principal, { collection } = {}) {
       ...raw,
       matches: raw.matches.map(m => byId.has(m.id) ? { ...m, content: byId.get(m.id) } : m)
     } : null;
-    items.push({ ...p, suggestions });
+    let previouslyRejected = null;
+    try { previouslyRejected = await priorRejection(db, principal.owner_id, p.collection, p.command); } catch { previouslyRejected = null; }
+    const twins = twinsByProposal.get(p.id);
+    const alreadyWaiting = Array.isArray(twins) && twins.length ? twins : null;
+    items.push({
+      ...p,
+      suggestions,
+      ...(previouslyRejected ? { previously_rejected: previouslyRejected } : {}),
+      ...(alreadyWaiting ? { already_waiting: alreadyWaiting } : {})
+    });
   }
   return { items, collections: cols };
 }

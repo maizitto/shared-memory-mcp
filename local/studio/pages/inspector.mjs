@@ -39,6 +39,7 @@ function retrievalBlock(t, candidate) {
   if (!r || typeof r !== 'object') return `<p class="muted small">${t('No retrieval metadata was returned for this candidate.', 'Per questo candidato non sono stati restituiti metadati di recupero.')}</p>`;
   const rows = [];
   rows.push(row(t('Channels', 'Canali'), Array.isArray(r.channels) ? listWords(t, r.channels) : t('not reported', 'non riportato')));
+  if (r.matched_words !== undefined) rows.push([t('Matched words', 'Parole trovate'), listWords(t, r.matched_words)]);
   if (r.lexical_score !== undefined) rows.push([t('Lexical BM25 score', 'Punteggio lessicale BM25'), mono(r.lexical_score)]);
   if (r.similarity !== undefined) rows.push([t('Semantic similarity', 'Similarità semantica'), mono(r.similarity)]);
   if (r.fusion_score !== undefined) rows.push([t('Fusion score (RRF)', 'Punteggio di fusione (RRF)'), mono(r.fusion_score)]);

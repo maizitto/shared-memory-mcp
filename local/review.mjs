@@ -3,13 +3,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { approveAndWrite, authorize, identifier, proposeFact, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
+import { approveAndWrite, authorize, identifier, isCurrent, proposeFact, MemoryError, MAX_BATCH_APPROVALS } from '../src/memory/ledger.mjs';
 import { discardProposal } from '../src/memory/retention.mjs';
 import { findProposalConflicts, loadCurrentRowsForCollections } from '../src/memory/trust.mjs';
 import { ownerPrincipal, assistantPrincipal, LOCAL_PROPOSAL_TTL_MS } from './runtime.mjs';
 import { DEFAULT_COLLECTION } from './db.mjs';
 import { signReceiptsForProposals, resolveSigner } from './keys.mjs';
 import { approveWithPresence, validatePresenceApprovalOptions } from './presence-signer.mjs';
+import { normalizeReason, recordProposalOutcome } from './proposal-outcomes.mjs';
 
 const withUnsignedTrace = (principal, options) => options?.unsigned === true
   ? { ...principal, subject: `${principal.subject}:unsigned` } : principal;
@@ -38,6 +39,8 @@ export function sanitize(text) {
   return String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g, '�');
 }
 
+export const PENDING_LIMIT = 200;
+
 export async function listPending(db, principal = ownerPrincipal(), now = Date.now()) {
   const rows = (await db.prepare(`SELECT p.id,p.collection_id,p.digest,p.payload_json,p.creator,p.created_at_ms,p.expires_at_ms,
     f.version AS head_version,f.deleted AS head_deleted,v.payload_json AS head_payload
@@ -45,7 +48,7 @@ export async function listPending(db, principal = ownerPrincipal(), now = Date.n
     LEFT JOIN memory_facts f ON f.owner_id=p.owner_id AND f.collection_id=p.collection_id AND f.id=p.fact_id
     LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
     WHERE p.owner_id=? AND p.collection_id IN (SELECT value FROM json_each(?)) AND p.status='pending' AND p.expires_at_ms>?
-    ORDER BY p.created_at_ms,p.id LIMIT 200`).bind(principal.owner_id, JSON.stringify(principal.collections), now).all()).results ?? [];
+    ORDER BY p.created_at_ms,p.id LIMIT ${PENDING_LIMIT}`).bind(principal.owner_id, JSON.stringify(principal.collections), now).all()).results ?? [];
   const rowsByCollection = await loadCurrentRowsForCollections(db, principal.owner_id, principal.collections, { now });
   return rows.map(row => {
     const command = JSON.parse(row.payload_json);
@@ -129,15 +132,34 @@ export async function approve(db, proposal, principal = ownerPrincipal(), option
   return 'skipped (expired, changed or already decided)';
 }
 
-export async function reject(db, proposal, principal = ownerPrincipal()) {
-  try { await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }); return 'rejected'; }
+export async function reject(db, proposal, principal = ownerPrincipal(), { reason } = {}) {
+  const normalizedReason = normalizeReason(reason);
+  try { await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }); }
   catch (error) { if (error instanceof MemoryError) return 'skipped (already decided)'; throw error; }
+  if (!proposal.problem || normalizedReason !== null) {
+    await recordProposalOutcome(db, {
+      owner_id: principal.owner_id,
+      collection_id: proposal.collection,
+      proposal_id: proposal.id,
+      command: proposal.command,
+      outcome: 'rejected',
+      reason: normalizedReason
+    });
+  }
+  return 'rejected';
 }
+
+export const normalizeLineBreaks = text => String(text).replace(/\r\n?/g, '\n');
+// Edit boxes and editors rewrite line breaks and outer whitespace, so those differences alone are not an edit.
+const untouched = (submitted, proposed) => typeof submitted === 'string' && normalizeLineBreaks(submitted).trim() === normalizeLineBreaks(proposed).trim();
 
 /** Re-propose a pending put with owner-edited text, approve it immediately, and discard the original proposal. */
 export async function reviseAndApprove(db, proposal, content, principal = ownerPrincipal(), options = {}) {
-  if (options.presence !== undefined) throw new MemoryError('PRESENCE_FLOW_UNSUPPORTED');
   if (proposal.command.operation !== 'put') throw new MemoryError('INVALID_COMMAND');
+  if (untouched(content, proposal.command.content) && options.links === undefined && options.witnesses === undefined) {
+    return await approve(db, proposal, principal, options);
+  }
+  if (options.presence !== undefined) throw new MemoryError('PRESENCE_FLOW_UNSUPPORTED');
   const signer = await approvalSigner(db, principal, options);
   const activePrincipal = withUnsignedTrace(principal, options);
   const signingOptions = { ...options, signer };
@@ -159,14 +181,34 @@ export async function reviseAndApprove(db, proposal, content, principal = ownerP
     collection: proposal.collection,
     items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]
   });
-  if (!result.written.includes(created.proposal_id)) return 'skipped (the fact changed meanwhile; review again)';
+  if (!result.written.includes(created.proposal_id)) {
+    // Only the proposal made here: the assistant's original stays waiting for a new decision.
+    if (created.proposal_id !== proposal.id) await discardProposal(db, principal, { collection: proposal.collection, proposal_id: created.proposal_id }).catch(() => {});
+    return 'skipped (the fact changed meanwhile; review again)';
+  }
   let signingError = null;
   try {
     await signWritten(db, principal, proposal.collection, [created.proposal_id], signingOptions,
       { id: proposal.command.fact_id, collection: proposal.collection, version: proposal.command.expected_version + 1, unsigned: true });
   } catch (error) { signingError = error; }
   // Discard the superseded original even when signing the new version failed, so no duplicate stays pending.
-  if (created.proposal_id !== proposal.id) await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id }).catch(() => {});
+  if (created.proposal_id !== proposal.id) {
+    let discarded = false;
+    try {
+      await discardProposal(db, principal, { collection: proposal.collection, proposal_id: proposal.id });
+      discarded = true;
+    } catch { /* already decided or unavailable */ }
+    if (discarded) {
+      await recordProposalOutcome(db, {
+        owner_id: principal.owner_id,
+        collection_id: proposal.collection,
+        proposal_id: proposal.id,
+        command: proposal.command,
+        outcome: 'edited',
+        saved_version: proposal.command.expected_version + 1
+      });
+    }
+  }
   if (signingError) throw signingError;
   return 'edited and saved';
 }
@@ -203,7 +245,7 @@ export async function factHistory(db, { collection = DEFAULT_COLLECTION, fact_id
 }
 
 /** Directly write or update a fact from the owner's terminal (propose + immediate approval in one step). */
-export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, content, source = 'owner terminal', links, witnesses }, principal = ownerPrincipal({ collections: [collection] }), options = {}) {
+export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, content, source = 'owner terminal', observed_at, valid_from, expires_at, expected_version, links, witnesses }, principal = ownerPrincipal({ collections: [collection] }), options = {}) {
   const usingPresence = options.presence !== undefined;
   if (usingPresence) validatePresenceApprovalOptions(options);
   const [owner, col] = authorize(principal, collection, 'memory:approve');
@@ -216,27 +258,82 @@ export async function setFactDirect(db, { collection = DEFAULT_COLLECTION, fact_
     LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
     WHERE f.owner_id=? AND f.collection_id=? AND f.id=?`).bind(owner, col, fact_id).first();
   if (head?.deleted) throw new MemoryError('DELETED_ID');
-  const expected_version = head?.version ?? 0;
+  const currentVersion = head?.version ?? 0;
+  if (expected_version !== undefined && expected_version !== currentVersion) throw new MemoryError('VERSION_CONFLICT');
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
   const existing = head?.payload_json ? JSON.parse(head.payload_json) : {};
   const nextLinks = links !== undefined ? links : existing.links;
   const nextWitnesses = witnesses !== undefined ? witnesses : existing.witnesses;
+  let nextExpiresAt;
+  if (expires_at !== undefined) nextExpiresAt = expires_at;
+  else if (typeof existing.expires_at === 'string') nextExpiresAt = Date.parse(existing.expires_at) > now ? existing.expires_at : null;
   const created = await proposeFact(db, assistantPrincipal({ client: `owner-cli${options.unsigned === true ? ':unsigned' : ''}`, collections: [col] }), {
-    request_id: crypto.randomUUID(), collection: col, fact_id, operation: 'put', expected_version, content, source,
+    request_id: crypto.randomUUID(), collection: col, fact_id, operation: 'put', expected_version: currentVersion, content, source,
+    ...(observed_at !== undefined && { observed_at }),
+    ...(valid_from !== undefined && { valid_from }),
+    ...(nextExpiresAt !== undefined && { expires_at: nextExpiresAt }),
     ...(nextLinks !== undefined && { links: nextLinks }),
     ...(nextWitnesses !== undefined && { witnesses: nextWitnesses })
   }, { proposalTtlMs: LOCAL_PROPOSAL_TTL_MS });
+  const savedExpiresAt = created.command.expires_at ?? null;
+  // Nobody reviews this proposal later, so it must not outlive a lost race. A consumed (committed) one is never removed.
+  const discardCreated = () => discardProposal(db, principal, { collection: col, proposal_id: created.proposal_id }).catch(() => {});
   if (usingPresence) {
-    const outcome = await approve(db, { id: created.proposal_id, collection: col, digest: created.digest, command: created.command }, principal, { ...options });
-    if (outcome === 'saved') return { id: fact_id, collection: col, version: expected_version + 1 };
+    let outcome;
+    try { outcome = await approve(db, { id: created.proposal_id, collection: col, digest: created.digest, command: created.command }, principal, { ...options }); }
+    catch (error) {
+      if (error?.code === 'VERSION_CONFLICT' && !error.saved) await discardCreated();
+      throw error;
+    }
+    if (outcome === 'saved') return { id: fact_id, collection: col, version: currentVersion + 1, expires_at: savedExpiresAt };
+    await discardCreated();
     throw new MemoryError('VERSION_CONFLICT');
   }
   const result = await approveAndWrite(db, activePrincipal, {
     collection: col, items: [{ proposal_id: created.proposal_id, expected_digest: created.digest }]
   });
-  if (!result.written.includes(created.proposal_id)) throw new MemoryError('VERSION_CONFLICT');
+  if (!result.written.includes(created.proposal_id)) {
+    await discardCreated();
+    throw new MemoryError('VERSION_CONFLICT');
+  }
   await signWritten(db, activePrincipal, col, [created.proposal_id], signingOptions,
-    { id: fact_id, collection: col, version: expected_version + 1, unsigned: true });
-  return { id: fact_id, collection: col, version: expected_version + 1 };
+    { id: fact_id, collection: col, version: currentVersion + 1, unsigned: true });
+  return { id: fact_id, collection: col, version: currentVersion + 1, expires_at: savedExpiresAt };
+}
+
+/**
+ * Confirm that a current fact is still true by saving a new version with observed_at = now
+ * and keeping content, source, valid_from, expires_at, links and witnesses unchanged.
+ */
+export async function confirmFactDirect(db, { collection = DEFAULT_COLLECTION, fact_id, expected_version }, principal = ownerPrincipal({ collections: [collection] }), options = {}) {
+  const [owner, col] = authorize(principal, collection, 'memory:approve');
+  identifier(fact_id);
+  const head = await db.prepare(`SELECT f.version,f.deleted,v.payload_json FROM memory_facts f
+    LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+    WHERE f.owner_id=? AND f.collection_id=? AND f.id=?`).bind(owner, col, fact_id).first();
+  if (!head || !head.payload_json) throw new MemoryError('NOT_FOUND');
+  if (head.deleted) throw new MemoryError('DELETED_ID');
+  if (expected_version !== undefined && expected_version !== head.version) throw new MemoryError('VERSION_CONFLICT');
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  if (!isCurrent(head, now)) throw new MemoryError('NOT_CURRENT');
+  const existing = JSON.parse(head.payload_json);
+  const todayUtc = new Date(now).toISOString().slice(0, 10);
+  const parsedObserved = existing.observed_at ? Date.parse(existing.observed_at) : NaN;
+  if (Number.isFinite(parsedObserved) && new Date(parsedObserved).toISOString().slice(0, 10) === todayUtc) {
+    return { id: fact_id, collection: col, version: head.version, expires_at: existing.expires_at ?? null, unchanged: true };
+  }
+  return await setFactDirect(db, {
+    collection: col,
+    fact_id,
+    expected_version: head.version,
+    content: existing.content,
+    source: existing.source,
+    observed_at: new Date(now).toISOString(),
+    valid_from: existing.valid_from,
+    expires_at: existing.expires_at ?? null,
+    ...(existing.links !== undefined && { links: existing.links }),
+    ...(existing.witnesses !== undefined && { witnesses: existing.witnesses })
+  }, principal, options);
 }
 
 /** Open $VISUAL/$EDITOR on a private temp file for multi-line editing. */

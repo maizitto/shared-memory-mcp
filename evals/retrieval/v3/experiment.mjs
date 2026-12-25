@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { localSearch } from '../../../test/memory/testkit.mjs';
 import { build, run } from '../harness.mjs';
 import { fresh, original, extra, embeddingInput, inputHashes } from './prepare.mjs';
+import { keys as originalKeys } from './report.mjs';
 
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url)));
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -68,7 +69,7 @@ async function observe(corpus, distractorCount, shardSize = 180) {
       const visible = (await db.prepare('SELECT id FROM memory_facts WHERE owner_id=? AND deleted=0').bind('owner-demo').all()).results;
       // The old corpus also contains two non-deleted but time-ineligible heads.
       assert.equal(visible.length, facts.filter(f => !['foreign_owner', 'deleted'].includes(f.state)).length);
-      for (const config of published.rows) {
+      for (const config of published.rows.filter(r => originalKeys.includes(r.key))) {
         if (/:(?:BGE-M3|MiniLM-L12)$/.test(config.key) && !config.key.endsWith(':'+label)) continue;
         if (Object.hasOwn(rows, config.key)) continue;
         search.state.failAI = !config.embeddings_available;

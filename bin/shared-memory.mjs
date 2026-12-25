@@ -66,7 +66,7 @@ function selfTestFailureForImport(error) {
 }
 const CLI_OPTIONS = {
   db: { type: 'string' }, collection: { type: 'string' }, client: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' },
-  source: { type: 'string' }, links: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
+  source: { type: 'string' }, expires: { type: 'string' }, links: { type: 'string' }, set: { type: 'string' }, ollama: { type: 'string' }, 'ollama-host': { type: 'string' }, 'allow-remote-ollama': { type: 'boolean' },
   remote: { type: 'string' }, direction: { type: 'string' }, 'since-seq': { type: 'string' }, 'owner-id': { type: 'string' }, 'token-env': { type: 'string' }, 'token-file': { type: 'string' },
   'public-key': { type: 'string' }, fingerprint: { type: 'string' }, checkpoint: { type: 'string' }, 'anchor-seq': { type: 'string' }, 'anchor-hash': { type: 'string' },
   'trusted-key': { type: 'string' }, approve: { type: 'boolean' }, manifest: { type: 'string' }, target: { type: 'string' },
@@ -74,8 +74,8 @@ const CLI_OPTIONS = {
   preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' }, demo: { type: 'boolean' },
   'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
   unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
-  all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' },
-  model: { type: 'string' }, yes: { type: 'boolean' }, 'preview-model': { type: 'string' }
+  all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, hook: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+  model: { type: 'string' }, yes: { type: 'boolean' }, 'preview-model': { type: 'string' }, 'in-chat': { type: 'string' }
 };
 const VALUE_OPTIONS = new Set(Object.entries(CLI_OPTIONS).filter(([, spec]) => spec.type === 'string').map(([name]) => name));
 const SHORT_OPTIONS = new Map(Object.entries(CLI_OPTIONS).filter(([, spec]) => spec.short).map(([name, spec]) => [spec.short, { name, ...spec }]));
@@ -204,21 +204,23 @@ delete process.env.SHARED_MEMORY_KEY_PASSPHRASE;
 const { openLocalDb, defaultDatabasePath, defaultKeysDir, DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, discoverCollections, discoverReceiptCollections } = await import('../local/db.mjs');
 const keysMod = await import('../local/keys.mjs');
 const { serveStdio } = await import('../local/stdio.mjs');
-const { ownerPrincipal, assistantPrincipal } = await import('../local/runtime.mjs');
-const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
-const { clientConfig, claudeCodeHookConfig, reviewCommand, CLIENTS } = await import('../local/config.mjs');
-const { instructionsText } = await import('../local/instructions.mjs');
+const { ownerPrincipal, assistantPrincipal, resolveLocalAttestationMode } = await import('../local/runtime.mjs');
+const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, confirmFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
+const { clientConfig, claudeCodeHookConfig, antigravityHookConfig, codexHookConfig, reviewCommand, CLIENTS } = await import('../local/config.mjs');
+const { instructionsText, OWNER_ONLY_RULE } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
 const { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } = await import('../local/ollama.mjs');
 const { runDoctor, doctorText, runChanges, changesText, runContext } = await import('../local/living.mjs');
 const { parseBudget } = await import('../src/memory/context.mjs');
-const { getFact, listFacts, currentRows, isCurrent, factView, getCollectionCapacity, setCollectionCapacity } = await import('../src/memory/ledger.mjs');
-const { purgeFact, exportCollection } = await import('../src/memory/retention.mjs');
+const { MemoryError, identifier, getFact, listFacts, currentRows, isCurrent, factView, getCollectionCapacity, setCollectionCapacity } = await import('../src/memory/ledger.mjs');
+const { HINTS } = await import('../src/memory/mcp.mjs');
+const { purgeFact, discardProposal, exportCollection } = await import('../src/memory/retention.mjs');
 const { attachPurgeAttestation } = await import('../src/memory/attestation.mjs');
 const { recordSigningFailure } = await import('../local/signing-trace.mjs');
 const { purgeUsageForFact } = await import('../local/usage.mjs');
+const { MAX_REASON, purgeOutcomesForFact } = await import('../local/proposal-outcomes.mjs');
 const { evaluateFactDependencies } = await import('../src/memory/evidence.mjs');
 const { evaluateCollectionWorkspaceWitnesses } = await import('../local/witnesses.mjs');
 const { getFactAsOf, listFactsAsOf } = await import('../src/memory/bitemporal.mjs');
@@ -233,6 +235,8 @@ Commands
   serve                Run the MCP server on stdio (an assistant starts this)
   config <client>      Setup to paste: ${CLIENTS.join(', ')}
   config claude-code-hook  Snippet that loads approved facts when a Claude Code session starts
+  config antigravity-hook  Snippet that loads approved facts when an Antigravity session starts
+  config codex-hook    Snippet that loads approved facts when a Codex CLI session starts
   instructions         Block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   ui [--no-open]       Memory Studio, a local browser UI (needs a terminal)
   review [--all|--web] Approve, edit or reject what assistants proposed (needs a terminal)
@@ -240,7 +244,8 @@ Commands
   import <file.md> [--workspace <dir>]  Turn markdown into proposals to review (nothing saved yet)
   facts                List approved facts
   search <query>       Find approved facts by ID or words
-  set <id> <text> [--source <text>] [--links <json>]  Save or update a fact (needs a terminal)
+  set <id> <text> [--source <text>] [--expires <date|never>] [--links <json>]  Save or update a fact (needs a terminal)
+  confirm <fact-id> [--collection <name>]  Confirm a current fact is still true (needs a terminal)
   history <id>         Show every saved version of a fact
   context [--topic <t>] [--budget N] [--workspace <dir>]  Print a memory block for an assistant
   export [--format markdown|json] [--out FILE]
@@ -261,15 +266,20 @@ Commands
   serve                Run the MCP server on stdio (an assistant starts this)
   config <client>      Print ready-to-paste setup: ${CLIENTS.join(', ')}
   config claude-code-hook  Print a Claude Code settings.json SessionStart hook that runs context (never edits settings)
+  config antigravity-hook  Print an Antigravity hooks.json SessionStart hook that runs context --hook antigravity (never edits hooks.json)
+  config codex-hook    Print a Codex CLI hooks.json SessionStart hook that runs context --hook codex (never edits hooks.json)
   instructions         Print a block for AGENTS.md / CLAUDE.md that teaches assistants how to use it
   review [--all]       Approve, edit or reject what assistants proposed (needs a terminal)
   review --web         Open an ephemeral local web UI on 127.0.0.1 to review and edit (needs a terminal)
+  review --in-chat on|off
+                       Let the MCP client ask you about short proposals in a dialog (off by default, needs a terminal)
   preview <proposal-id> [--model <model>] [--yes] [--json]
                        Experimental: how an assistant's answers would change if a pending proposal were approved.
                        Sends approved notes and the proposal to a model through the "claude" command, after
                        confirmation (--yes without a terminal). Writes nothing. Without an id, lists pending IDs
   ui                   Open Memory Studio, a local browser UI on 127.0.0.1 for library, inbox, health, activity, context and settings (needs a terminal)
   set <id> <text>      Save or update a fact directly from your terminal (needs a terminal)
+  confirm <fact-id>    Confirm that a current fact is still true, saving a new version with today's date (needs a terminal)
   history <id>         Show every saved version of a fact
   import <file.md> [--workspace <dir>]
                        Turn a markdown file into proposals to review (nothing is saved yet); with --workspace,
@@ -300,7 +310,7 @@ Commands
   git import --in <file> [--collection <name>] [--json]
                        Propose ledger changes for owner review (never writes approved facts directly)
   changes [--since T | --cursor C] [--json]  What changed (T: 2026-12-01, 24h, 7d); text of deleted facts is never shown
-  context [--topic <t>] [--budget N] [--workspace <dir>]  Print a memory block for an assistant, whole facts within
+  context [--topic <t>] [--budget N] [--workspace <dir>] [--hook antigravity|codex]  Print a memory block for an assistant, whole facts within
                        ~N estimated tokens; without --topic, the approved facts; with --workspace, warn about
                        evidence that no longer holds there (advisory)
   purge <fact-id>      Erase a fact for good (needs a terminal)
@@ -335,6 +345,7 @@ Options
   --collection <names> Collection(s), comma-separated (default ${DEFAULT_COLLECTION})
   --client <label>     Name recorded as the proposer when serving
   --source <text>      Source label for "set" (default "owner terminal")
+  --expires <val>      set: expiry date (YYYY-MM-DD or ISO 8601), or "never" for no expiry (keeps a future expiry by default)
   --set <n>            capacity: new live-facts limit for the collection (1..10000)
   --ollama <model>     Local Ollama embedding model for hybrid search / reindex (loopback by default)
   --ollama-host <url>  Ollama base URL (default http://127.0.0.1:11434)
@@ -342,7 +353,8 @@ Options
   --stale-days <n>     doctor: facts unconfirmed for n days are possibly stale (default 180)
   --expiring-days <n>  doctor: expiring within n days (default 14)
   --workspace <dir>    doctor / verify-evidence: local workspace folder for witness evaluation (default current directory)
-                       import / context / config claude-code-hook: the project folder, opt-in (no default)
+                       import / context / config claude-code-hook / config antigravity-hook / config codex-hook: the project folder, opt-in (no default)
+  --hook <client>      context: format stdout for a client hook (antigravity, codex)
   --usage              doctor: include local usage telemetry and dead-memory findings
   --unused-days <n>    doctor --usage: a fact unused for n days is cold (default 90)
   --at <ISO>           as-of: validity instant (ISO 8601 date or date-time)
@@ -362,6 +374,8 @@ Options
   --public-key <file>  keys trust: public peer record exported by keys export-public
   --fingerprint <sha256> keys trust / anchor: independently verified full SHA-256 fingerprint of the public JWK
   --web                Use the local browser review UI with "review"
+  --in-chat on|off     review: switch in-chat approval on or off for this database. The client can answer
+                       without a person; not available when signing is configured
   --keys-dir <dir>     Keystore folder (default ${defaultKeysDir()}; env SHARED_MEMORY_KEYS_DIR)
   --label <text>       Label for "keys init"
   --links <json>       set: replace this fact's links with the JSON array ([] clears them, resolving an explicit conflict)
@@ -378,7 +392,7 @@ Options
                        ignores inherited memory settings, prints the URL without opening a browser
   --no-anchors         serve: start without local trust anchors in any attestation mode (warns on stderr; trusted_anchored is never true)
   --strict             verify: treat unsigned or partial chains as failure; with serve, same as --attestation strict
-  --unsigned           terminal review, set and purge only: intentionally save without a signature and record that in the receipt (never web/Studio/MCP)
+  --unsigned           terminal review, set, confirm and purge only: intentionally save without a signature and record that in the receipt (never web/Studio/MCP)
   --allow-env-passphrase  Allow the deprecated SHARED_MEMORY_KEY_PASSPHRASE for this command (warns on stderr)
   --no-open            Print the local review or Studio URL without opening a browser
   --session-idle-minutes <n>  ui / review --web: lock the in-memory file signer after n minutes without an actual signature (1..60, default 10; absolute limit 60)
@@ -418,8 +432,12 @@ else if (values.attestation !== undefined) { attestationMode = values.attestatio
 else if (process.env.SHARED_MEMORY_ATTESTATION !== undefined) { attestationMode = process.env.SHARED_MEMORY_ATTESTATION; attestationSource = 'SHARED_MEMORY_ATTESTATION'; }
 else { attestationMode = undefined; attestationSource = 'default'; }
 if (attestationMode !== undefined && !['off', 'advisory', 'strict'].includes(attestationMode)) { console.error('--attestation is off, advisory or strict.'); process.exit(2); }
-if (values.unsigned && (values.web || !['review', 'set', 'purge'].includes(command))) {
-  console.error('--unsigned is only accepted by terminal review, set and purge');
+if (values.unsigned && (values.web || !['review', 'set', 'confirm', 'purge'].includes(command))) {
+  console.error('--unsigned is only accepted by terminal review, set, confirm and purge');
+  process.exit(2);
+}
+if (values['in-chat'] !== undefined && (command !== 'review' || rest.length || !['on', 'off'].includes(values['in-chat']) || values.all || values.web || values.unsigned)) {
+  console.error('Usage: shared-memory review --in-chat on|off (not combined with --all, --web or --unsigned)');
   process.exit(2);
 }
 if (values['no-anchors'] && command !== 'serve') {
@@ -536,9 +554,86 @@ const ask = async (rl, question) => (await rl.question(question)).trim().toLower
 const report = result => `saved ${result.written.length}` + (result.approved_not_written.length ? `, approved but not written ${result.approved_not_written.length}` : '')
   + (result.skipped.length ? `, skipped ${result.skipped.length}` : '');
 
+async function rejectWithReason(rl, db, proposal, active) {
+  let reason;
+  let onClose;
+  try {
+    reason = await new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        fn(value);
+      };
+      // In Node readline/promises, closing the interface may reject the pending question or leave it unsettled.
+      onClose = () => done(resolve, null);
+      if (rl.closed) return onClose();
+      rl.once('close', onClose);
+      rl.question('Reason for the assistants (optional, Enter to skip) > ')
+        .then(value => done(resolve, value), error => done(reject, error));
+    });
+  } catch {
+    reason = null;
+  } finally {
+    if (onClose) rl.removeListener('close', onClose);
+  }
+  if (reason === null) {
+    console.log('\nInterrupted. Proposal left waiting.');
+    return true;
+  }
+  try { console.log(await reject(db, proposal, active, { reason })); }
+  catch (error) {
+    if (error?.code === 'INVALID_REASON') {
+      console.log(`Reason not valid (max ${MAX_REASON} characters). Proposal left waiting.`);
+      return false;
+    }
+    throw error;
+  }
+  return false;
+}
+
+const IN_CHAT_EXPLANATION = `In-chat review: when an assistant proposes a short fact, your MCP client may show a dialog where
+you approve or reject it, without opening a terminal. It applies to this database, for every collection.
+
+Limits:
+- Any program running as you, including an assistant with shell access, can also start this server and
+  answer its own dialog, so while this is on, short facts can be saved without you.
+- The client draws the dialog. A client, or a hook configured in it (Claude Code has an Elicitation
+  hook), can answer without a person. An approval in chat records that the client reported a choice,
+  not proof that you read the text. For stronger evidence set up signing keys, which turn this off.
+- In a window narrower than about 76 columns the client may hide part of the message.
+- Only short, plain facts get a dialog. Everything else is reviewed as before.
+`;
+
+async function inChatSetting(db, on) {
+  const { setInChat, signingAbsent } = await import('../local/in-chat.mjs');
+  const refused = () => {
+    if (signingAbsent(db, keysDir, resolveLocalAttestationMode(db, attestationMode))) return false;
+    console.error('In-chat review stays off: signing is configured for this database or keys directory (or that could not be ruled out). Review with "shared-memory review".');
+    process.exitCode = 1;
+    return true;
+  };
+  if (on) {
+    if (refused()) return;
+    console.log(IN_CHAT_EXPLANATION);
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    let answer;
+    try { answer = await ask(rl, 'Switch it on? Type yes > '); } finally { rl.close(); }
+    if (answer !== 'yes') { console.log('In-chat review not changed.'); return; }
+    // Keys may have appeared while the question was open.
+    if (refused()) return;
+  }
+  await setInChat(db, on);
+  console.log(on ? 'In-chat review is on. Switch it off with: shared-memory review --in-chat off' : 'In-chat review is off.');
+}
+
 async function review() {
   requireTerminal('Review');
   const db = await openLocalDb(databasePath);
+  if (values['in-chat'] !== undefined) {
+    try { await inChatSetting(db, values['in-chat'] === 'on'); } finally { db.close(); }
+    return;
+  }
   if (values.web) {
     try {
       const session = await sessionSigner(null, db);
@@ -572,7 +667,7 @@ async function review() {
       n++;
       console.log(`--- ${n}/${pending.length} ---`);
       console.log(describe(proposal), '\n');
-      if (proposal.problem) { if (await ask(rl, '[r]eject, [s]kip, [q]uit > ') === 'r') console.log(await reject(db, proposal, active)); continue; }
+      if (proposal.problem) { if (await ask(rl, '[r]eject, [s]kip, [q]uit > ') === 'r' && await rejectWithReason(rl, db, proposal, active)) break; continue; }
       const canEdit = proposal.command.operation === 'put';
       const answer = await ask(rl, canEdit ? '[a]pprove and save, [e]dit, [r]eject, [s]kip, [q]uit > ' : '[a]pprove and save, [r]eject, [s]kip, [q]uit > ');
       if (answer === 'q') break;
@@ -586,7 +681,7 @@ async function review() {
           if (await ask(rl, 'Save this edited fact? [y]es, [n]o > ') === 'y') console.log(await reviseAndApprove(db, proposal, edited, active, approval));
           else console.log('Edit cancelled.');
         }
-      } else if (answer === 'r') console.log(await reject(db, proposal, active));
+      } else if (answer === 'r' && await rejectWithReason(rl, db, proposal, active)) break;
       console.log();
     }
   } finally { rl.close(); db.close(); }
@@ -690,12 +785,25 @@ async function setDirect(id, parts) {
     try { links = JSON.parse(values.links); }
     catch { console.error('--links must be a JSON array of {target_id, type}.'); process.exit(2); }
   }
-  if (!id || (!content && links === undefined)) { console.error('Usage: shared-memory set <fact-id> <text...> [--links <json>]'); process.exit(2); }
+  let expiresArg;
+  if (values.expires !== undefined) {
+    const raw = values.expires.trim();
+    expiresArg = raw.toLowerCase() === 'never' ? null : raw;
+  }
+  if (!id || (!content && links === undefined)) { console.error('Usage: shared-memory set <fact-id> <text...> [--links <json>] [--expires <date|never>]'); process.exit(2); }
   requireTerminal('Set');
   const col = singleCollection();
   const db = await openLocalDb(databasePath);
   try {
     const active = owner([col]);
+    let previousExpiresAt = null;
+    const head = await db.prepare(`SELECT f.version,f.deleted,v.payload_json FROM memory_facts f
+      LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+      WHERE f.owner_id=? AND f.collection_id=? AND f.id=?`).bind(active.owner_id, col, id).first();
+    if (head && !head.deleted && head.payload_json) {
+      const existing = JSON.parse(head.payload_json);
+      if (typeof existing.expires_at === 'string') previousExpiresAt = existing.expires_at;
+    }
     let source = values.source;
     if (!content) {
       // Owner convenience for resolving links without retyping the fact: start from the current version.
@@ -704,9 +812,102 @@ async function setDirect(id, parts) {
       source ??= current.source;
     }
     const signer = await approvalSigner(null, db);
-    const saved = await setFactDirect(db, { collection: col, fact_id: id, content, source: source ?? 'owner terminal', ...(links !== undefined && { links }) }, active, { signer, unsigned: Boolean(values.unsigned), keysDir });
-    console.log(`saved ${sanitize(saved.id)} (v${saved.version}, collection ${sanitize(saved.collection)})`);
+    try {
+      const saved = await setFactDirect(db, {
+        collection: col,
+        fact_id: id,
+        content,
+        source: source ?? 'owner terminal',
+        ...(expiresArg !== undefined && { expires_at: expiresArg }),
+        ...(links !== undefined && { links })
+      }, active, { signer, unsigned: Boolean(values.unsigned), keysDir });
+      console.log(`saved ${sanitize(saved.id)} (v${saved.version}, collection ${sanitize(saved.collection)})`);
+      if (saved.expires_at) console.log(`expires ${saved.expires_at.slice(0, 10)}`);
+      else if (expiresArg === undefined && previousExpiresAt) console.log(`the previous expiry (${previousExpiresAt.slice(0, 10)}) was not kept: it is already past`);
+    } catch (error) {
+      if (error instanceof MemoryError && (error.code === 'INVALID_TIME' || error.code === 'INVALID_VALIDITY')) {
+        console.error(`${error.code}: ${HINTS[error.code]}`);
+        process.exitCode = 1;
+        return;
+      }
+      throw error;
+    }
   } finally { db.close(); }
+}
+
+function askOrCancel(rl, question) {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = value => {
+      if (settled) return;
+      settled = true;
+      rl.removeListener('close', onCancel);
+      rl.removeListener('SIGINT', onCancel);
+      resolve(value);
+    };
+    const onCancel = () => done(null);
+    if (rl.closed) return onCancel();
+    rl.once('close', onCancel);
+    rl.once('SIGINT', onCancel);
+    rl.question(question).then(answer => done(answer.trim().toLowerCase()), () => done(null));
+  });
+}
+
+async function confirmDirect(id, extra = []) {
+  if (!id || extra.length) { console.error('Usage: shared-memory confirm <fact-id> [--collection <name>]'); process.exit(2); }
+  requireTerminal('Confirm');
+  const col = singleCollection();
+  const db = await openLocalDb(databasePath);
+  const notCurrentMessage = () => `NOT_CURRENT: ${sanitize(id)} is expired or not yet valid and cannot be confirmed. Use "shared-memory set ${sanitize(id)} <text> --expires <date>" to save a current version.`;
+  let rl = null;
+  try {
+    const active = owner([col]);
+    identifier(id);
+    const head = await db.prepare(`SELECT f.version,f.deleted,v.payload_json FROM memory_facts f
+      LEFT JOIN memory_versions v ON v.owner_id=f.owner_id AND v.collection_id=f.collection_id AND v.fact_id=f.id AND v.version=f.version
+      WHERE f.owner_id=? AND f.collection_id=? AND f.id=?`).bind(active.owner_id, col, id).first();
+    if (!head || !head.payload_json) throw new MemoryError('NOT_FOUND');
+    if (head.deleted) throw new MemoryError('DELETED_ID');
+    if (!isCurrent(head)) {
+      console.error(notCurrentMessage());
+      process.exitCode = 1;
+      return;
+    }
+    const current = JSON.parse(head.payload_json);
+    const lastConfirmed = typeof current.observed_at === 'string' ? current.observed_at.slice(0, 10) : 'unknown';
+    const expiry = typeof current.expires_at === 'string' ? current.expires_at.slice(0, 10) : 'none';
+    console.log(`${sanitize(id)} (v${head.version}, collection ${sanitize(col)})`);
+    console.log(`source: ${sanitize(current.source)}`);
+    console.log(`last confirmed: ${sanitize(lastConfirmed)}`);
+    console.log(`expires: ${sanitize(expiry)}`);
+    console.log('');
+    for (const line of sanitize(current.content).split('\n')) console.log('  | ' + line);
+    console.log('');
+    rl = createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await askOrCancel(rl, 'Still true? [y]es, [n]o > ');
+    if (answer === null) { console.log('\nCancelled. Nothing saved.'); return; }
+    if (answer !== 'y') { console.log('Nothing saved.'); return; }
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const parsedObserved = current.observed_at ? Date.parse(current.observed_at) : NaN;
+    const alreadyToday = Number.isFinite(parsedObserved) && new Date(parsedObserved).toISOString().slice(0, 10) === todayUtc;
+    const signer = alreadyToday ? null : await approvalSigner(rl, db);
+    try {
+      const saved = await confirmFactDirect(db, {
+        collection: col,
+        fact_id: id,
+        expected_version: head.version
+      }, active, { signer, unsigned: Boolean(values.unsigned), keysDir });
+      if (saved.unchanged) console.log('already confirmed today, nothing saved');
+      else console.log(`confirmed ${sanitize(saved.id)} (v${saved.version}, collection ${sanitize(saved.collection)})`);
+    } catch (error) {
+      if (error instanceof MemoryError && error.code === 'NOT_CURRENT') {
+        console.error(notCurrentMessage());
+        process.exitCode = 1;
+        return;
+      }
+      throw error;
+    }
+  } finally { rl?.close(); db.close(); }
 }
 
 async function history(id) {
@@ -1008,6 +1209,10 @@ async function changes() {
 }
 
 async function context() {
+  if (values.hook !== undefined && !['antigravity', 'codex'].includes(values.hook)) {
+    console.error(`Unknown --hook value "${values.hook}". Supported: antigravity, codex.`);
+    process.exit(2);
+  }
   if (!values.topic && values.topic !== undefined) { console.error('--topic needs text.'); process.exit(2); }
   let budget;
   try { budget = parseBudget(values.budget) ?? undefined; } catch { console.error('--budget is an integer from 200 to 32000 (estimated tokens).'); process.exit(2); }
@@ -1019,9 +1224,46 @@ async function context() {
     if (cols.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
     const useOllama = Boolean(ollamaModel);
     const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, workspaceDir: values.workspace, ollamaModel: useOllama ? ollamaModel : undefined, ollamaHost, allowRemoteOllama });
-    console.log(out.text);
+    let text = out.text;
+    const pending = await db.prepare(`SELECT COUNT(*) AS n, MIN(expires_at_ms) AS oldest
+      FROM memory_proposals WHERE owner_id=? AND collection_id=? AND status='pending' AND expires_at_ms>?`)
+      .bind(LOCAL_OWNER, cols[0], Date.now()).first();
+    if (pending?.n > 0) {
+      const oldest = new Date(pending.oldest).toISOString().slice(0, 10);
+      const cmd = reviewCommand({ database: databasePath, keysDir, collection: cols });
+      text += `\n\nPending review: ${pending.n} proposal(s) waiting in "${sanitize(cols[0])}" (oldest expires ${oldest}). Remind the owner to review them:\n${cmd}\n${OWNER_ONLY_RULE}`;
+    }
+    if (values.hook === 'antigravity') console.log(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }));
+    else if (values.hook === 'codex') console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } }));
+    else console.log(text);
     if (out.stats) console.error(`~${out.stats.estimated_tokens} of ${out.stats.budget} estimated tokens (characters/4); included ${out.stats.included.length} of ${out.stats.candidates}, omitted ${out.stats.omitted_for_budget.length}, repeated ${out.stats.deduplicated.length}.`);
   } finally { db.close(); }
+}
+
+/**
+ * For an ID with no saved fact. Every proposal not yet written holds its text, so expired and approved ones go too.
+ * No rejection is recorded. Returns false when there was nothing to erase.
+ */
+async function eraseNeverSaved(db, principal, collection, id) {
+  const rows = (await db.prepare("SELECT id FROM memory_proposals WHERE owner_id=? AND collection_id=? AND fact_id=? AND status!='consumed'")
+    .bind(principal.owner_id, collection, id).all()).results ?? [];
+  let erased = 0;
+  for (const row of rows) {
+    // One decided by another process meanwhile is already gone: carry on with the others.
+    try { await discardProposal(db, principal, { collection, proposal_id: row.id }); erased++; }
+    catch (error) { if (error?.code !== 'PROPOSAL_UNAVAILABLE') throw error; }
+  }
+  const outcomes = await purgeOutcomesForFact(db, { owner_id: principal.owner_id, collection_id: collection, fact_id: id });
+  if (await db.prepare('SELECT 1 AS ok FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?').bind(principal.owner_id, collection, id).first()) {
+    console.error(`"${sanitize(id)}" was saved while purge was running, so it is NOT erased (waiting proposals erased: ${erased}). Run purge again to erase the saved fact.`);
+    process.exitCode = 1;
+    return true;
+  }
+  if (!erased && !outcomes.deleted) return false;
+  console.log(JSON.stringify(erased
+    ? { status: 'waiting_proposals_erased', collection, id, count: erased, rejection_record_erased: outcomes.deleted }
+    : { status: 'rejection_record_erased', collection, id }));
+  return true;
 }
 
 async function purge(id) {
@@ -1030,17 +1272,31 @@ async function purge(id) {
   const col = singleCollection();
   const db = await openLocalDb(databasePath), rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const answer = await ask(rl, `Erase "${sanitize(id)}" and all its versions for good? Type the fact ID to confirm > `);
+    const answer = await ask(rl, `Erase "${sanitize(id)}" for good, with any saved versions, waiting proposals and rejection records? Type the fact ID to confirm > `);
     if (answer !== id.toLowerCase()) { console.log('Cancelled.'); return; }
     const principal = owner([col]);
+    const factExists = !!(await db.prepare('SELECT 1 AS ok FROM memory_facts WHERE owner_id=? AND collection_id=? AND id=?')
+      .bind(principal.owner_id, col, id).first());
+    if (!factExists) {
+      identifier(id);
+      if (await eraseNeverSaved(db, principal, col, id)) return;
+      throw new MemoryError('NOT_FOUND');
+    }
     const alreadyAttested = !!(await db.prepare('SELECT 1 AS ok FROM memory_purge_attestations WHERE owner_id=? AND collection_id=? AND fact_id=?')
       .bind(principal.owner_id, col, id).first().catch(() => null));
     // D5(a): resolve the required signer before the irreversible purge; locked/revoked/failed keys write nothing.
     const signer = alreadyAttested ? null : await approvalSigner(rl, db);
     const activePrincipal = values.unsigned && !signer ? { ...principal, subject: `${principal.subject}:unsigned` } : principal;
-    const res = await purgeFact(db, activePrincipal, { collection: col, fact_id: id });
+    let res;
+    try {
+      res = await purgeFact(db, activePrincipal, { collection: col, fact_id: id });
+    } catch (error) {
+      if (error?.code === 'NOT_FOUND' && await eraseNeverSaved(db, principal, col, id)) return;
+      throw error;
+    }
     await db.prepare('DELETE FROM local_memory_vectors WHERE owner_id=? AND collection_id=? AND fact_id=?').bind(principal.owner_id, col, id).run();
     try { await purgeUsageForFact(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id }); } catch { /* best effort */ }
+    try { await purgeOutcomesForFact(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id }); } catch { /* best effort */ }
     if (!alreadyAttested && signer) {
       try {
         await attachPurgeAttestation(db, { owner_id: principal.owner_id, collection_id: col, fact_id: id, key_id: signer.key_id, signer: signer.sign });
@@ -1433,12 +1689,14 @@ async function showStatus() {
   const db = await openLocalDb(databasePath);
   try {
     const cols = explicitCollections ?? await discoverCollections(db);
-    const s = await status(db, cols);
+    const s = await status(db, cols, { keysDir, attestationMode: resolveLocalAttestationMode(db, attestationMode) });
     const colLine = s.collections.length > 1
       ? `collections   ${s.collections.map(c => `${c.collection} (${c.facts}/${c.capacity})`).join(', ')}`
       : `collection    ${s.collection}`;
     console.log(`database      ${s.database}${s.bytes === null ? '' : ` (${s.bytes} bytes)`}\n${colLine}\nfacts         ${s.facts} of ${s.capacity}\n`
-      + `waiting       ${s.pending_proposals} proposal(s)${s.pending_blocked ? `, ${s.pending_blocked} that cannot be applied` : ''}${s.oldest_pending_expires_at ? `, the oldest expires ${s.oldest_pending_expires_at}` : ''}\nnode          ${s.node}`);
+      + `waiting       ${s.pending_proposals} proposal(s)${s.pending_blocked ? `, ${s.pending_blocked} that cannot be applied` : ''}${s.oldest_pending_expires_at ? `, the oldest expires ${s.oldest_pending_expires_at}` : ''}\n`
+      + `${s.in_chat_review === 'inactive' ? 'in chat       on, but inactive: signing is configured (or attestation is not off)\n'
+        : s.in_chat_review ? 'in chat       on (a client dialog may approve or reject short proposals)\n' : ''}node          ${s.node}`);
   } finally { db.close(); }
 }
 
@@ -1447,9 +1705,10 @@ try {
   switch (command) {
     case 'serve': await serveStdio({ databasePath, keysDir, client: values.client, collections, ollamaModel, ollamaHost, allowRemoteOllama, attestationMode, attestationSource, noAnchors: Boolean(values['no-anchors']) }); break;
     case 'config': {
-      if (!rest[0]) { console.error(`Usage: shared-memory config <${[...CLIENTS, 'claude-code-hook'].join('|')}>`); process.exit(2); }
-      if (rest[0] === 'claude-code-hook') {
-        const hook = claudeCodeHookConfig({ database: values.db, collection: values.collection, workspace: values.workspace });
+      if (!rest[0]) { console.error(`Usage: shared-memory config <${[...CLIENTS, 'claude-code-hook', 'antigravity-hook', 'codex-hook'].join('|')}>`); process.exit(2); }
+      const hookConfig = { 'claude-code-hook': claudeCodeHookConfig, 'antigravity-hook': antigravityHookConfig, 'codex-hook': codexHookConfig };
+      if (Object.hasOwn(hookConfig, rest[0])) {
+        const hook = hookConfig[rest[0]]({ database: values.db, collection: values.collection, workspace: values.workspace });
         // stderr, so that stdout stays the snippet.
         if (values.workspace && !values.collection) console.error(`Note: evidence paths belong to one project, so a shared collection holding several projects gives false warnings. Use a collection for this project: add --collection <name> here and to "import".`);
         console.log(`# ${hook.title}\n${hook.text}`); break;
@@ -1468,6 +1727,7 @@ try {
     case 'preview': await previewCommand(rest[0]); break;
     case 'ui': await ui(); break;
     case 'set': await setDirect(rest[0], rest.slice(1)); break;
+    case 'confirm': await confirmDirect(rest[0], rest.slice(1)); break;
     case 'history': await history(rest[0]); break;
     case 'import': await importFile(rest[0]); break;
     case 'facts': await facts(); break;

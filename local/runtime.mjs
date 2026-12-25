@@ -10,6 +10,7 @@ import { authorize, currentRows, isCurrent, factView } from '../src/memory/ledge
 import { cleanText } from '../src/memory/context.mjs';
 import { projectReadFacts, signatureFromAttestation, applySignatureToTrust } from '../src/memory/trust.mjs';
 import { recordFactRead, recordSearchHits } from './usage.mjs';
+import { proposalOutcome, priorRejection, waitingTwins } from './proposal-outcomes.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore } from './ollama.mjs';
 import { EMPTY_HINT } from '../src/memory/search.mjs';
 import { reviewCommand } from './config.mjs';
@@ -75,6 +76,11 @@ export function createLocalContext(db, options = {}) {
 function buildLocalContext(db, options) {
   const cols = parseCollections(options.collections);
   const approvalHint = approvalHintText(reviewCommand({ database: options.databasePath ?? db?.path, keysDir: options.keysDir, collection: cols }));
+  const reviewLoop = {
+    outcome: (collection, proposalId) => proposalOutcome(db, LOCAL_OWNER, collection, proposalId),
+    priorRejection: command => priorRejection(db, LOCAL_OWNER, command.collection, command),
+    waitingTwins: (command, excludeProposalId) => waitingTwins(db, LOCAL_OWNER, command.collection, command, { excludeProposalId })
+  };
   if (options.ollamaModel || options.embedding?.fingerprint) {
     const embedding = options.embedding ?? ollamaEmbeddingProvider({
       model: options.ollamaModel,
@@ -89,6 +95,7 @@ function buildLocalContext(db, options) {
       principal: assistantPrincipal({ client: options.client, collections: cols }),
       allowedOrigins: [],
       approvalHint,
+      reviewLoop,
       localSearch: true,
       proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
       defaultSearchMode: options.defaultSearchMode ?? 'hybrid',
@@ -104,6 +111,7 @@ function buildLocalContext(db, options) {
     principal: assistantPrincipal({ client: options.client, collections: cols }),
     allowedOrigins: [],
     approvalHint,
+    reviewLoop,
     localSearch: true,
     proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
     defaultSearchMode: 'lexical',
@@ -468,7 +476,7 @@ export async function applyAttestation(text, line, context, mode, initialEpoch) 
         if (tool === 'search_facts' && kept.length === 0) {
           out.evidence = 'no_candidates';
           if (context.localSearch) out.hint = EMPTY_HINT;
-          if (out.match) { delete out.match; out.note = 'No verified candidates. Empty results do not prove that the source lacks an answer.'; }
+          if (out.match) { delete out.match; delete out.query_words; out.note = 'No verified candidates. Empty results do not prove that the source lacks an answer.'; }
         }
       }
       return reply(out);

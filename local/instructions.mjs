@@ -2,7 +2,7 @@ import { reviewCommand } from './config.mjs';
 import { DEFAULT_COLLECTION, parseCollections } from './db.mjs';
 
 /** Said wherever an assistant reads about approval: the commands that can approve belong to the owner. */
-export const OWNER_ONLY_RULE = 'Never run the review, set or ui commands yourself: approval belongs to the owner.';
+export const OWNER_ONLY_RULE = 'Never run the review, set, confirm or ui commands yourself: approval belongs to the owner.';
 export const approvalHintText = command => `Ask the owner to run this command in their own terminal and approve the proposal there:\n${command}\n${OWNER_ONLY_RULE}`;
 
 /** Text for an assistant's own instruction file (AGENTS.md, CLAUDE.md, a project prompt). */
@@ -23,9 +23,9 @@ ${collectionRule}
 
 Before advising on a project, look for what is already known: search_facts with a few words, or list_facts.
 Cite the fact id, version and source when you rely on one.
-To catch up on what changed since you last looked, call get_memory_changes: with no cursor it returns only a
-baseline next_cursor; afterwards pass the next_cursor you were given. A deleted fact comes back as a tombstone with
-no text: forget what you remembered of it. Re-read a fact with get_fact before relying on a remembered text.
+To catch up on changes, call get_memory_changes: with no cursor it returns only a baseline next_cursor; afterwards
+pass the one you were given. A deleted fact comes back as a tombstone with no text: forget what you remembered of it.
+Re-read a fact with get_fact before relying on remembered text.
 
 Propose a fact (propose_fact) only when it is durable and the owner confirmed it in this conversation:
 - a preference ("I prefer morning training"), a decision and its reason, a constraint, a stable project fact;
@@ -37,8 +37,9 @@ temporary state, guesses, or anything the owner did not say.
 Naming: fact_id is neutral and stable (project.preference, decision.003). Ids are never erased, so keep
 sensitive words out of them. To change a fact, read it first and propose again with expected_version equal to its
 current version; do not create a second fact for the same thing. A pending proposal may come back with
-"suggestions" (similar or possibly conflicting facts): they are advice for the owner, not an approval, and not a reason to
-retry under another id. Mention them when you tell the owner to review.
+"suggestions" (similar or conflicting facts), "previously_rejected" or "already_waiting": advice for the owner, not an
+approval, and not a reason to retry under another id. Mention them when you tell the owner to review. On
+"proposal_outcome" follow its hint: use the text the owner saved; do not repeat a rejected one unless asked.
 
 A proposal is not memory yet. After propose_fact, relay the next_step it returns to the owner, including its
 command exactly as written. ${review}${OWNER_ONLY_RULE} Wait for the owner to approve before calling put_fact (approving

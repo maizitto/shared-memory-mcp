@@ -5,7 +5,8 @@ import { currentRows, isCurrent, factView, MAX_CONTENT } from '../src/memory/led
 import { projectReadFacts } from '../src/memory/trust.mjs';
 import { parseOwnerCollections } from './db.mjs';
 import { ownerPrincipal } from './runtime.mjs';
-import { listPending, approve, reject, approveShown, reviseAndApprove, sanitize } from './review.mjs';
+import { listPending, approve, reject, approveShown, reviseAndApprove, sanitize, normalizeLineBreaks } from './review.mjs';
+import { priorRejection, MAX_REASON } from './proposal-outcomes.mjs';
 import { resolveSigner as resolveLocalSigner } from './keys.mjs';
 import { createSignerSession, sessionForSigner } from './signer-session.mjs';
 import { createSessionGuard, safeEq, reviewCsp, startEphemeralServer, openInBrowser } from './web-security.mjs';
@@ -35,9 +36,15 @@ h3{margin:0 0 8px;font-size:16px;font-weight:700;letter-spacing:-.02em;overflow-
 .diff{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:10px 0}
 pre{margin:6px 0 12px;padding:12px;background:var(--wash);border:1px solid var(--line);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px}
 textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px;line-height:1.45;color:var(--ink);background:var(--paper)}
-textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+input[type="text"]{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;color:var(--ink);background:var(--paper)}
+textarea:focus-visible,input[type="text"]:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .actions form{margin:0}
+.reject-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.reject-form>details{margin-top:0}
+.reject-form:has(details[open]),.reject-form>details[open]{flex:1 0 100%}
+.reject-form label{display:block;margin:8px 0 4px}
+.reject-form .hint{margin:4px 0 0}
 button{font:inherit;cursor:pointer;border-radius:999px;padding:9px 16px;font-weight:600;font-size:14px;border:1px solid transparent}
 .button-dark{background:var(--ink);color:var(--paper)}
 .button-dark:hover{background:var(--ink-2)}
@@ -82,7 +89,21 @@ function conflictBlock(proposal) {
   return `<div class="notice"><strong>Explicit conflict if approved.</strong> The facts stay as they are now until you approve; after approval both will show as contested until resolved. <ul>${items}</ul></div>`;
 }
 
-function renderPage({ collections, pending, facts, csrf, message, sessionNotice = null, lockable = false }) {
+function priorRejectionBlock(pr) {
+  if (!pr) return '';
+  const raw = String(pr.rejected_at ?? '');
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(raw);
+  const when = m ? `<time datetime="${esc(raw)}">${esc(`${m[1]} ${m[2]} UTC`)}</time>` : esc(raw);
+  let sentence;
+  if (pr.match === 'same_text') sentence = `You rejected this same text on ${when}.`;
+  else if (pr.match === 'same_fact_id') sentence = `You rejected another text for this ID on ${when}.`;
+  else if (pr.match === 'same_deletion') sentence = `You rejected deleting this fact on ${when}.`;
+  else sentence = `You rejected a similar proposal on ${when}.`;
+  const reason = pr.reason ? ` Reason: ${esc(sanitize(pr.reason))}` : '';
+  return `<div class="notice"><strong>Advice, not a decision.</strong> ${sentence}${reason}</div>`;
+}
+
+function renderPage({ collections, pending, facts, csrf, message, sessionNotice = null, lockable = false, priorById = new Map() }) {
   const cards = pending.map(p => {
     const c = p.command, put = c.operation === 'put';
     const badge = p.problem ? '<span class="status-pill pill-blocked">cannot apply</span>' : '<span class="status-pill pill-pending">pending</span>';
@@ -96,11 +117,13 @@ function renderPage({ collections, pending, facts, csrf, message, sessionNotice 
         : `<div class="eyebrow">Proposed text</div><pre>${esc(sanitize(c.content))}</pre>`)
       : (p.current ? `<div class="eyebrow">Will mark deleted (v${esc(c.expected_version)})</div><pre>${esc(sanitize(p.current.content))}</pre>` : '');
     const evidence = evidenceBlock(c);
-    const editBox = put && !p.problem ? `<details><summary>Edit text before saving</summary><form method="post" action="/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<textarea name="content" rows="5" maxlength="${MAX_CONTENT}" required>${esc(sanitize(c.content))}</textarea><div class="actions"><button class="button-dark">Save edited fact</button></div></form></details>` : '';
+    const reasonId = `p-${esc(p.id)}-reason`;
+    const rejectForm = `<form class="reject-form" method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button><details><summary>Add a reason</summary><label class="eyebrow" for="${reasonId}">Reason (optional)</label><input type="text" id="${reasonId}" name="reason" maxlength="${MAX_REASON}" aria-describedby="${reasonId}-hint"><p class="eyebrow hint" id="${reasonId}-hint">Optional. Assistants connected to this collection can read it.</p></details></form>`;
+    const editBox = put && !p.problem ? `<details><summary>Edit text before saving</summary><form method="post" action="/edit">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<textarea name="content" rows="5" maxlength="${MAX_CONTENT}" required>${esc(sanitize(normalizeLineBreaks(c.content)))}</textarea><div class="actions"><button class="button-dark">Save edited fact</button></div></form></details>` : '';
     const controls = p.problem
-      ? `<p class="mono">${esc(p.problem)}</p><div class="actions"><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>`
-      : `<div class="actions"><form method="post" action="/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button-dark">Approve and save</button></form><form method="post" action="/reject">${hidden({ csrf, collection: p.collection, proposal_id: p.id })}<button class="button-outline">Reject</button></form></div>${editBox}`;
-    return `<article class="panel"><div class="panel-head"><h3>${esc(c.fact_id)}</h3>${badge}</div>${meta}${conflictBlock(p)}${body}${evidence}${controls}</article>`;
+      ? `<p class="mono">${esc(p.problem)}</p><div class="actions">${rejectForm}</div>`
+      : `<div class="actions"><form method="post" action="/approve">${hidden({ csrf, collection: p.collection, proposal_id: p.id, expected_digest: p.digest })}<button class="button-dark">Approve and save</button></form>${rejectForm}</div>${editBox}`;
+    return `<article class="panel"><div class="panel-head"><h3>${esc(c.fact_id)}</h3>${badge}</div>${meta}${conflictBlock(p)}${body}${priorRejectionBlock(priorById.get(p.id))}${evidence}${controls}</article>`;
   }).join('');
 
   const byCol = Map.groupBy(pending.filter(p => !p.problem), p => p.collection);
@@ -192,13 +215,20 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
 
     if (request.method === 'GET' && url.pathname === '/') {
       const pending = await listPending(db, principal);
+      const priorById = new Map();
+      for (const p of pending) {
+        try {
+          const pr = await priorRejection(db, principal.owner_id, p.collection, p.command);
+          if (pr) priorById.set(p.id, pr);
+        } catch { /* advisory lookup only */ }
+      }
       const facts = [];
       for (const col of cols) {
         const rows = (await currentRows(db, principal.owner_id, col)).filter(r => isCurrent(r));
         facts.push(...await projectReadFacts(db, principal.owner_id, col, rows.map(factView), { rows }));
       }
       const msg = url.searchParams.get('msg');
-      return new Response(renderPage({ collections: cols, pending, facts, csrf, message: msg, sessionNotice: sessionNoticeNow(), lockable: lockableNow() }), { status: 200, headers: HEADERS });
+      return new Response(renderPage({ collections: cols, pending, facts, csrf, message: msg, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), priorById }), { status: 200, headers: HEADERS });
     }
 
     if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
@@ -239,7 +269,14 @@ export function createLocalReviewApp(db, { origin, collections, onClose, signer:
     if (url.pathname === '/reject') {
       const p = pending.find(x => x.id === body.get('proposal_id') && x.collection === body.get('collection'));
       if (!p) return redirectMsg('Proposal already handled.');
-      return redirectMsg(await reject(db, p, principal));
+      const reason = body.has('reason') ? body.get('reason') : undefined;
+      try { return redirectMsg(await reject(db, p, principal, reason === undefined ? undefined : { reason })); }
+      catch (error) {
+        if (error?.code === 'INVALID_REASON') {
+          return redirectMsg(`Reason must be ${MAX_REASON} characters or fewer. The proposal is unchanged and still waiting.`);
+        }
+        return redirectMsg(failureMessage(error));
+      }
     }
     if (url.pathname === '/approve-all') {
       const col = body.get('collection');

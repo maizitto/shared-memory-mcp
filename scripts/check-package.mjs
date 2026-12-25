@@ -56,7 +56,7 @@ const RUNTIME_FILES_WITHOUT_GIT = Object.freeze([
   'bin/shared-memory.mjs',
   'local/anchor-operator.mjs', 'local/auto-evidence.mjs', 'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs',
   'local/git-ledger.mjs', 'local/import.mjs', 'local/instructions.mjs', 'local/keys.mjs', 'local/living.mjs',
-  'local/markdown.mjs', 'local/ollama.mjs', 'local/presence-signer.mjs', 'local/preview-service.mjs', 'local/preview.mjs', 'local/recovery-encrypted.mjs',
+  'local/markdown.mjs', 'local/ollama.mjs', 'local/presence-signer.mjs', 'local/preview-service.mjs', 'local/preview.mjs', 'local/proposal-outcomes.mjs', 'local/in-chat.mjs', 'local/recovery-encrypted.mjs',
   'local/review.mjs', 'local/runtime.mjs', 'local/sign-now.mjs', 'local/signed-revocation-import.mjs',
   'local/signer-session.mjs', 'local/signing-trace.mjs', 'local/status.mjs', 'local/stdio.mjs',
   'local/studio-server.mjs', 'local/studio/actions.mjs',
