@@ -1,6 +1,6 @@
 # Shared Memory MCP
 
-**Tell one assistant. Approve it once. Pick up where you left off in another.**
+**Memory you control. Tell one assistant, approve it once, pick up where you left off in another.**
 
 [Italiano](README.it.md) · [Quick start](#quick-start) · [Memory Studio](docs/studio.md) · [Cloud setup](docs/deployment.md) · [Changelog](CHANGELOG.md)
 
@@ -21,6 +21,8 @@ MCP clients get no approval tool; if you switch on [in-chat review](docs/local.m
 | **Project decisions** · “Aurora uses pnpm.” | Any connected assistant with access to Aurora can check before suggesting a command. |
 | **Preferences** · “Use British English in release notes.” | Keep a preference across tools without copying it into every prompt. |
 | **Changes** · “Releases move from Tuesday to Thursday.” | A correction creates a new version. You can trace the old decision, and an edit based on a stale version is refused. |
+
+**A good fit** if you want a small set of decisions and preferences that you have read and approved, shared by all your assistants. **Not a good fit** if you want everything recorded automatically: nothing is saved here until you approve it.
 
 You decide what lasts. In **[Memory Studio](docs/studio.md)**, review proposals in the Inbox, edit or reject them, and browse approved facts in the Library. The Health view flags possible duplicates, conflicts and outdated notes. Studio runs locally in your browser, in English or Italian.
 
@@ -87,9 +89,15 @@ Optional, local only and off by default: `review --in-chat on` lets a client tha
 | Storage | One SQLite file on your computer | Workers and D1 in your Cloudflare account |
 | Connection | MCP over stdio | Remote MCP with OAuth |
 | Review | Memory Studio or your terminal; optional in-chat dialog | Browser, signed in with your designated GitHub account |
-| Search | ID and keywords; optional Ollama embeddings | ID and keywords; optional Workers AI and Vectorize |
+| Search | ID and keywords; optional search by meaning with a local model | ID and keywords; optional Workers AI and Vectorize |
 
-Local search matches words. If strict word matching finds nothing, it returns up to three results that match only some of the words, marked as partial. [Ollama embeddings](docs/local.md#search) help with paraphrases and other languages.
+Local search matches words. If strict word matching finds nothing, it returns up to three results that match only some of the words, marked as partial. To find paraphrases and notes in other languages, switch on search by meaning:
+
+```sh
+node bin/shared-memory.mjs embeddings on
+```
+
+It asks first, downloads a multilingual model once (about 160 MB) and then works offline, with no account or API key. On our 180 fictional test questions, recall in the top three results went from 0.76 to 0.95. Both kinds of search still return something for most questions that no note answers. [Details, memory use and Ollama](docs/local.md#search)
 
 Local and cloud are separate stores. Connecting a remote client does not upload your local notes. See [access controls](docs/oauth.md) and [cloud costs](docs/costs.md).
 
@@ -97,7 +105,7 @@ Local and cloud are separate stores. Connecting a remote client does not upload 
 
 ## When your notebook grows
 
-- **Find the right context.** Search by ID or keywords, add semantic search for paraphrases, or [build a context block](docs/living-memory.md) within an estimated token budget.
+- **Find the right context.** Search by ID or keywords, switch on search by meaning for paraphrases, or [build a context block](docs/living-memory.md) within an estimated token budget.
 - **Check what changed.** Inspect each note’s source and history.
 - **Take your notes with you.** [Import Markdown](docs/local.md) as proposals and export readable Markdown or JSON.
 

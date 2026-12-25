@@ -1,6 +1,6 @@
 # Shared Memory MCP
 
-**Una memoria per tutti i tuoi assistenti. Decidi tu cosa ricordare.**
+**La memoria che controlli tu. Lo dici a un assistente, lo approvi una volta e riprendi con un altro.**
 
 [English](README.md) · [Inizia qui](#inizia-qui) · [Memory Studio](docs/studio.it.md) · [Configura il cloud](docs/deployment.md) · [Novità](CHANGELOG.md)
 
@@ -21,6 +21,8 @@ I client MCP non hanno uno strumento per approvare; se attivi la [revisione in c
 | **Decisioni di progetto** · «Aurora usa pnpm.» | Ogni assistente con accesso ad Aurora può verificare quale comando suggerire. |
 | **Preferenze** · «Scrivi le note di rilascio in inglese britannico.» | Mantieni lo stesso stile anche quando cambi strumento, senza ripetere la richiesta. |
 | **Cambiamenti** · «Da oggi pubblichiamo il giovedì anziché il martedì.» | La correzione crea una nuova versione. Puoi risalire alla decisione precedente e il sistema rifiuta modifiche basate su una versione superata. |
+
+**È adatta** se vuoi poche decisioni e preferenze che hai letto e approvato, condivise da tutti i tuoi assistenti. **Non è adatta** se vuoi registrare tutto in automatico: qui non si salva nulla finché non lo approvi.
 
 In **[Memory Studio](docs/studio.it.md)** decidi cosa conservare. Puoi modificare, approvare o rifiutare le proposte in arrivo, sfogliare le note in Libreria e individuare possibili duplicati, contraddizioni e informazioni obsolete. Studio si apre nel browser, in locale, in italiano o in inglese.
 
@@ -87,9 +89,15 @@ Facoltativo, solo in locale e disattivato in partenza: con `review --in-chat on`
 | Dati | Un file SQLite sul computer | Workers e D1 nel tuo account Cloudflare |
 | Connessione | MCP tramite stdio | MCP remoto con OAuth |
 | Approvazione | Memory Studio o terminale; finestra in chat opzionale | Browser con l’account GitHub che hai autorizzato |
-| Ricerca | ID e parole chiave, con Ollama opzionale | ID e parole chiave, con Workers AI e Vectorize opzionali |
+| Ricerca | ID e parole chiave, con ricerca per significato opzionale tramite un modello locale | ID e parole chiave, con Workers AI e Vectorize opzionali |
 
-La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova nulla, restituisce fino a tre risultati che contengono solo alcune delle parole, indicati come parziali. Gli [embedding di Ollama](docs/local.md#search) aiutano con le parafrasi e con altre lingue.
+La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova nulla, restituisce fino a tre risultati che contengono solo alcune delle parole, indicati come parziali. Per trovare parafrasi e note in altre lingue, attiva la ricerca per significato:
+
+```sh
+node bin/shared-memory.mjs embeddings on
+```
+
+Il comando chiede conferma, scarica una sola volta un modello multilingue (circa 160 MB) e poi funziona senza rete, account o chiavi API. Sulle nostre 180 domande di prova, fittizie, il recall nei primi tre risultati è passato da 0,76 a 0,95. Entrambe le ricerche restituiscono comunque qualcosa per quasi tutte le domande a cui nessuna nota risponde. [Dettagli, memoria usata e Ollama](docs/local.md#search)
 
 Gli archivi sono separati. Collegare un client remoto non carica automaticamente le note locali. Approfondisci [permessi](docs/oauth.md) e [costi del cloud](docs/costs.md).
 

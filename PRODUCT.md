@@ -20,7 +20,7 @@ Success means the owner can tell an assistant something once, approve it once, a
 
 ## Positioning
 
-Nothing becomes memory until the owner approves the exact text. MCP clients get no approval tool (with in-chat review, which the owner must switch on in a terminal and which signing keys turn off, the client's own dialog reports the owner's choice on short proposals; that is not proof a person read it), each approval is bound to a digest and a version, and an edit based on a stale version is refused.
+Memory the owner controls: nothing becomes memory until the owner approves the exact text. It is meant for a small set of trusted facts, not for recording everything automatically; say so. MCP clients get no approval tool (with in-chat review, which the owner must switch on in a terminal and which signing keys turn off, the client's own dialog reports the owner's choice on short proposals; that is not proof a person read it), each approval is bound to a digest and a version, and an edit based on a stale version is refused.
 
 Persistent agent memory, semantic retrieval and MCP are existing categories. Do not claim otherwise, and do not claim that alternatives lack particular features (see [scope](docs/scope.md)).
 
@@ -36,7 +36,7 @@ Persistent agent memory, semantic retrieval and MCP are existing categories. Do 
 - The owner can approve, edit before saving, reject, search, correct with a new version, inspect history, delete, permanently erase, import and export.
 - In Studio, approve, reject, edit, delete and erase always need a button. Keyboard shortcuts only navigate, focus search or open help. Optional local in-chat review (off by default) takes approve or reject from the MCP client's dialog instead.
 - Studio works without an account, an API key or `npm install`. Core reading and approval must not depend on client-side script.
-- The UI loads no remote resources: fonts and assets are self-hosted. Optional semantic search uses an Ollama host configured by the owner.
+- The UI loads no remote resources: fonts and assets are self-hosted. Optional search by meaning runs a pinned model on the same computer after `embeddings on` downloads it, or uses an Ollama host configured by the owner.
 - The content security policy excludes inline styles and scripts.
 - Text from facts, assistants and files is shown as data, never as instructions.
 - Limits must stay honest: in local mode, an agent with shell access as the same user could run the review command or edit the database. Lexical hints are not verdicts, and an unsigned or unchecked record is never presented as verified.

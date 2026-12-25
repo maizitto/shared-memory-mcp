@@ -17,6 +17,14 @@ own reproducible walkthrough rather than claiming that hosting approach is new.
 are relevant starting points. This document does not claim they lack particular
 features in their current versions.
 
+Asking a person before saving is not new either.
+[agent-memory](https://github.com/xChuCx/agent-memory),
+[Memty](https://github.com/memtylabs/memty),
+[agentmem](https://github.com/aljo98/agentmem) and
+[GitHub Copilot memory](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/copilot-memory/create-memories)
+document their own approval steps, and
+[RoBrain](https://github.com/adelinamart/robrain) records rejected alternatives.
+
 This implementation concentrates on one owner's explicit approval, conditional
 version updates, durable request receipts and canonical checks after retrieval.
 It combines established database and authorization techniques for that personal
