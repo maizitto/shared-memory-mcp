@@ -459,7 +459,8 @@ if (values['no-anchors'] && command !== 'serve') {
 }
 /** M09: read a secret from a terminal without echoing it (no plaintext in scrollback or logs). */
 function promptHidden(question, rl = null) {
-  if (rl?.pause) rl.pause();
+  // Ctrl+C at the prompt also closes `rl`, and from Node 24 pause() and resume() throw on a closed interface.
+  if (rl && !rl.closed) rl.pause();
   return new Promise(resolve => {
     const stdin = process.stdin;
     const wasRaw = stdin.isRaw;
@@ -467,7 +468,7 @@ function promptHidden(question, rl = null) {
     const finish = cancelled => {
       stdin.removeListener('data', onData);
       try { stdin.setRawMode(!!wasRaw); } catch { /* terminal closed */ }
-      if (rl?.resume) rl.resume(); else stdin.pause();
+      if (rl && !rl.closed) rl.resume(); else stdin.pause();
       process.stdout.write('\n');
       resolve(cancelled ? null : value);
     };
