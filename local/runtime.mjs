@@ -12,6 +12,7 @@ import { projectReadFacts, signatureFromAttestation, applySignatureToTrust } fro
 import { recordFactRead, recordSearchHits } from './usage.mjs';
 import { proposalOutcome, priorRejection, waitingTwins } from './proposal-outcomes.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore } from './ollama.mjs';
+import { semanticMode, sharedProvider } from './embeddings/resolve.mjs';
 import { EMPTY_HINT } from '../src/memory/search.mjs';
 import { reviewCommand } from './config.mjs';
 import { approvalHintText } from './instructions.mjs';
@@ -30,7 +31,8 @@ export function ownerPrincipal({ collections = [DEFAULT_COLLECTION] } = {}) {
 
 /**
  * Search is lexical (BM25 over the live facts, no index to build) by default.
- * When `ollamaModel` is given, local semantic + hybrid search runs via Ollama over SQLite vectors.
+ * When `ollamaModel` is given, local semantic + hybrid search runs via Ollama over SQLite vectors; otherwise
+ * the built-in model is used when the database has it switched on (see embeddings/resolve.mjs).
  */
 export function hasConfiguredAttestation(db) {
   const raw = db?.raw;
@@ -81,32 +83,7 @@ function buildLocalContext(db, options) {
     priorRejection: command => priorRejection(db, LOCAL_OWNER, command.collection, command),
     waitingTwins: (command, excludeProposalId) => waitingTwins(db, LOCAL_OWNER, command.collection, command, { excludeProposalId })
   };
-  if (options.ollamaModel || options.embedding?.fingerprint) {
-    const embedding = options.embedding ?? ollamaEmbeddingProvider({
-      model: options.ollamaModel,
-      host: options.ollamaHost,
-      allowRemote: options.allowRemoteOllama,
-      fetchImpl: options.fetchImpl,
-      refreshBeforeEmbed: options.refreshVectorsOnQuery === false
-    });
-    const vectors = options.vectors ?? sqliteVectorStore(db, { embedding, refreshOnQuery: options.refreshVectorsOnQuery !== false });
-    return {
-      db,
-      principal: assistantPrincipal({ client: options.client, collections: cols }),
-      allowedOrigins: [],
-      approvalHint,
-      reviewLoop,
-      localSearch: true,
-      proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
-      defaultSearchMode: options.defaultSearchMode ?? 'hybrid',
-      minSimilarity: options.minSimilarity ?? 0.35,
-      semanticCollections: cols,
-      lexicalIndex: false,
-      embedding,
-      vectors
-    };
-  }
-  return {
+  const base = {
     db,
     principal: assistantPrincipal({ client: options.client, collections: cols }),
     allowedOrigins: [],
@@ -114,11 +91,39 @@ function buildLocalContext(db, options) {
     reviewLoop,
     localSearch: true,
     proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
-    defaultSearchMode: 'lexical',
-    lexicalIndex: false,
-    // No embeddings locally. A null fingerprint is what makes the lexical path report no pending facts.
-    embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+    lexicalIndex: false
   };
+  const semantic = embedding => ({
+    defaultSearchMode: options.defaultSearchMode ?? 'hybrid',
+    minSimilarity: options.minSimilarity ?? 0.35,
+    semanticCollections: cols,
+    embedding,
+    vectors: options.vectors ?? sqliteVectorStore(db, { embedding, refreshOnQuery: options.refreshVectorsOnQuery !== false })
+  });
+  // No embeddings. A null fingerprint is what makes the lexical path report no pending facts.
+  const lexical = () => ({
+    defaultSearchMode: 'lexical',
+    embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+  });
+  if (options.ollamaModel || options.embedding?.fingerprint) {
+    return Object.assign(base, semantic(options.embedding ?? ollamaEmbeddingProvider({
+      model: options.ollamaModel,
+      host: options.ollamaHost,
+      allowRemote: options.allowRemoteOllama,
+      fetchImpl: options.fetchImpl,
+      refreshBeforeEmbed: options.refreshVectorsOnQuery === false
+    })));
+  }
+  // The setting can change while a server runs, so it is read when a request is about to search, not here:
+  // the context starts lexical and every caller that searches calls this first (handleLine does).
+  base.refreshEmbeddings = () => {
+    const builtin = semanticMode(db, options) === 'builtin';
+    delete base.minSimilarity;
+    delete base.semanticCollections;
+    delete base.vectors;
+    Object.assign(base, builtin ? semantic(sharedProvider(options.modelsDir)) : lexical());
+  };
+  return Object.assign(base, lexical());
 }
 
 /** Strict fail-closed JSON-RPC error: never carries fact text, only a clean tamper status. */
@@ -173,6 +178,14 @@ export function matchesVerifiedPayload(expected, verifiedPayload, { cleaned = fa
   return true;
 }
 
+/** Only these two requests can compute an embedding. */
+function searches(line) {
+  try {
+    const { method, params } = JSON.parse(line);
+    return (method === 'tools/call' && params?.name === 'search_facts') || (method === 'prompts/get' && params?.name === 'memory-context');
+  } catch { return false; }
+}
+
 /**
  * One JSON-RPC message in, at most one out. Notifications (no id) produce no output.
  * `recordUsage: false` is for read-only inspection surfaces that must not touch local usage counters.
@@ -189,6 +202,7 @@ export async function handleLine(line, context, { recordUsage = true } = {}) {
   // Do not hand either reads or mutations to a stale file-backed handle,
   // even when attestation was explicitly turned off.
   if (!instanceIsCurrent()) return instanceFailure();
+  if (context.refreshEmbeddings && searches(line)) context.refreshEmbeddings();
   let request;
   try {
     request = new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: line });

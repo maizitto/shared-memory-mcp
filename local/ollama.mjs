@@ -247,7 +247,8 @@ export async function syncLocalEmbeddings(db, {
   owner_id = LOCAL_OWNER,
   collections = [DEFAULT_COLLECTION],
   dimensions = null,
-  force = false
+  force = false,
+  onProgress
 } = {}) {
   if (!embedding?.fingerprint) throw new MemoryError('INVALID_ARGUMENTS');
   identifier(owner_id);
@@ -307,7 +308,7 @@ export async function syncLocalEmbeddings(db, {
   const maxSteps = Math.max(64, unindexed.length + 16);
   for (let i = 0; i < maxSteps; i++) {
     const res = await runIndexJob(db, { embedding, vectors, owner_id, collections: cols });
-    if (res.status === 'indexed' || res.status === 'deleted' || res.status === 'purged') indexed++;
+    if (res.status === 'indexed' || res.status === 'deleted' || res.status === 'purged') { indexed++; onProgress?.(indexed); }
     if (res.status === 'idle') break;
     if (res.status === 'lease_lost') {
       lastError = 'INDEX_LEASE_LOST';

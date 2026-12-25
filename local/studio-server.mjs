@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { discoverCollections, discoverStudioHistoryCollections } from './db.mjs';
 import { ownerPrincipal, resolveLocalAttestationMode } from './runtime.mjs';
+import { semanticMode } from './embeddings/resolve.mjs';
 import { createSessionGuard, hostMatches, readLimitedText, startEphemeralServer, openInBrowser, parseCookies } from './web-security.mjs';
 import { StudioError, describeError, resultError } from './studio/errors.mjs';
 import { createRouter } from './studio/router.mjs';
@@ -31,7 +32,7 @@ const noStore = { 'cache-control': 'no-store' };
 const READ_ONLY_POST_PATHS = new Set(['/language', '/lock', '/close', '/inspector', '/trust/verify', '/library/purge/preview', '/settings/import/preview', '/settings/ollama/check', '/inbox/preview', '/inbox/preview/run']);
 const NON_PAGE_PATHS = new Set(['/language', '/lock', '/close', '/settings/export']);
 const PRESENCE_APPROVAL_PATH = '/inbox/approve';
-const PRESENCE_OTHER_WRITES = new Set(['/inbox/reject', '/settings/import', '/settings/ollama/reindex']);
+const PRESENCE_OTHER_WRITES = new Set(['/inbox/reject', '/settings/import', '/settings/ollama/reindex', '/settings/embeddings/reindex']);
 const sessionNoticeFor = code => `Signing is locked (${code ?? 'SIGNER_FAILED'}): this session can read but not change memory. Restart from a terminal and enter the key passphrase, or approve in the terminal. Nothing is saved unsigned.`;
 
 function renderErrorPage(error, { csrf, section, theme = 'system', nativeWrapper = false, sessionNotice = null, lockable = false, language = 'en', previewEnabled = false } = {}) {
@@ -66,16 +67,17 @@ function presenceConfig(input) {
 export function createStudioApp(db, {
   dbPath, collections, explicitCollections = null, ollamaModel, ollamaHost, allowRemoteOllama = false,
   origin, maxFormBytes = MAX_FORM_BYTES, maxImportBytes = MAX_IMPORT_BYTES, fetchImpl = fetch, onClose,
-  nativeWrapper = false, mountPages = defaultPages, keysDir, signer = null, sessionNotice = null,
+  nativeWrapper = false, mountPages = defaultPages, keysDir, modelsDir, signer = null, sessionNotice = null,
   session = null, now, inactivityMs, sessionIdleMs, absoluteMs, presence, attestationMode, demo = false, preview
 } = {}) {
   if (!origin) throw new Error('createStudioApp needs the loopback origin');
   if (attestationMode !== undefined && !['off', 'advisory', 'strict'].includes(attestationMode)) throw new Error('INVALID_ATTESTATION_MODE');
   const guard = createSessionGuard({ cookieName: COOKIE_NAME, origin });
   const csrf = guard.csrf;
-  const options = { dbPath: dbPath ?? db.path, collections, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, origin, keysDir, attestationMode, demo };
+  const options = { modelsDir, dbPath: dbPath ?? db.path, collections, explicitCollections, ollamaModel, ollamaHost, allowRemoteOllama, origin, keysDir, attestationMode, demo };
   const router = createRouter();
-  const ollama = () => ({ ollamaModel, ollamaHost, allowRemoteOllama, fetchImpl });
+  // What meaning-based search can use right now: an Ollama model, or the built-in one when this database has it on.
+  const ollama = () => ({ ollamaModel, ollamaHost, allowRemoteOllama, fetchImpl, modelsDir, builtin: !demo && semanticMode(db, { ollamaModel, modelsDir }) === 'builtin' });
   const principal = async () => ownerPrincipal({ collections: explicitCollections ?? await discoverCollections(db) });
   // Only Overview and Trust use this separate owner-side audit principal.
   const historyPrincipal = async current => {

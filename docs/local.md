@@ -1,7 +1,8 @@
 # Local mode
 
-Run the memory on your own computer: one SQLite file, no Cloudflare account, no network. It uses the same ledger,
-versions, approval digests and MCP tools as the cloud service.
+Run the memory on your own computer: one SQLite file, no Cloudflare account, no network in use. It uses the same ledger,
+versions, approval digests and MCP tools as the cloud service. The one download is optional: the
+[built-in model](#search-by-meaning-with-the-built-in-model) for search by meaning.
 
 ```sh
 node bin/shared-memory.mjs --help
@@ -10,7 +11,8 @@ node bin/shared-memory.mjs --help
 Cloning does not put `shared-memory` on your `PATH`. Where this page writes `shared-memory <command>`, run
 `node bin/shared-memory.mjs <command>` from the clone. `--help` prints a short summary; `--help --all` prints every command and option.
 
-Needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ for `node:sqlite`. Zero runtime npm dependencies: local mode imports nothing outside Node and this repository.
+Needs Node 22.16+ (22.x), 23.11+ (23.x) or 24+ for `node:sqlite`. Zero runtime npm dependencies: local mode imports nothing outside Node and this repository, unless you switch on the
+built-in model, which adds three pinned runtime files (and two model files) that it downloads itself.
 
 Data lives in `~/.shared-memory-mcp/memory.db` (mode 0600, folder 0700). Use `--db PATH` or `SHARED_MEMORY_DB` for
 another file and `--collection NAME` (or comma-separated names like `--collection shared,project`, up to 8) for other collections (default `shared`). When `--collection` is omitted, `review`, `status`, `facts`, and `search` automatically discover every collection that already has facts or waiting proposals in the file. The eight-collection limit applies to explicit lists and assistant grants. Owner commands can discover more collections in the same file. Search lists exact IDs first, then interleaves matches by rank across collections.
@@ -274,7 +276,46 @@ advisory only.
 
 ## Search
 
-Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required. If strict word matching finds nothing, up to three results that match only some of the words are returned, marked as partial: check them before relying on them. `query_words` lists the question's content words and each partial result's `retrieval.matched_words` shows which it contains; ranking is unchanged. Word search does not handle paraphrases or other languages well; embeddings help with both.
+Out of the box, local search is exact ID plus word search (BM25) over the live facts, so `search_facts` defaults to `lexical` with no model required. If strict word matching finds nothing, up to three results that match only some of the words are returned, marked as partial: check them before relying on them. `query_words` lists the question's content words and each partial result's `retrieval.matched_words` shows which it contains; ranking is unchanged. Word search does not handle paraphrases or other languages well; embeddings help with both. There are two ways to get
+them: the built-in model, or your own Ollama.
+
+### Search by meaning with the built-in model
+
+One command, with no account, no Ollama and no npm packages:
+
+```sh
+node bin/shared-memory.mjs embeddings on        # asks first; --yes without a terminal
+node bin/shared-memory.mjs embeddings status
+node bin/shared-memory.mjs embeddings off       # --delete-files also removes the download
+```
+
+`on` downloads about 162 MB and keeps 142 MB in `models/` under `~/.shared-memory-mcp` (or `SHARED_MEMORY_HOME`):
+`onnxruntime-web` 1.31.1 (MIT) and `@huggingface/tokenizers` 0.3.0 (Apache-2.0) from `registry.npmjs.org`, and
+`paraphrase-multilingual-MiniLM-L12-v2` (Apache-2.0) from `huggingface.co` and the download servers it redirects to.
+Each file is pinned by size and SHA-256. It then indexes the approved facts. If the download fails, the setting does not
+change. The network is used only during `on`, and the model sends your facts nowhere. (Assistants that read facts still pass them
+to their own provider, as with any search.)
+
+The setting belongs to one database. A server that is already running reads it at its next search, so connected
+assistants need no new configuration. Search is then hybrid (words and meaning, minimum similarity 0.35), in
+`search_facts`, `search`, `context --topic` and Memory Studio. Session hooks and `context` without a topic never start
+the model. If the files are missing or damaged, search uses words, and `status` and Studio Settings say so.
+
+Measured on a fictional corpus of 180 questions, through hybrid search at the 0.35 threshold: recall@3 rose from 0.762
+(words only) to 0.945. That is one small corpus, not a promise for your facts.
+
+Limits:
+
+- Abstention remains weak: of 52 questions that have no answer, 3 returned nothing. Read results as candidates.
+- Some paraphrases stay under the threshold and are not found.
+- The model runs in a separate process that uses about 900 MB of memory and is stopped after a minute without requests.
+  The first search after a pause is about 1–1.5 s slower. Each connected assistant runs its own `serve`, so several can
+  use that memory at the same time.
+- Only the first 128 tokens of each window of about 320 characters are read.
+- While `--ollama` or `SHARED_MEMORY_OLLAMA_MODEL` is set, Ollama is used instead. Switching between the two indexes the
+  facts again.
+
+### Search by meaning with Ollama
 
 If you run [Ollama](https://ollama.com) locally, you can opt into local semantic and hybrid (RRF) search with zero npm dependencies:
 
@@ -323,7 +364,9 @@ Start in two minutes with SQLite, then move your approved history to your own Cl
 
 ## Where it is tested
 
-`test/memory/local-runtime.test.mjs`, `test/memory/local-tools.test.mjs`, `test/memory/local-web-review.test.mjs`, and `test/memory/local-ollama.test.mjs`: the approval flow through the MCP boundary (including resources and prompts over the official stdio client), multi-collection configuration and auto-discovery, 7-day local proposal TTL, owner `set`/`history`, `$EDITOR` multi-line edits, ephemeral `127.0.0.1` web review with CSRF/Origin/CSP protections, optional Ollama hybrid retrieval and offline degradation with real precomputed fixture vectors over mocked HTTP, file permissions, terminal refusal, and concurrent stdio writers. `test/memory/init.test.mjs` covers the cloud configuration generator, including a path-traversal case it caught in its own first version.
+`test/memory/local-runtime.test.mjs`, `test/memory/local-tools.test.mjs`, `test/memory/local-web-review.test.mjs`, and `test/memory/local-ollama.test.mjs`: the approval flow through the MCP boundary (including resources and prompts over the official stdio client), multi-collection configuration and auto-discovery, 7-day local proposal TTL, owner `set`/`history`, `$EDITOR` multi-line edits, ephemeral `127.0.0.1` web review with CSRF/Origin/CSP protections, optional Ollama hybrid retrieval and offline degradation with real precomputed fixture vectors over mocked HTTP, the
+built-in model's download, process and fallback with fictional files and a fake model process (`test/memory/embeddings-*.test.mjs`;
+one test runs the real model only when `SHARED_MEMORY_TEST_MODEL_DIR` is set), file permissions, terminal refusal, and concurrent stdio writers. `test/memory/init.test.mjs` covers the cloud configuration generator, including a path-traversal case it caught in its own first version.
 
 Checked with the official MCP SDK client over stdio. See [verification](verification.md) for what has and has not been
 tried with real assistants.

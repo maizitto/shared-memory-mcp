@@ -82,6 +82,25 @@ that this project prevents prompt injection or that each target app will follow
 the guidance. MCP hosts have their own security responsibilities; see the
 [MCP tools security considerations](https://modelcontextprotocol.io/specification/2025-06-18/server/tools#security-considerations).
 
+## Built-in embedding model (local mode, off by default)
+
+`shared-memory embeddings on` downloads, over HTTPS only and after you confirm:
+
+| File kept | From | SHA-256 |
+| --- | --- | --- |
+| `ort.wasm.bundle.min.mjs` | `onnxruntime-web` 1.31.1, registry.npmjs.org | `51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd` |
+| `ort-wasm-simd-threaded.wasm` | same package | `4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d` |
+| `tokenizers.min.mjs` | `@huggingface/tokenizers` 0.3.0, registry.npmjs.org | `4878884d45fb48400e0cdb3c9ba1af906ea737260c7beda874aaae3b3490edd6` |
+| `model.onnx` | `paraphrase-multilingual-MiniLM-L12-v2` at revision `e8f8c211`, huggingface.co | `783fea82d71a58179b830a4dbd2d58447e640609e98eedf9ffa12622d375a672` |
+| `tokenizer.json` | same revision | `2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8` |
+
+The two package archives are pinned by SHA-256 as well. The `.mjs` and `.wasm` files are third-party code that runs
+on your computer with your user's rights. All five hashes are checked again each time the model process starts, before
+any of it runs. That check is against damage and tampered downloads, not against a program running as you, which can
+change this package itself. The process receives fact and query text over a local channel, gets an empty environment,
+has `fetch` disabled, and writes nothing to disk. Disabling `fetch` is not an operating-system sandbox. No network
+request is made after the download.
+
 ## Data handling
 
 Memory text, proposals, lexical terms, vectors and exports can be sensitive.

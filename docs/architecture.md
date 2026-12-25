@@ -24,6 +24,11 @@ instead uses precomputed `paraphrase-multilingual-MiniLM-L12-v2` vectors with
 vectors are not BGE-M3 outputs. The fictional Italian semantic texts are kept
 unchanged alongside their committed embeddings.
 
+Local mode has its own optional path, with vectors in the SQLite file: an Ollama model, or a built-in copy of
+`paraphrase-multilingual-MiniLM-L12-v2` that `shared-memory embeddings on` downloads and that runs in a child process
+on this computer (see [local mode](local.md#search-by-meaning-with-the-built-in-model)). Without either, local search
+uses exact IDs and words.
+
 ## Writes
 
 1. The authentication adapter fixes the owner and collection grants.

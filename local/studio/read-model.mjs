@@ -20,7 +20,9 @@ import { attestationCounts, runDoctor, resolveSince } from '../living.mjs';
 import { applyAttestation, captureLocalReadFence, createLocalContext, handleLine, matchesVerifiedPayload, resolveLocalAttestationMode } from '../runtime.mjs';
 import { parseMarkdown, toMarkdown } from '../markdown.mjs';
 import { clientConfig, CLIENTS } from '../config.mjs';
-import { DEFAULT_COLLECTION } from '../db.mjs';
+import { DEFAULT_COLLECTION, defaultDatabasePath } from '../db.mjs';
+import { embeddingsEnabled } from '../embeddings/resolve.mjs';
+import { verifyFiles } from '../embeddings/install.mjs';
 import { instructionsText } from '../instructions.mjs';
 import { validateOllamaHost } from '../ollama.mjs';
 import { listLocalKeys, verifyLocalDatabase } from '../keys.mjs';
@@ -32,8 +34,9 @@ export const MAX_LIBRARY_LIST = 50;
 export const OVERVIEW_VERIFY_HISTORY_LIMIT = 2000;
 const DEFAULT_COLLECTION_FIRST = (a, b) => a === 'shared' ? -1 : b === 'shared' ? 1 : a.localeCompare(b);
 
-const ollamaOptions = o => ({ ollamaModel: o?.ollamaModel || undefined, ollamaHost: o?.ollamaHost, allowRemoteOllama: Boolean(o?.allowRemoteOllama), fetchImpl: o?.fetchImpl });
-const ollamaConfigured = o => Boolean(o?.ollamaModel);
+const ollamaOptions = o => ({ builtin: Boolean(o?.builtin), modelsDir: o?.modelsDir, ollamaModel: o?.ollamaModel || undefined, ollamaHost: o?.ollamaHost, allowRemoteOllama: Boolean(o?.allowRemoteOllama), fetchImpl: o?.fetchImpl });
+/** Meaning-based search is available: an Ollama model, or the built-in one. */
+const ollamaConfigured = o => Boolean(o?.ollamaModel || o?.builtin);
 
 /** Integer query parameter in [min, max]; undefined/'' -> fallback. Anything else is INVALID_INPUT naming the field. */
 export function intParam(raw, { name, fallback, min, max }) {
@@ -240,7 +243,7 @@ export async function libraryList(db, principal, { collection, query, mode, limi
   const configured = ollamaConfigured(ollama);
   const modes = configured ? ['lexical', 'hybrid'] : ['lexical'];
   if (mode !== undefined && mode !== '' && !['lexical', 'hybrid'].includes(mode)) throw new StudioError('INVALID_INPUT', { field: 'mode' });
-  const chosen = mode && modes.includes(mode) ? mode : configured ? 'hybrid' : 'lexical';
+  let chosen = mode && modes.includes(mode) ? mode : configured ? 'hybrid' : 'lexical';
   if (!text) {
     const facts = [];
     let hasMore = false;
@@ -252,9 +255,17 @@ export async function libraryList(db, principal, { collection, query, mode, limi
     return { facts, degraded: false, has_more: hasMore, modes, mode: chosen, query: '' };
   }
   if (text.length < 2 || text.length > 500) throw new StudioError('INVALID_QUERY', { field: 'q' });
+  // An ID found in one collection must not start the built-in model just because another does not have it.
+  if (chosen === 'hybrid' && ollama?.builtin) {
+    for (const col of cols) {
+      try { await getFact(db, principal, { collection: col, id: text }); chosen = 'lexical'; break; }
+      catch (error) { if (!(error instanceof MemoryError)) throw error; }
+    }
+  }
   let degraded = false, base;
   try { base = createLocalContext(db, { collections: cols, ...ollamaOptions(chosen === 'hybrid' ? ollama : undefined) }); }
   catch { degraded = true; base = createLocalContext(db, { collections: cols }); }
+  base.refreshEmbeddings?.();
   const hits = [];
   for (const col of cols) {
     const res = await searchFacts(db, principal, { collection: col, query: text, mode: base.embedding?.fingerprint ? chosen : 'lexical', limit: 10 }, base);
@@ -497,6 +508,7 @@ export async function contextModel(db, principal, { collection, topic = '', budg
   let base, degradedConfig = false;
   try { base = createLocalContext(db, { collections: [col], ...ollamaOptions(ollama), ...attestation }); }
   catch { degradedConfig = true; base = createLocalContext(db, { collections: [col], ...attestation }); }
+  if (text) base.refreshEmbeddings?.();
   const result = await buildMemoryContext({ ...base, principal }, { collection: col, topic: text, budget: parsed });
   return { ...result, collection: col, topic: text, budget: parsed ?? null, degraded_config: degradedConfig };
 }
@@ -504,6 +516,7 @@ export async function contextModel(db, principal, { collection, topic = '', budg
 /** Never surface the endpoint or validation error on this page. Other Studio views have separate policies. */
 export function inspectorHybridStatus(ollama) {
   if (!ollamaConfigured(ollama)) return 'not_configured';
+  if (!ollama.ollamaModel) return 'available';
   try { validateOllamaHost(ollama.ollamaHost, { allowRemote: false }); return 'available'; }
   catch { return 'loopback_required'; }
 }
@@ -525,7 +538,7 @@ function inspectorRuntimeContext(db, principal, col, { mode, ollama, attestation
   const attestation = attestationMode ? { attestationMode } : {};
   // Hybrid Inspector reads existing vectors only; automatic index maintenance
   // writes via this same SQLite handle and is not part of a read-only inspection.
-  const base = { collections: [col], refreshVectorsOnQuery: false, ...attestation };
+  const base = { collections: [col], refreshVectorsOnQuery: false, builtin: false, ...attestation };
   let context, degradedConfig = false;
   if (mode === 'hybrid') {
     try { context = createLocalContext(db, { ...base, ...ollamaOptions(ollama), allowRemoteOllama: false }); }
@@ -781,7 +794,10 @@ export async function settingsModel(db, principal, options = {}) {
   if (await hasAttestation(db)) {
     try { keys = await listLocalKeys(db, { keysDir: options.keysDir, owner: principal.owner_id }); } catch { keys = []; }
   }
-  return { database: db.path ?? ':memory:', collections: cols, node: process.version, keys, clientConfig: setup.clientConfig, instructions: setup.instructions,
+  // The models folder is only read when this database has the built-in model on.
+  const enabled = embeddingsEnabled(db);
+  const embeddings = { enabled, files: enabled ? await verifyFiles(options.modelsDir) : null, defaultDatabase: db.path === defaultDatabasePath() };
+  return { database: db.path ?? ':memory:', collections: cols, node: process.version, keys, clientConfig: setup.clientConfig, instructions: setup.instructions, embeddings,
     ollama: { configured: Boolean(options.ollamaModel), model: options.ollamaModel ?? null, host: options.ollamaHost ?? null, allowRemote: Boolean(options.allowRemoteOllama), loopback } };
 }
 

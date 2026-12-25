@@ -173,7 +173,9 @@ export function changesText(results) {
 }
 
 export async function runContext(db, principal, collection, { topic = '', budget = DEFAULT_BUDGET_TOKENS, workspaceDir, ...options } = {}) {
-  const ctx = { ...createLocalContext(db, { collections: [collection], ...options }), principal };
+  const local = createLocalContext(db, { collections: [collection], ...options });
+  if (topic) local.refreshEmbeddings?.();
+  const ctx = { ...local, principal };
   if (workspaceDir === undefined) return buildMemoryContext(ctx, { collection, topic, budget });
   // Warnings count against the same budget: find the largest fact budget whose text plus warnings still fits.
   const attempt = async target => {

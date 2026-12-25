@@ -46,7 +46,7 @@ export const RUNTIME_FILES = [
   'local/auto-evidence.mjs', 'local/config.mjs', 'local/db.mjs', 'local/external-signer.mjs', 'local/git-ledger.mjs', 'local/import.mjs',
   'local/instructions.mjs', 'local/keys.mjs', 'local/living.mjs',
   'local/markdown.mjs', 'local/ollama.mjs', 'local/review.mjs', 'local/runtime.mjs', 'local/status.mjs',
-  'local/stdio.mjs', 'local/sync.mjs', 'local/signing-trace.mjs', 'local/proposal-outcomes.mjs', 'local/in-chat.mjs', 'local/signer-session.mjs', 'local/sign-now.mjs', 'local/presence-signer.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
+  'local/stdio.mjs', 'local/sync.mjs', 'local/signing-trace.mjs', 'local/proposal-outcomes.mjs', 'local/in-chat.mjs', 'local/embeddings/child.mjs', 'local/embeddings/command.mjs', 'local/embeddings/install.mjs', 'local/embeddings/manifest.mjs', 'local/embeddings/provider.mjs', 'local/embeddings/resolve.mjs', 'local/signer-session.mjs', 'local/sign-now.mjs', 'local/presence-signer.mjs', 'local/usage.mjs', 'local/witnesses.mjs', 'local/studio-server.mjs', 'local/web-review.mjs', 'local/web-security.mjs',
   'local/studio/actions.mjs', 'local/studio/components.mjs', 'local/studio/errors.mjs', 'local/studio/http.mjs',
   'local/studio/layout.mjs', 'local/studio/read-model.mjs', 'local/studio/router.mjs',
   'local/preview.mjs', 'local/preview-service.mjs', 'local/studio/preview-jobs.mjs', 'local/studio/preview-view.mjs',

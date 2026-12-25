@@ -4,6 +4,7 @@ import { defaultDatabasePath, defaultKeysDir, openLocalDb } from './db.mjs';
 import { openAnchorRuntime } from './anchor-operator.mjs';
 import { createLocalContext, hasConfiguredAttestation, resolveLocalAttestationMode } from './runtime.mjs';
 import { createInChat } from './in-chat.mjs';
+import { closeSharedProviders } from './embeddings/resolve.mjs';
 
 function anchorPathProblem(error) {
   if (error?.code === 'ANCHOR_PLATFORM_UNSUPPORTED') {
@@ -72,5 +73,8 @@ export async function serveStdio({ databasePath = defaultDatabasePath(), keysDir
     await new Promise(resolve => lines.on('close', resolve));
     inChat.end();
     await inChat.drain(() => queue);
-  } finally { db.close(); }
+  } finally {
+    await closeSharedProviders();
+    db.close();
+  }
 }

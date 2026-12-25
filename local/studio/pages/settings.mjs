@@ -1,4 +1,4 @@
-/** Settings: collections, local configuration (read-only), optional Ollama check and reindex. Nothing is saved to disk. */
+/** Settings: collections, local configuration (read-only), search by meaning (built-in model or Ollama). No setting is changed here. */
 import { esc, englishText, hidden, text, link, pill, metaList, tableWrap, emptyState, copyBlock } from '../components.mjs';
 import { noticeFrom, noticeUrl } from '../layout.mjs';
 import { redirect } from '../http.mjs';
@@ -12,7 +12,7 @@ export function mount(router, deps) {
     const t = tr(deps.language);
     const principal = await deps.principal();
     const o = deps.options;
-    const m = await deps.readModel.settingsModel(deps.db, principal, { dbPath: o.dbPath, explicitCollections: o.explicitCollections, ollamaModel: o.ollamaModel, ollamaHost: o.ollamaHost, allowRemoteOllama: o.allowRemoteOllama, keysDir: o.keysDir ?? deps.keysDir });
+    const m = await deps.readModel.settingsModel(deps.db, principal, { dbPath: o.dbPath, explicitCollections: o.explicitCollections, ollamaModel: o.ollamaModel, ollamaHost: o.ollamaHost, allowRemoteOllama: o.allowRemoteOllama, keysDir: o.keysDir ?? deps.keysDir, modelsDir: o.modelsDir });
     const overview = await deps.readModel.collectionsModel(deps.db, principal, {});
     const collections = `<section class="panel" aria-labelledby="col-h"><h2 id="col-h">${t('Collections', 'Collezioni')}</h2>
       ${overview.length ? tableWrap([t('Collection', 'Collezione'), t('Facts', 'Fatti'), t('Waiting', 'In attesa')], overview.map(c => `<tr><th scope="row">${text(c.name)}</th><td>${c.facts} ${t('of', 'su')} ${c.capacity}</td><td>${c.pending}</td></tr>`)) : emptyState(t('No collections', 'Nessuna collezione'))}
@@ -36,13 +36,28 @@ export function mount(router, deps) {
         <form method="post" action="/settings/ollama/reindex">${hidden({ csrf: deps.csrf })}<button class="button button-outline">${t('Rebuild embeddings', 'Ricostruisci gli embedding')}</button></form></div>`
 
         : `<p>${t('Not configured. Start Studio with', 'Non configurato. Avvia Studio con')} <span class="mono">--ollama &lt;model&gt;</span> (${t('and', 'e')} <span class="mono">--ollama-host</span>) ${t('to enable hybrid search. Facts and lexical search do not need it.', 'per abilitare la ricerca ibrida. Fatti e ricerca lessicale non ne hanno bisogno.')}</p>`}</section>`;
+    const em = m.embeddings;
+    const command = `shared-memory embeddings on${em.defaultDatabase ? '' : ` --db '${m.database.replaceAll("'", `'\\''`)}'`}`;
+    const emState = !em.enabled ? pill(t('off', 'spento')) : em.files === 'ready' ? pill(t('on', 'attivo'), 'current') : pill(t('files missing or invalid', 'file mancanti o non validi'), 'pending');
+    const builtin = o.demo ? '' : `<section class="panel" aria-labelledby="em-h"><h2 id="em-h">${t('Search by meaning (built-in model)', 'Ricerca per significato (modello integrato)')}</h2>
+      ${metaList([[t('State', 'Stato'), emState]])}
+      <p class="muted small">${t('A model that runs on this computer: no account and no Ollama. It sends your facts nowhere.', 'Un modello che gira su questo computer: senza account e senza Ollama. Non invia i tuoi fatti da nessuna parte.')}${ol.configured ? ` ${t('While an Ollama model is configured, Ollama is used instead.', 'Finché è configurato un modello Ollama, si usa Ollama.')}` : ''}</p>
+      ${em.enabled && em.files === 'ready'
+        ? (ol.configured ? '' : `<div class="actions"><form method="post" action="/settings/embeddings/reindex">${hidden({ csrf: deps.csrf })}<button class="button button-outline">${t('Rebuild embeddings', 'Ricostruisci gli embedding')}</button></form></div>`)
+        : `<p>${em.enabled ? t('Search uses words and exact IDs until the files are restored. Run this in a terminal:', 'La ricerca usa parole e ID esatti finché i file non vengono ripristinati. Esegui in un terminale:') : t('To switch it on, run this in a terminal. It downloads about 162 MB and asks first:', 'Per attivarlo, esegui in un terminale. Scarica circa 162 MB e prima chiede conferma:')} <span class="mono">${text(command)}</span></p>`}</section>`;
     const transfer = `<section class="panel" aria-labelledby="tr-h"><h2 id="tr-h">${t('Import and export', 'Importa ed esporta')}</h2>
       <p>${t('Import a Markdown file as proposals you review, or export a collection.', 'Importa un file Markdown come proposte da rivedere, oppure esporta una collezione.')}</p><div class="actions">${link('/settings/import', t('Import and export', 'Importa ed esporta'))}</div></section>`;
     return deps.render({ title: t('Settings', 'Impostazioni'), section: 'settings', index: t('(04) Settings', '(04) Impostazioni'), heading: t('Settings', 'Impostazioni'),
-      description: t('<span class="marker">Your local setup.</span> Collections, how assistants connect, optional Ollama, import and export.', '<span class="marker">La tua configurazione locale.</span> Collezioni, collegamento degli assistenti, Ollama facoltativo, importazione ed esportazione.'), body: `${collections}${config}${keys}${ollama}${transfer}`, notice: notice ?? noticeFrom(url.searchParams, deps.language), error }, { status });
+      description: t('<span class="marker">Your local setup.</span> Collections, how assistants connect, search by meaning, import and export.', '<span class="marker">La tua configurazione locale.</span> Collezioni, collegamento degli assistenti, ricerca per significato, importazione ed esportazione.'), body: `${collections}${config}${keys}${builtin}${ollama}${transfer}`, notice: notice ?? noticeFrom(url.searchParams, deps.language), error }, { status });
   }
 
   router.get('/settings', async ({ url }) => page({ url }));
+
+  router.post('/settings/embeddings/reindex', async ({ url }) => {
+    const principal = await deps.principal();
+    const result = await deps.actions.reindexBuiltin(deps.db, principal, { ...deps.ollama(), collections: [...principal.collections] });
+    return result.ok ? redirect(noticeUrl('/settings', 'reindexed', result)) : page({ url, error: deps.errors.resultError(result, deps.language), status: result.status });
+  });
 
   router.post('/settings/ollama/check', async ({ url }) => {
     const result = await deps.actions.probeOllama(deps.db, await deps.principal(), deps.ollama());

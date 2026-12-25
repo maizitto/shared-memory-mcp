@@ -1,0 +1,55 @@
+/**
+ * The one place that decides which embeddings local search uses. An explicit Ollama model wins; otherwise the
+ * database setting switches on the built-in model; otherwise, or when its files are not there, search uses words.
+ */
+import { LOCAL_OWNER } from '../db.mjs';
+import { filesPresent } from './install.mjs';
+import { MANIFEST, defaultModelsDir } from './manifest.mjs';
+import { builtinEmbeddingProvider } from './provider.mjs';
+
+const SETTING = 'embeddings';
+
+export function embeddingsEnabled(db, owner = LOCAL_OWNER) {
+  try { return db.raw.prepare('SELECT value FROM memory_local_settings WHERE owner_id=? AND key=?').get(owner, SETTING)?.value === 'on'; }
+  catch { return false; }
+}
+
+export async function setEmbeddings(db, on, owner = LOCAL_OWNER, now = Date.now()) {
+  await db.prepare(`INSERT INTO memory_local_settings(owner_id,key,value,updated_at_ms) VALUES(?,?,?,?)
+    ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value, updated_at_ms=excluded.updated_at_ms`)
+    .bind(owner, SETTING, on ? 'on' : 'off', now).run();
+}
+
+/**
+ * 'ollama', 'builtin', 'unavailable' (switched on, files not there) or 'off'.
+ * `builtin: false` rules the built-in model out; the models folder is only looked at when the setting is on.
+ */
+export function semanticMode(db, { ollamaModel, builtin, modelsDir } = {}) {
+  if (ollamaModel) return 'ollama';
+  // An explicit empty model (--ollama '') means no embeddings at all.
+  if (ollamaModel === '' || builtin === false || !embeddingsEnabled(db)) return 'off';
+  return filesPresent(modelsDir ?? defaultModelsDir()) ? 'builtin' : 'unavailable';
+}
+
+// One model process per folder and per program, however many contexts ask.
+const providers = new Map();
+
+export function sharedProvider(modelsDir = defaultModelsDir()) {
+  let provider = providers.get(modelsDir);
+  if (!provider) providers.set(modelsDir, provider = builtinEmbeddingProvider({ modelsDir }));
+  return provider;
+}
+
+export async function closeSharedProviders() {
+  const open = [...providers.values()];
+  providers.clear();
+  await Promise.all(open.map(provider => provider.close()));
+}
+
+/** Switch off and drop the built-in vectors; lexical search then reports nothing as waiting to be indexed. */
+export async function disableEmbeddings(db, manifest = MANIFEST) {
+  await setEmbeddings(db, false);
+  const removed = await db.prepare('DELETE FROM local_memory_vectors WHERE embedding_version=?').bind(manifest.fingerprint).run();
+  await db.prepare('UPDATE memory_facts SET indexed_fingerprint=NULL WHERE indexed_fingerprint=?').bind(manifest.fingerprint).run();
+  return removed.meta.changes;
+}

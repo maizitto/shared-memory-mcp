@@ -18,6 +18,7 @@ import { importMarkdown } from '../import.mjs';
 import { parseMarkdown } from '../markdown.mjs';
 import { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings, validateOllamaHost, DEFAULT_OLLAMA_HOST } from '../ollama.mjs';
 import { safeEq } from '../web-security.mjs';
+import { semanticMode, sharedProvider } from '../embeddings/resolve.mjs';
 import { StudioError, failure } from './errors.mjs';
 import { lineDiff } from './read-model.mjs';
 
@@ -458,15 +459,25 @@ export const reindexOllama = guarded(undefined, async (db, principal, options = 
   let embedding;
   try { embedding = ollamaEmbeddingProvider({ model, host, allowRemote: Boolean(options.allowRemoteOllama), fetchImpl: options.fetchImpl }); }
   catch { throw new StudioError('OLLAMA_INVALID'); }
+  return rebuild(db, principal, options, embedding, 'OLLAMA_UNAVAILABLE');
+});
+
+/** The same rebuild with the built-in model, when this database has it on. */
+export const reindexBuiltin = guarded(undefined, async (db, principal, options = {}) => {
+  if (semanticMode(db, { modelsDir: options.modelsDir }) !== 'builtin') throw new StudioError('EMBEDDINGS_UNAVAILABLE');
+  return rebuild(db, principal, options, sharedProvider(options.modelsDir), 'EMBEDDINGS_UNAVAILABLE');
+});
+
+async function rebuild(db, principal, options, embedding, failure) {
   const vectors = sqliteVectorStore(db);
   let indexed = 0;
   for (const collection of options.collections ?? principal.collections) {
     authorize(principal, collection, 'memory:read');
     let res;
     try { res = await syncLocalEmbeddings(db, { embedding, vectors, owner_id: principal.owner_id, collections: [collection], force: true }); }
-    catch { throw new StudioError('OLLAMA_UNAVAILABLE'); }
+    catch { throw new StudioError(failure); }
     indexed += res.indexed;
-    if (res.status !== 'ok') throw new StudioError('OLLAMA_UNAVAILABLE');
+    if (res.status !== 'ok') throw new StudioError(failure);
   }
   return { ok: true, indexed };
-});
+}

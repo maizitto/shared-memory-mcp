@@ -6,6 +6,10 @@ For [local mode](local.md) (stdio, no account) run `npx -y github:maizitto/share
 load approved notes when a session starts. Codex skips a new or changed hook, with no visible warning, until you
 review it with `/hooks`.
 
+Local search is by words. For search by meaning, `embeddings on` downloads a
+[model that runs on your computer](local.md#search-by-meaning-with-the-built-in-model); the client configuration does not
+change, and a running server uses it from its next search.
+
 Local [in-chat review](local.md#in-chat-review) dialogs were tried interactively in Claude Code 2.1.358 only.
 Antigravity CLI 1.6.4 declares support and answered "cancel" in print mode; its interactive dialog was not tested.
 Codex dialogs and desktop apps were not tested. See [verification](verification.md). The rest of this page is about

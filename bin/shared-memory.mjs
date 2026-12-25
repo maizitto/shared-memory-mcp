@@ -71,7 +71,7 @@ const CLI_OPTIONS = {
   'public-key': { type: 'string' }, fingerprint: { type: 'string' }, checkpoint: { type: 'string' }, 'anchor-seq': { type: 'string' }, 'anchor-hash': { type: 'string' },
   'trusted-key': { type: 'string' }, approve: { type: 'boolean' }, manifest: { type: 'string' }, target: { type: 'string' },
   'revocation-manifest': { type: 'string' }, 'revocation-trusted-key': { type: 'string' }, 'revocation-fingerprint': { type: 'string' }, 'allow-unverified-revocations': { type: 'boolean' },
-  preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' }, demo: { type: 'boolean' },
+  'delete-files': { type: 'boolean' }, preview: { type: 'boolean' }, 'review-digest': { type: 'string' }, 'no-anchors': { type: 'boolean' }, demo: { type: 'boolean' },
   'request-id': { type: 'string' }, proposal: { type: 'string' }, 'proposal-id': { type: 'string' }, fact: { type: 'string' }, version: { type: 'string' },
   unsigned: { type: 'boolean' }, 'allow-env-passphrase': { type: 'boolean' },
   all: { type: 'boolean' }, json: { type: 'boolean' }, since: { type: 'string' }, cursor: { type: 'string' }, topic: { type: 'string' }, budget: { type: 'string' }, hook: { type: 'string' }, limit: { type: 'string' }, 'stale-days': { type: 'string' }, 'expiring-days': { type: 'string' }, workspace: { type: 'string' }, usage: { type: 'boolean' }, 'unused-days': { type: 'string' }, at: { type: 'string' }, 'recorded-at': { type: 'string' }, id: { type: 'string' }, layers: { type: 'string' }, in: { type: 'string' }, web: { type: 'boolean' }, 'keys-dir': { type: 'string' }, label: { type: 'string' }, strict: { type: 'boolean' }, attestation: { type: 'string' }, 'no-passphrase': { type: 'boolean' }, 'no-open': { type: 'boolean' }, 'session-idle-minutes': { type: 'string' }, help: { type: 'boolean', short: 'h' },
@@ -211,6 +211,7 @@ const { instructionsText, OWNER_ONLY_RULE } = await import('../local/instruction
 const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
+const { semanticMode, sharedProvider, closeSharedProviders } = await import('../local/embeddings/resolve.mjs');
 const { ollamaEmbeddingProvider, sqliteVectorStore, syncLocalEmbeddings } = await import('../local/ollama.mjs');
 const { runDoctor, doctorText, runChanges, changesText, runContext } = await import('../local/living.mjs');
 const { parseBudget } = await import('../src/memory/context.mjs');
@@ -249,6 +250,7 @@ Commands
   history <id>         Show every saved version of a fact
   context [--topic <t>] [--budget N] [--workspace <dir>]  Print a memory block for an assistant
   export [--format markdown|json] [--out FILE]
+  embeddings on|off|status  Meaning-based search with a model on this computer
   status               Where the data is and how much there is
   self-test [--json]   Local preflight in memory; never opens your data
   doctor [--json] [--workspace <dir>] [--usage] [--unused-days <n>]  Read-only health check
@@ -285,8 +287,14 @@ Commands
                        Turn a markdown file into proposals to review (nothing is saved yet); with --workspace,
                        attach file_exists evidence from lockfiles and backticked files that exist there
   facts                List approved facts
-  search <query>       Find approved facts by ID or words (hybrid semantic + BM25 with --ollama)
-  reindex              Build or refresh local vector embeddings via Ollama
+  search <query>       Find approved facts by ID or words (also by meaning with "embeddings on" or --ollama)
+  reindex              Build or refresh local vector embeddings (built-in model, or Ollama with --ollama)
+  embeddings on [--yes]
+                       Meaning-based search with a model on this computer: downloads about 162 MB once (asks first;
+                       --yes without a terminal), then indexes approved facts. Needs no account, Ollama or npm package
+  embeddings off [--delete-files]
+                       Switch it off and remove its vectors; --delete-files also removes the downloaded model
+  embeddings status    Setting, state of the model files and number of vectors
   export [--format markdown|json] [--out FILE]
   status               Where the data is and how much there is
   self-test [--json]   Local preflight with a temporary in-memory fixture: Node version, SQLite, local MCP
@@ -350,6 +358,7 @@ Options
   --ollama <model>     Local Ollama embedding model for hybrid search / reindex (loopback by default)
   --ollama-host <url>  Ollama base URL (default http://127.0.0.1:11434)
   --allow-remote-ollama Allow non-loopback Ollama host URL
+                       (--ollama, or SHARED_MEMORY_OLLAMA_MODEL, takes precedence over "embeddings on")
   --stale-days <n>     doctor: facts unconfirmed for n days are possibly stale (default 180)
   --expiring-days <n>  doctor: expiring within n days (default 14)
   --workspace <dir>    doctor / verify-evidence: local workspace folder for witness evaluation (default current directory)
@@ -438,6 +447,10 @@ if (values.unsigned && (values.web || !['review', 'set', 'confirm', 'purge'].inc
 }
 if (values['in-chat'] !== undefined && (command !== 'review' || rest.length || !['on', 'off'].includes(values['in-chat']) || values.all || values.web || values.unsigned)) {
   console.error('Usage: shared-memory review --in-chat on|off (not combined with --all, --web or --unsigned)');
+  process.exit(2);
+}
+if (values['delete-files'] && !(command === 'embeddings' && rest[0] === 'off')) {
+  console.error('--delete-files is only accepted by embeddings off');
   process.exit(2);
 }
 if (values['no-anchors'] && command !== 'serve') {
@@ -952,18 +965,23 @@ async function search(terms) {
     const { searchFacts } = await import('../src/memory/indexer.mjs');
     const cols = explicitCollections ?? await discoverCollections(db);
     const active = owner(cols);
-    const useOllama = Boolean(ollamaModel);
-    const embedding = useOllama
+    let mode = semanticMode(db, { ollamaModel });
+    if (mode === 'unavailable') console.error(MODEL_MISSING);
+    // An ID found in one collection must not start the built-in model just because another does not have it.
+    if (mode === 'builtin' && await hasFact(db, active, cols, query)) mode = 'off';
+    const semantic = mode === 'ollama' || mode === 'builtin';
+    const embedding = mode === 'ollama'
       ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama })
+      : mode === 'builtin' ? sharedProvider()
       : { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } };
-    const vectors = useOllama ? sqliteVectorStore(db, { embedding }) : undefined;
+    const vectors = semantic ? sqliteVectorStore(db, { embedding }) : undefined;
     const hits = [], partialHits = [];
     let degraded = false;
     for (const col of cols) {
-      const res = await searchFacts(db, active, { collection: col, query, mode: useOllama ? 'hybrid' : 'lexical', limit: 10 }, {
-        defaultSearchMode: useOllama ? 'hybrid' : 'lexical',
-        minSimilarity: useOllama ? 0.35 : 0,
-        semanticCollections: useOllama ? cols : undefined,
+      const res = await searchFacts(db, active, { collection: col, query, mode: semantic ? 'hybrid' : 'lexical', limit: 10 }, {
+        defaultSearchMode: semantic ? 'hybrid' : 'lexical',
+        minSimilarity: semantic ? 0.35 : 0,
+        semanticCollections: semantic ? cols : undefined,
         lexicalIndex: false,
         embedding,
         vectors,
@@ -1002,11 +1020,47 @@ async function search(terms) {
   } finally { db.close(); }
 }
 
+const MODEL_MISSING = 'The built-in model is on, but its files are missing or invalid: search uses words. Run "shared-memory embeddings on".';
+
+async function hasFact(db, principal, cols, id) {
+  for (const collection of cols) {
+    try { await getFact(db, principal, { collection, id }); return true; }
+    catch (error) { if (!(error instanceof MemoryError)) throw error; }
+  }
+  return false;
+}
+
+async function embeddings(args) {
+  if (args.length !== 1 || !['on', 'off', 'status'].includes(args[0])) {
+    console.error('Usage: shared-memory embeddings on [--yes] | off [--delete-files] | status');
+    process.exit(2);
+  }
+  const { embeddingsCommand } = await import('../local/embeddings/command.mjs');
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  let open = false;
+  const progress = text => {
+    if (process.stderr.isTTY) process.stderr.write(text === null ? (open ? '\n' : '') : `\r\x1b[K${text}`);
+    else if (text !== null) console.error(text);
+    open = text !== null;
+  };
+  const confirm = async question => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try { return ['y', 'yes'].includes(await askOrCancel(rl, question)); }
+    finally { rl.close(); }
+  };
+  process.exitCode = await embeddingsCommand(args[0], { databasePath, collections: explicitCollections, yes: Boolean(values.yes), deleteFiles: Boolean(values['delete-files']),
+    ollamaModel, progress, confirm: tty ? confirm : null, out: text => console.log(text), err: text => console.error(text) });
+}
+
 async function reindex() {
-  if (!ollamaModel) { console.error('Usage: shared-memory reindex --ollama <model>'); process.exit(2); }
-  const embedding = ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama });
   const db = await openLocalDb(databasePath);
   try {
+    const mode = semanticMode(db, { ollamaModel });
+    if (mode === 'unavailable') { console.error(MODEL_MISSING); process.exitCode = 1; return; }
+    if (mode === 'off') { console.error('Usage: shared-memory reindex --ollama <model> (or switch on the built-in model first: shared-memory embeddings on)'); process.exitCode = 2; return; }
+    const embedding = mode === 'ollama'
+      ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama })
+      : sharedProvider();
     const cols = explicitCollections ?? await discoverCollections(db);
     const vectors = sqliteVectorStore(db);
     let indexed = 0;
@@ -1222,8 +1276,7 @@ async function context() {
     let cols = explicitCollections ?? await discoverCollections(db);
     if (!values.topic && !cols.length) cols = [DEFAULT_COLLECTION];
     if (cols.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
-    const useOllama = Boolean(ollamaModel);
-    const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, workspaceDir: values.workspace, ollamaModel: useOllama ? ollamaModel : undefined, ollamaHost, allowRemoteOllama });
+    const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, workspaceDir: values.workspace, ollamaModel: ollamaModel ?? undefined, ollamaHost, allowRemoteOllama });
     let text = out.text;
     const pending = await db.prepare(`SELECT COUNT(*) AS n, MIN(expires_at_ms) AS oldest
       FROM memory_proposals WHERE owner_id=? AND collection_id=? AND status='pending' AND expires_at_ms>?`)
@@ -1693,10 +1746,19 @@ async function showStatus() {
     const colLine = s.collections.length > 1
       ? `collections   ${s.collections.map(c => `${c.collection} (${c.facts}/${c.capacity})`).join(', ')}`
       : `collection    ${s.collection}`;
+    const described = { ollama: `meaning and words, Ollama model ${sanitize(ollamaModel ?? '')}`, builtin: 'meaning and words, built-in model',
+      unavailable: 'words only: the built-in model is on but its files are missing or invalid (run "shared-memory embeddings on")',
+      off: 'words and exact IDs (for search by meaning: "shared-memory embeddings on")' };
+    let mode = semanticMode(db, { ollamaModel });
+    // Searching only looks at file sizes; status reads them all, so that damage is reported.
+    if (mode === 'builtin') {
+      const { verifyFiles } = await import('../local/embeddings/install.mjs');
+      if (await verifyFiles() !== 'ready') mode = 'unavailable';
+    }
     console.log(`database      ${s.database}${s.bytes === null ? '' : ` (${s.bytes} bytes)`}\n${colLine}\nfacts         ${s.facts} of ${s.capacity}\n`
       + `waiting       ${s.pending_proposals} proposal(s)${s.pending_blocked ? `, ${s.pending_blocked} that cannot be applied` : ''}${s.oldest_pending_expires_at ? `, the oldest expires ${s.oldest_pending_expires_at}` : ''}\n`
       + `${s.in_chat_review === 'inactive' ? 'in chat       on, but inactive: signing is configured (or attestation is not off)\n'
-        : s.in_chat_review ? 'in chat       on (a client dialog may approve or reject short proposals)\n' : ''}node          ${s.node}`);
+        : s.in_chat_review ? 'in chat       on (a client dialog may approve or reject short proposals)\n' : ''}search        ${described[mode]}\nnode          ${s.node}`);
   } finally { db.close(); }
 }
 
@@ -1733,6 +1795,7 @@ try {
     case 'facts': await facts(); break;
     case 'search': await search(rest); break;
     case 'reindex': await reindex(); break;
+    case 'embeddings': await embeddings(rest); break;
     case 'export': await exportAll(); break;
     case 'status': await showStatus(); break;
     case 'capacity': await capacity(); break;
@@ -1751,6 +1814,7 @@ try {
     case 'sync': await syncCommand(); break;
     default: console.error(`Unknown command: ${command}\n\n${shortUsageText()}`); process.exit(1);
   }
+  await closeSharedProviders();
 } catch (error) {
   if (error?.saved) console.error(`${error?.code ?? 'SIGNING_FAILED'}: the change was saved, but its signature failed; the record is unsigned and is not a pending proposal.`);
   else console.error(error?.code ?? error?.message ?? 'error');
