@@ -1,6 +1,7 @@
 /** Download, verification and unpacking of the built-in model, with a fictional manifest and no network. */
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -107,7 +108,9 @@ test('the archive reader takes only regular files with exactly the listed names'
 
 test('deleting removes the listed files and partial downloads, and keeps a folder holding anything else', async () => {
   await install();
-  await writeFile(join(folder, '.partial-1-x'), 'x');
+  // A partial download whose program has ended.
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  await writeFile(join(folder, `.partial-${dead}-00000000-0000-4000-8000-000000000000`), 'x');
   await writeFile(join(folder, 'mine.txt'), 'keep');
   await deleteModelFiles(modelsDir, release.manifest);
   assert.deepEqual(await listed(), ['mine.txt']);

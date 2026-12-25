@@ -30,33 +30,33 @@ Sperimentale e spenta di default: [l’anteprima di come cambierebbero le rispos
 
 ## Inizia qui
 
-Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server locale non servono account, chiavi API o `npm install`.
+Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server locale non servono account o chiavi API, e il pacchetto non installa altro.
 
 **Client provati:** OpenCode (locale e cloud), ChatGPT (solo cloud), Antigravity, Claude Code e Codex (locale) sono stati provati dal vivo. Claude Desktop e Cursor no. [Verifiche](docs/verification.md)
 
-**1. Collega un assistente.** Il modo più rapido mostra la configurazione senza clonare il repository:
+**1. Installa e collega un assistente.**
 
 ```sh
-npx -y github:maizitto/shared-memory-mcp config claude-code
+npm install -g @maizitto/shared-memory-mcp
+shared-memory config claude-code
 ```
 
 Esegui il comando stampato oppure incolla la configurazione nel client. Al posto di `claude-code` puoi usare `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` o `json`. Per un secondo client sullo stesso computer, usa lo stesso database e la stessa raccolta. [Guida ai client](docs/clients.md)
 
-Se preferisci lavorare da una copia del repository:
+Per controllare prima l’installazione, esegui `shared-memory self-test`: usa dati fittizi in memoria, senza aprire il tuo database. Senza installazione globale, scrivi `npx -y @maizitto/shared-memory-mcp` al posto di `shared-memory` in ogni comando. Per lavorare da una copia del repository:
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
-node bin/shared-memory.mjs self-test
 node bin/shared-memory.mjs config claude-code
 ```
 
-Il test usa dati fittizi in memoria, senza aprire il tuo database. Clonare non aggiunge `shared-memory` al `PATH`. I comandi qui sotto valgono dalla cartella clonata; senza, sostituisci `node bin/shared-memory.mjs` con `npx -y github:maizitto/shared-memory-mcp`.
+Clonare non aggiunge `shared-memory` al `PATH`: in quel caso scrivi `node bin/shared-memory.mjs`.
 
 **2. Spiega all’assistente quando usare la memoria.** Aggiungi alle sue istruzioni il testo prodotto da questo comando:
 
 ```sh
-node bin/shared-memory.mjs instructions
+shared-memory instructions
 ```
 
 Per Claude Code, Google Antigravity e Codex, `config claude-code-hook`, `config antigravity-hook` e `config codex-hook` stampano hook `SessionStart` opzionali che caricano le note approvate all’avvio di una sessione. Codex salta un hook nuovo o modificato, senza avvisi visibili, finché non lo controlli con `/hooks`.
@@ -64,7 +64,7 @@ Per Claude Code, Google Antigravity e Codex, `config claude-code-hook`, `config 
 **Hai già un CLAUDE.md o un AGENTS.md?** Trasformalo in proposte da rivedere. Non viene salvato nulla finché non approvi.
 
 ```sh
-node bin/shared-memory.mjs import /percorso/del/progetto/CLAUDE.md
+shared-memory import /percorso/del/progetto/CLAUDE.md
 ```
 
 **3. Prova a cambiare assistente.** Chiedi al primo:
@@ -74,7 +74,7 @@ node bin/shared-memory.mjs import /percorso/del/progetto/CLAUDE.md
 Apri Studio dal terminale:
 
 ```sh
-node bin/shared-memory.mjs ui
+shared-memory ui
 ```
 
 Approva la proposta in **Inbox**, poi chiedi al secondo assistente: *«Consulta la memoria condivisa. Come lancio i test di Aurora? Citami la fonte.»* Ora può usare la nota per suggerirti `pnpm test`. Se preferisci il terminale, usa `review` al posto di `ui`.
@@ -94,10 +94,10 @@ Facoltativo, solo in locale e disattivato in partenza: con `review --in-chat on`
 La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova nulla, restituisce fino a tre risultati che contengono solo alcune delle parole, indicati come parziali. Per trovare parafrasi e note in altre lingue, attiva la ricerca per significato:
 
 ```sh
-node bin/shared-memory.mjs embeddings on
+shared-memory embeddings on
 ```
 
-Il comando chiede conferma, scarica una sola volta un modello multilingue (circa 160 MB) e poi funziona senza rete, account o chiavi API. Sulle nostre 180 domande di prova, fittizie, il recall nei primi tre risultati è passato da 0,76 a 0,95. Entrambe le ricerche restituiscono comunque qualcosa per quasi tutte le domande a cui nessuna nota risponde. [Dettagli, memoria usata e Ollama](docs/local.md#search)
+Il comando chiede conferma, scarica una sola volta un modello multilingue (circa 160 MB) e poi funziona senza rete, account o chiavi API. Sulle nostre 180 domande di prova, fittizie, il recall nei primi tre risultati è passato da 0,76 a 0,95. Su un gruppo precedente di 22 è passato da 0,82 a 0,86. Entrambe le ricerche restituiscono comunque qualcosa per quasi tutte le domande a cui nessuna nota risponde. [Dettagli, memoria usata e Ollama](docs/local.md#search)
 
 Gli archivi sono separati. Collegare un client remoto non carica automaticamente le note locali. Approfondisci [permessi](docs/oauth.md) e [costi del cloud](docs/costs.md).
 
@@ -136,7 +136,7 @@ Per iniziare non ti serve niente di tutto questo.
 Le prove misurano il recupero di note su dati fittizi con vettori precalcolati. Non misurano l’inferenza dal vivo o la qualità delle risposte degli assistenti. [Metodo e limiti](docs/retrieval-evaluation.md)
 
 <!-- local-default:start -->
-**Da leggere prima:** la configurazione locale predefinita usa ricerca per ID esatto, BM25 e ripiego sulle parole parziali (senza embedding). Sul primo holdout di 22 domande, il recall@3 è **0,82** con **0/5** astensioni sulle domande senza risposta (senza ripiego: **0,64** e **4/5**; solo BM25: **0,59** e **4/5**). Sull’holdout v3, il recall@3 è **0,762** con **4/52** astensioni (senza ripiego: **0,215** e **44/52**). Il ripiego trova più risultati, ma restituisce quasi sempre qualcosa: i risultati indicati come parziali possono essere estranei alla domanda. I valori complessivi di recall@3 da 0,95 in su richiedono gli embedding BGE-M3.
+**Da leggere prima:** la configurazione locale predefinita usa ricerca per ID esatto, BM25 e ripiego sulle parole parziali (senza embedding). Sul primo holdout di 22 domande, il recall@3 è **0,82** con **0/5** astensioni sulle domande senza risposta (senza ripiego: **0,64** e **4/5**; solo BM25: **0,59** e **4/5**). Sull’holdout v3, il recall@3 è **0,762** con **4/52** astensioni (senza ripiego: **0,215** e **44/52**). Il ripiego trova più risultati, ma restituisce quasi sempre qualcosa: i risultati indicati come parziali possono essere estranei alla domanda. Con il [modello integrato](docs/retrieval-evaluation.md#local-search-with-the-built-in-model), opzionale, il recall@3 è **0,86** sul primo holdout e **0,945** sull’holdout v3; anche così si astiene di rado. I valori più alti nelle tabelle qui sotto sono della ricerca ibrida con BGE-M3.
 <!-- local-default:end -->
 
 <!-- eval-results:start -->

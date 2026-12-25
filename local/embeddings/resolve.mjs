@@ -14,10 +14,17 @@ export function embeddingsEnabled(db, owner = LOCAL_OWNER) {
   catch { return false; }
 }
 
-export async function setEmbeddings(db, on, owner = LOCAL_OWNER, now = Date.now()) {
-  await db.prepare(`INSERT INTO memory_local_settings(owner_id,key,value,updated_at_ms) VALUES(?,?,?,?)
+/** Explicitly switched off, as opposed to never set: what stops an index write already under way. */
+export function embeddingsDisabled(db, owner = LOCAL_OWNER) {
+  return db.raw.prepare('SELECT value FROM memory_local_settings WHERE owner_id=? AND key=?').get(owner, SETTING)?.value === 'off';
+}
+
+const settingStatement = (db, on, owner, now) => db.prepare(`INSERT INTO memory_local_settings(owner_id,key,value,updated_at_ms) VALUES(?,?,?,?)
     ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value, updated_at_ms=excluded.updated_at_ms`)
-    .bind(owner, SETTING, on ? 'on' : 'off', now).run();
+    .bind(owner, SETTING, on ? 'on' : 'off', now);
+
+export async function setEmbeddings(db, on, owner = LOCAL_OWNER, now = Date.now()) {
+  await settingStatement(db, on, owner, now).run();
 }
 
 /**
@@ -46,10 +53,18 @@ export async function closeSharedProviders() {
   await Promise.all(open.map(provider => provider.close()));
 }
 
-/** Switch off and drop the built-in vectors; lexical search then reports nothing as waiting to be indexed. */
+/**
+ * Switch off and drop the built-in vectors, in one transaction. Unfinished jobs lose their lease, so work already
+ * under way records nothing; jobs carry no model name, and any other provider queues its own again. Lexical search
+ * then reports nothing as waiting to be indexed.
+ */
 export async function disableEmbeddings(db, manifest = MANIFEST) {
-  await setEmbeddings(db, false);
-  const removed = await db.prepare('DELETE FROM local_memory_vectors WHERE embedding_version=?').bind(manifest.fingerprint).run();
-  await db.prepare('UPDATE memory_facts SET indexed_fingerprint=NULL WHERE indexed_fingerprint=?').bind(manifest.fingerprint).run();
-  return removed.meta.changes;
+  const results = await db.batch([
+    settingStatement(db, false, LOCAL_OWNER, Date.now()),
+    db.prepare(`UPDATE memory_index_jobs SET state='done', lease_token=NULL, lease_until_ms=NULL, last_error_code=NULL
+      WHERE owner_id=? AND operation='put' AND state!='done'`).bind(LOCAL_OWNER),
+    db.prepare('DELETE FROM local_memory_vectors WHERE embedding_version=?').bind(manifest.fingerprint),
+    db.prepare('UPDATE memory_facts SET indexed_fingerprint=NULL WHERE indexed_fingerprint=?').bind(manifest.fingerprint)
+  ]);
+  return results[2].meta.changes;
 }

@@ -35,7 +35,8 @@ async function indexExisting(db, cols, embedding, progress) {
     const res = await syncLocalEmbeddings(db, { embedding, vectors, collections: [collection],
       onProgress: n => progress(`Indexing facts: ${Math.min(done + n, total)} of ${total}`) });
     done += res.indexed;
-    if (res.status !== 'ok') { failed = res.error_code ?? 'RETRY_PENDING'; break; }
+    if (res.status !== 'ok') failed ??= res.error_code ?? 'RETRY_PENDING';
+    if (res.unavailable) break;
   }
   progress(null);
   return { done, failed };
@@ -91,7 +92,7 @@ export async function embeddingsCommand(action, {
     out(downloads ? 'Downloaded and verified.' : 'The files are already there and verified.');
   } catch (error) {
     progress(null);
-    err(`Download failed (${error?.message ?? error?.code ?? 'error'}). Nothing was changed; run "shared-memory embeddings on" again.`);
+    err(`Download failed (${error?.message ?? error?.code ?? 'error'}). The setting was not changed; files already downloaded are kept for the next try. Run "shared-memory embeddings on" again.`);
     return 1;
   }
   const embedding = provider();
@@ -106,7 +107,7 @@ export async function embeddingsCommand(action, {
     const cols = collections ?? await discoverCollections(db);
     const { done, failed } = await indexExisting(db, cols, embedding, progress);
     if (failed) {
-      err(`It is on, but indexing stopped after ${done} fact(s) (${failed}). The rest is indexed at the next search, or run "shared-memory reindex".`);
+      err(`It is on, but some facts could not be indexed (${failed}); ${done} indexed. The rest is tried again at a later search, or run "shared-memory reindex".`);
       return 1;
     }
     out(`Meaning-based search is on; ${done} fact(s) indexed. Servers already running use it from their next request.

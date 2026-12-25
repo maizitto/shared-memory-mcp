@@ -23,8 +23,8 @@ another file and `--collection NAME` (or comma-separated names like `--collectio
 node bin/shared-memory.mjs config claude-code     # or claude-desktop, cursor, codex, opencode, antigravity, json
 ```
 
-`config` also works without cloning: `npx -y github:maizitto/shared-memory-mcp config claude-code`. The package is
-not published on npm.
+The commands on this page are written for a clone. After `npm install -g @maizitto/shared-memory-mcp`, write `shared-memory`
+instead of `node bin/shared-memory.mjs`; without installing, write `npx -y @maizitto/shared-memory-mcp`.
 
 It prints the exact command or file snippet with absolute paths (and the stable Node path on your PATH when your Node
 lives in a versioned folder such as Homebrew's Cellar, which disappears on upgrade). `opencode` and `antigravity`
@@ -293,16 +293,23 @@ node bin/shared-memory.mjs embeddings off       # --delete-files also removes th
 `onnxruntime-web` 1.31.1 (MIT) and `@huggingface/tokenizers` 0.3.0 (Apache-2.0) from `registry.npmjs.org`, and
 `paraphrase-multilingual-MiniLM-L12-v2` (Apache-2.0) from `huggingface.co` and the download servers it redirects to.
 Each file is pinned by size and SHA-256. It then indexes the approved facts. If the download fails, the setting does not
-change. The network is used only during `on`, and the model sends your facts nowhere. (Assistants that read facts still pass them
+change and the files already finished are kept for the next try. The network is used only during `on`, and the model sends your facts nowhere. (Assistants that read facts still pass them
 to their own provider, as with any search.)
 
 The setting belongs to one database. A server that is already running reads it at its next search, so connected
 assistants need no new configuration. Search is then hybrid (words and meaning, minimum similarity 0.35), in
 `search_facts`, `search`, `context --topic` and Memory Studio. Session hooks and `context` without a topic never start
 the model. If the files are missing or damaged, search uses words, and `status` and Studio Settings say so.
+Studio Inspector is the exception: it starts with words only, and its hybrid mode reads what is already indexed without
+ever updating the index.
+
+A search first indexes the facts that changed, for about 8 seconds at most, then answers with what is indexed;
+`pending_current_facts` counts the rest. `embeddings on` and `reindex` have no such limit, and name what could not be
+indexed. Searching can update this index, never a fact. In Studio it does not while signing is locked or blocked.
 
 Measured on a fictional corpus of 180 questions, through hybrid search at the 0.35 threshold: recall@3 rose from 0.762
-(words only) to 0.945. That is one small corpus, not a promise for your facts.
+(words only) to 0.945. That is one small corpus, not a promise for your facts;
+on an older set of 22 questions the gain was smaller (0.818 to 0.864). [Method and per-question results](retrieval-evaluation.md#local-search-with-the-built-in-model).
 
 Limits:
 
@@ -313,7 +320,7 @@ Limits:
   use that memory at the same time.
 - Only the first 128 tokens of each window of about 320 characters are read.
 - While `--ollama` or `SHARED_MEMORY_OLLAMA_MODEL` is set, Ollama is used instead. Switching between the two indexes the
-  facts again.
+  facts again. An empty value (`--ollama ""`) switches off both: search uses words, and `status` says so.
 
 ### Search by meaning with Ollama
 

@@ -1,4 +1,5 @@
-/** Owner CLI helpers for living memory: doctor report text, relative --since, context. Read-only. */
+/** Owner CLI helpers for living memory: doctor report text, relative --since, context. No fact is ever changed here; `context
+ * --topic` may bring the search index up to date. */
 import { currentRows } from '../src/memory/ledger.mjs';
 import { diagnoseCollection, DEFAULT_STALE_DAYS, DEFAULT_EXPIRING_DAYS } from '../src/memory/living.mjs';
 import { getMemoryChanges } from '../src/memory/changes.mjs';

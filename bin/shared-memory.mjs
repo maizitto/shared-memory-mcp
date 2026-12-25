@@ -971,7 +971,7 @@ async function search(terms) {
     if (mode === 'builtin' && await hasFact(db, active, cols, query)) mode = 'off';
     const semantic = mode === 'ollama' || mode === 'builtin';
     const embedding = mode === 'ollama'
-      ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama })
+      ? ollamaEmbeddingProvider({ model: ollamaModel, host: ollamaHost, allowRemote: allowRemoteOllama, refreshBeforeEmbed: true })
       : mode === 'builtin' ? sharedProvider()
       : { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } };
     const vectors = semantic ? sqliteVectorStore(db, { embedding }) : undefined;
@@ -1064,14 +1064,17 @@ async function reindex() {
     const cols = explicitCollections ?? await discoverCollections(db);
     const vectors = sqliteVectorStore(db);
     let indexed = 0;
+    const incomplete = [];
     for (const col of cols) {
       const res = await syncLocalEmbeddings(db, { embedding, vectors, collections: [col], force: true });
       indexed += res.indexed;
-      if (res.status !== 'ok') {
-        console.error(`Indexing incomplete in ${sanitize(col)} (${res.error_code ?? 'RETRY_PENDING'}). Indexed ${indexed} fact(s).`);
-        process.exitCode = 1;
-        return;
-      }
+      if (res.status !== 'ok') incomplete.push(`${sanitize(col)} (${res.error_code ?? 'RETRY_PENDING'})`);
+      if (res.unavailable) break;
+    }
+    if (incomplete.length) {
+      console.error(`Indexing incomplete in ${incomplete.join(', ')}. Indexed ${indexed} fact(s); search keeps using those.`);
+      process.exitCode = 1;
+      return;
     }
     console.log(`Indexed ${indexed} fact(s) across ${cols.join(', ')} with ${sanitize(embedding.fingerprint)}.`);
   } finally { db.close(); }
@@ -1750,6 +1753,7 @@ async function showStatus() {
       unavailable: 'words only: the built-in model is on but its files are missing or invalid (run "shared-memory embeddings on")',
       off: 'words and exact IDs (for search by meaning: "shared-memory embeddings on")' };
     let mode = semanticMode(db, { ollamaModel });
+    if (ollamaModel === '') described.off = 'words and exact IDs (search by meaning is switched off: --ollama or SHARED_MEMORY_OLLAMA_MODEL is empty)';
     // Searching only looks at file sizes; status reads them all, so that damage is reported.
     if (mode === 'builtin') {
       const { verifyFiles } = await import('../local/embeddings/install.mjs');

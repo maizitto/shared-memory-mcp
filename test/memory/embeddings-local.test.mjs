@@ -149,7 +149,7 @@ test('CLI: usage, status, confirmation without a terminal, and a failed download
   await writeFile(offline, "globalThis.fetch = async () => { throw new Error('no network in tests'); };\n");
   const failed = cli(['embeddings', 'on', '--yes'], { imports: ['--import', offline] });
   assert.equal(failed.status, 1);
-  assert.match(failed.stderr, /Download failed.*Nothing was changed/);
+  assert.match(failed.stderr, /Download failed.*The setting was not changed/);
   assert.match(cli(['embeddings', 'status']).stdout, /setting {7}off/);
   assert.match(cli(['reindex']).stderr, /reindex --ollama <model>/);
   assert.equal(cli(['embeddings', 'off']).status, 0);

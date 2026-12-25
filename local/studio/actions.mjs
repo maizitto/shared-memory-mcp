@@ -464,20 +464,24 @@ export const reindexOllama = guarded(undefined, async (db, principal, options = 
 
 /** The same rebuild with the built-in model, when this database has it on. */
 export const reindexBuiltin = guarded(undefined, async (db, principal, options = {}) => {
-  if (semanticMode(db, { modelsDir: options.modelsDir }) !== 'builtin') throw new StudioError('EMBEDDINGS_UNAVAILABLE');
+  const { ollamaModel, builtin, modelsDir } = options;
+  // The same precedence as search: --ollama <model> and --ollama '' both rule the built-in model out.
+  if (semanticMode(db, { ollamaModel, builtin, modelsDir }) !== 'builtin') throw new StudioError('EMBEDDINGS_UNAVAILABLE');
   return rebuild(db, principal, options, sharedProvider(options.modelsDir), 'EMBEDDINGS_UNAVAILABLE');
 });
 
 async function rebuild(db, principal, options, embedding, failure) {
   const vectors = sqliteVectorStore(db);
-  let indexed = 0;
+  let indexed = 0, failed = false;
   for (const collection of options.collections ?? principal.collections) {
     authorize(principal, collection, 'memory:read');
     let res;
     try { res = await syncLocalEmbeddings(db, { embedding, vectors, owner_id: principal.owner_id, collections: [collection], force: true }); }
     catch { throw new StudioError(failure); }
     indexed += res.indexed;
-    if (res.status !== 'ok') throw new StudioError(failure);
+    if (res.status !== 'ok') failed = true;
+    if (res.unavailable) break;
   }
+  if (failed) throw new StudioError(failure);
   return { ok: true, indexed };
 }

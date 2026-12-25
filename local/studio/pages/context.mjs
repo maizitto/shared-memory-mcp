@@ -51,6 +51,6 @@ export function mount(router, deps) {
         ${stats}<pre id="context-text" tabindex="0" aria-label="${t('Context text', 'Testo del contesto')}">${text(model.text)}</pre>${omitted}${repeated}</section>`;
     } else if (!submitted) result = `<p class="muted">${t('Choose a collection, an optional topic and a budget, then Build.', 'Scegli una collezione, un argomento facoltativo e un budget, poi premi Compila.')}</p>`;
     return deps.render({ title: t('Context', 'Contesto'), section: 'context', index: `(07) ${t('Context', 'Contesto')}`, heading: t('Context', 'Contesto'),
-       description: t('<span class="marker">Unverified compiler preview.</span> This owner preview is not a verified MCP response. Nothing is saved.', '<span class="marker">Anteprima del compilatore non verificata.</span> Questa anteprima del proprietario non è una risposta MCP verificata. Non viene salvato nulla.'), body: `${form}${result}`, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
+       description: t('<span class="marker">Unverified compiler preview.</span> This owner preview is not a verified MCP response. No fact is saved or changed.', '<span class="marker">Anteprima del compilatore non verificata.</span> Questa anteprima del proprietario non è una risposta MCP verificata. Nessun fatto viene salvato o modificato.'), body: `${form}${result}`, notice: noticeFrom(url.searchParams, deps.language), error }, { status });
   });
 }

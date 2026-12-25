@@ -3,11 +3,12 @@
  * The assistant principal can read and propose. It never holds memory:approve: approval is a
  * separate step the owner performs with `shared-memory review`.
  */
-import { handleMemoryMcp } from '../src/memory/mcp.mjs';
+import { handleMemoryMcp, allowedCollections } from '../src/memory/mcp.mjs';
 import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections, parseOwnerCollections } from './db.mjs';
 import { verifyFactAttestation, ATTESTATION_MODES } from '../src/memory/attestation.mjs';
 import { authorize, currentRows, isCurrent, factView } from '../src/memory/ledger.mjs';
-import { cleanText } from '../src/memory/context.mjs';
+import { cleanText, parseBudget } from '../src/memory/context.mjs';
+import { searchFacts } from '../src/memory/search.mjs';
 import { projectReadFacts, signatureFromAttestation, applySignatureToTrust } from '../src/memory/trust.mjs';
 import { recordFactRead, recordSearchHits } from './usage.mjs';
 import { proposalOutcome, priorRejection, waitingTwins } from './proposal-outcomes.mjs';
@@ -93,17 +94,24 @@ function buildLocalContext(db, options) {
     proposalTtlMs: options.proposalTtlMs ?? LOCAL_PROPOSAL_TTL_MS,
     lexicalIndex: false
   };
+  const refresh = options.refreshVectorsOnQuery !== false;
+  const store = (embedding, refreshOnQuery) => sqliteVectorStore(db, { embedding, refreshOnQuery, mayIndex: options.mayIndex });
   const semantic = embedding => ({
     defaultSearchMode: options.defaultSearchMode ?? 'hybrid',
     minSimilarity: options.minSimilarity ?? 0.35,
     semanticCollections: cols,
     embedding,
-    vectors: options.vectors ?? sqliteVectorStore(db, { embedding, refreshOnQuery: options.refreshVectorsOnQuery !== false })
+    vectors: options.vectors ?? store(embedding, refresh),
+    // For handleLine, whose read fence must not see index writes. Direct searchers index while they query.
+    prepareSearch: refresh && !options.vectors
+      ? function (message) { return indexBeforeRead(this, message, () => store(embedding, true), () => store(embedding, false)); }
+      : undefined
   });
   // No embeddings. A null fingerprint is what makes the lexical path report no pending facts.
   const lexical = () => ({
     defaultSearchMode: 'lexical',
-    embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } }
+    embedding: { fingerprint: null, embed: async () => { throw new Error('no embeddings in local mode'); } },
+    prepareSearch: undefined
   });
   if (options.ollamaModel || options.embedding?.fingerprint) {
     return Object.assign(base, semantic(options.embedding ?? ollamaEmbeddingProvider({
@@ -111,7 +119,8 @@ function buildLocalContext(db, options) {
       host: options.ollamaHost,
       allowRemote: options.allowRemoteOllama,
       fetchImpl: options.fetchImpl,
-      refreshBeforeEmbed: options.refreshVectorsOnQuery === false
+      // Query vectors are only matched against stored vectors of the model tag that made them.
+      refreshBeforeEmbed: true
     })));
   }
   // The setting can change while a server runs, so it is read when a request is about to search, not here:
@@ -178,12 +187,63 @@ export function matchesVerifiedPayload(expected, verifiedPayload, { cleaned = fa
   return true;
 }
 
-/** Only these two requests can compute an embedding. */
-function searches(line) {
+/** The message, when it is one of the only two requests that can compute an embedding. */
+function searchRequest(line) {
   try {
-    const { method, params } = JSON.parse(line);
-    return (method === 'tools/call' && params?.name === 'search_facts') || (method === 'prompts/get' && params?.name === 'memory-context');
-  } catch { return false; }
+    const message = JSON.parse(line), { method, params } = message;
+    return (method === 'tools/call' && params?.name === 'search_facts') || (method === 'prompts/get' && params?.name === 'memory-context') ? message : null;
+  } catch { return null; }
+}
+
+/** The search that the memory-context prompt is about to run, with its defaults; null when it will not search. */
+function promptSearch(principal, args) {
+  const given = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+  const readable = allowedCollections(principal).filter(collection => {
+    try { authorize(principal, collection, 'memory:read'); return true; } catch { return false; }
+  });
+  const collection = typeof given.collection === 'string' && given.collection ? given.collection : (readable[0] ?? allowedCollections(principal)[0] ?? 'shared');
+  const topic = typeof given.topic === 'string' ? given.topic.trim() : '';
+  if (topic.length < 2) return null;
+  try { parseBudget(given.budget); } catch { return null; }
+  return { collection, query: topic, limit: 10 };
+}
+
+const STOP = new Error('index is up to date');
+
+/**
+ * Bring the index up to date before handleLine captures the read epoch, and return a context whose search writes
+ * nothing. The real searchFacts runs first, stopped at the vector query, so grants, argument checks and the exact-ID
+ * shortcut are exactly those of the request. The query vector it computed is reused.
+ */
+async function indexBeforeRead(context, { id, method, params }, writing, reading) {
+  const served = { ...context, vectors: reading() };
+  if (id === undefined) return served;
+  const args = method === 'tools/call' ? params?.arguments : promptSearch(context.principal, params?.arguments);
+  if (!args || !['hybrid', 'semantic'].includes(args.mode ?? context.defaultSearchMode)) return served;
+  const { db, principal, embedding, minSimilarity, semanticCollections } = context;
+  let query, values, failure;
+  const recording = {
+    get fingerprint() { return embedding.fingerprint; },
+    async embed(text) {
+      query = text;
+      try { return values = await embedding.embed(text); }
+      catch (error) { failure = error; throw error; }
+    }
+  };
+  const store = writing();
+  try {
+    await searchFacts(db, principal, { ...args, mode: 'semantic' }, { embedding: recording, minSimilarity, semanticCollections,
+      vectors: { async query(vector, options) { await store.query(vector, options); throw STOP; } } });
+  } catch { /* The request itself reports whatever is wrong. */ }
+  served.embedding = {
+    get fingerprint() { return embedding.fingerprint; },
+    async embed(text) {
+      if (text !== query) return embedding.embed(text);
+      if (failure) throw failure;
+      return values;
+    }
+  };
+  return served;
 }
 
 /**
@@ -202,7 +262,10 @@ export async function handleLine(line, context, { recordUsage = true } = {}) {
   // Do not hand either reads or mutations to a stale file-backed handle,
   // even when attestation was explicitly turned off.
   if (!instanceIsCurrent()) return instanceFailure();
-  if (context.refreshEmbeddings && searches(line)) context.refreshEmbeddings();
+  const search = searchRequest(line);
+  if (search) context.refreshEmbeddings?.();
+  // Index maintenance writes to this database, so it has to be over before the read epoch below.
+  const served = search && context.prepareSearch ? await context.prepareSearch(search) : context;
   let request;
   try {
     request = new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: line });
@@ -212,7 +275,7 @@ export async function handleLine(line, context, { recordUsage = true } = {}) {
   if (mode !== 'off' && context.anchorVerifier) {
     try { initialEpoch = readEpoch(context); } catch { initialEpoch = null; }
   }
-  const response = await handleMemoryMcp(request, context);
+  const response = await handleMemoryMcp(request, served);
   if (response.status === 202) return null;
   let text = await response.text();
   if (mode !== 'off') {

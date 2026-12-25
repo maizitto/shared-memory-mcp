@@ -6,8 +6,14 @@
 import { runIndexJob } from '../src/memory/indexer.mjs';
 import { identifier, MemoryError } from '../src/memory/ledger.mjs';
 import { DEFAULT_COLLECTION, LOCAL_OWNER, parseCollections } from './db.mjs';
+import { embeddingsDisabled } from './embeddings/resolve.mjs';
 
 export const DEFAULT_OLLAMA_HOST = 'http://127.0.0.1:11434';
+/** What a search may spend bringing the index up to date. `reindex` and `embeddings on` have no limit. */
+export const QUERY_INDEX_BUDGET_MS = 8_000;
+// Checked inside the writing statement itself, so nothing comes back after `embeddings off` returned.
+const BUILTIN_ALLOWED = `NOT EXISTS(SELECT 1 FROM memory_local_settings WHERE owner_id='${LOCAL_OWNER}' AND key='embeddings' AND value='off')`;
+const isBuiltin = fingerprint => String(fingerprint ?? '').startsWith('builtin:');
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 /**
@@ -63,16 +69,16 @@ export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, all
   const baseUrl = validateOllamaHost(host, { allowRemote });
   // Never follow a redirect with the original POST body. Bound the response
   // (including JSON body reads) well within the indexer's 30 second lease.
-  const request = (path, init = {}) => fetchImpl(baseUrl + path, {
-    ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs)
+  const request = (path, init = {}, limit = timeoutMs) => fetchImpl(baseUrl + path, {
+    ...init, redirect: 'error', signal: AbortSignal.timeout(Math.max(1, Math.min(limit, timeoutMs)))
   });
   let fingerprint = `ollama:${cleanModel}`;
   let dims = null;
 
   // An Ollama tag may be updated without changing its name or dimensions.
   // Older compatible servers may expose only the embedding endpoints.
-  async function refreshModel() {
-    const res = await request('/api/tags');
+  async function refreshModel({ timeoutMs: limit } = {}) {
+    const res = await request('/api/tags', {}, limit);
     let digest;
     if (res.ok) {
       const { models } = await res.json();
@@ -106,7 +112,7 @@ export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, all
     return result;
   };
 
-  const embedMany = async texts => {
+  const embedMany = async (texts, { timeoutMs: limit } = {}) => {
     if (!Array.isArray(texts) || !texts.length || texts.length > 32 || texts.some(t => typeof t !== 'string' || !t)) {
       throw new Error('Invalid embedding input');
     }
@@ -114,14 +120,14 @@ export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, all
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: cleanModel, input: texts })
-    });
+    }, limit);
     if (res.status === 404) {
       const legacyRows = await Promise.all(texts.map(async prompt => {
         const legRes = await request('/api/embeddings', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ model: cleanModel, prompt })
-        });
+        }, limit);
         if (!legRes.ok) throw new Error(`Ollama returned ${legRes.status}`);
         const payload = await legRes.json();
         return payload?.embedding;
@@ -138,18 +144,20 @@ export function ollamaEmbeddingProvider({ model, host = DEFAULT_OLLAMA_HOST, all
     refreshModel,
     get dimensions() { return dims; },
     embedMany,
-    async embed(text) {
+    async embed(text, { timeoutMs: limit, refresh = refreshBeforeEmbed } = {}) {
       // Read-only search skips syncLocalEmbeddings, which ordinarily resolves
       // the model fingerprint. Resolve it before embedding instead, so query
       // vectors are matched only against stored vectors from that model tag.
-      if (refreshBeforeEmbed) await refreshModel();
-      return (await embedMany([text]))[0];
+      if (refresh) await refreshModel({ timeoutMs: limit });
+      return (await embedMany([text], { timeoutMs: limit }))[0];
     }
   };
 }
 
 /** SQLite-backed vector index matching the Vectorize surface used by indexer.mjs and search.mjs. */
-export function sqliteVectorStore(db, { embedding, refreshOnQuery = true } = {}) {
+export function sqliteVectorStore(db, { embedding, refreshOnQuery = true, budgetMs = QUERY_INDEX_BUDGET_MS, mayIndex } = {}) {
+  // One budget for all the queries of this store: a search across collections does not get it once each.
+  let spent = 0;
   return {
     async upsert(items) {
       if (!Array.isArray(items) || !items.length) return;
@@ -157,7 +165,7 @@ export function sqliteVectorStore(db, { embedding, refreshOnQuery = true } = {})
         const meta = item.metadata ?? {};
         return db.prepare(`INSERT OR REPLACE INTO local_memory_vectors
           (id, namespace, owner_id, collection_id, fact_id, version, chunk, embedding_version, dimensions, values_json)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${isBuiltin(meta.embedding_version) ? ` WHERE ${BUILTIN_ALLOWED}` : ''}`)
           .bind(
             item.id,
             item.namespace,
@@ -171,7 +179,8 @@ export function sqliteVectorStore(db, { embedding, refreshOnQuery = true } = {})
             JSON.stringify(item.values)
           );
       });
-      await db.batch(statements);
+      // Throwing keeps the indexer from recording the fact as indexed.
+      if ((await db.batch(statements)).some(result => result?.meta?.changes === 0)) throw new Error('EMBEDDINGS_OFF');
     },
 
     async deleteByIds(ids) {
@@ -186,12 +195,15 @@ export function sqliteVectorStore(db, { embedding, refreshOnQuery = true } = {})
     async query(values, { namespace, topK = 50, filter = {} } = {}) {
       // Only searchFacts reaches this point, after authorization, argument
       // validation and exact ID lookup. Never pre-index unrelated collections.
-      if (embedding && refreshOnQuery) {
-        const result = await syncLocalEmbeddings(db, {
+      if (embedding && refreshOnQuery && (!mayIndex || mayIndex())) {
+        const started = performance.now();
+        // An incomplete index is no reason to drop the vectors that exist: pending_current_facts tells what is missing.
+        await syncLocalEmbeddings(db, {
           embedding, owner_id: identifier(filter.owner_id),
-          collections: [identifier(filter.collection_id)], dimensions: values.length
+          collections: [identifier(filter.collection_id)], dimensions: values.length,
+          budgetMs: Math.max(0, budgetMs - spent), mayIndex
         });
-        if (result.status !== 'ok') throw new Error(result.error_code);
+        spent += performance.now() - started;
         filter = { ...filter, embedding_version: embedding.fingerprint };
       }
       const clauses = ['namespace=?'];
@@ -248,12 +260,26 @@ export async function syncLocalEmbeddings(db, {
   collections = [DEFAULT_COLLECTION],
   dimensions = null,
   force = false,
-  onProgress
+  onProgress,
+  budgetMs = null,
+  mayIndex = null
 } = {}) {
   if (!embedding?.fingerprint) throw new MemoryError('INVALID_ARGUMENTS');
   identifier(owner_id);
   const cols = parseCollections(collections);
   const marks = cols.map(() => '?').join(',');
+  const builtin = isBuiltin(embedding.fingerprint);
+  const off = () => builtin && embeddingsDisabled(db);
+  const deadline = budgetMs === null ? null : performance.now() + budgetMs;
+  const expired = () => deadline !== null && performance.now() >= deadline;
+  const limit = () => deadline === null ? {} : { timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())) };
+  // The indexer's view of the provider: no call outlasts the budget, and the model is resolved once, below.
+  const bounded = {
+    get fingerprint() { return embedding.fingerprint; },
+    get dimensions() { return embedding.dimensions; },
+    embed: text => embedding.embed(text, { ...limit(), refresh: false }),
+    ...(embedding.embedMany && { embedMany: texts => embedding.embedMany(texts, limit()) })
+  };
 
   // Always prune vectors belonging to deleted, purged, or superseded versions.
   await db.prepare(`DELETE FROM local_memory_vectors
@@ -266,8 +292,9 @@ export async function syncLocalEmbeddings(db, {
         AND f.deleted=0
     )`).bind(owner_id, ...cols).run();
 
-  try { await embedding.refreshModel?.(); }
-  catch { return { queued: 0, indexed: 0, status: 'retry_pending', error_code: 'EMBEDDING_UNAVAILABLE' }; }
+  if (off()) return { queued: 0, indexed: 0, status: 'off', error_code: 'EMBEDDINGS_OFF' };
+  try { await embedding.refreshModel?.(limit()); }
+  catch { return { queued: 0, indexed: 0, status: 'retry_pending', error_code: 'EMBEDDING_UNAVAILABLE', unavailable: true }; }
 
   const missing = async (rebuild, width) => (await db.prepare(`SELECT f.collection_id, f.id, f.version FROM memory_facts f
     WHERE f.owner_id=? AND f.collection_id IN (${marks}) AND f.deleted=0
@@ -287,36 +314,44 @@ export async function syncLocalEmbeddings(db, {
       )`)
     .bind(owner_id, ...cols, Number(rebuild), embedding.fingerprint, embedding.fingerprint, width, width).all()).results ?? [];
   const unindexed = await missing(force, dimensions);
+  const allowed = builtin ? ` AND ${BUILTIN_ALLOWED}` : '';
 
   for (const row of unindexed) {
     // local_job_done AFTER INSERT trigger sets state='done' immediately on insert,
     // so run an explicit UPDATE afterwards (updates do not fire AFTER INSERT) to queue the job.
     await db.prepare(`INSERT INTO memory_index_jobs(owner_id, collection_id, fact_id, version, operation)
-      VALUES(?,?,?,?,'put') ON CONFLICT(owner_id, collection_id, fact_id, version) DO NOTHING`)
+      SELECT ?,?,?,?,'put' WHERE true${allowed} ON CONFLICT(owner_id, collection_id, fact_id, version) DO NOTHING`)
       .bind(owner_id, row.collection_id, row.id, row.version).run();
     // A competing search must not reset an active lease or defeat backoff.
     // runIndexJob atomically claims expired leases itself.
     await db.prepare(`UPDATE memory_index_jobs
       SET state='pending', available_at_ms=0, last_error_code=NULL
       WHERE owner_id=? AND collection_id=? AND fact_id=? AND version=?
-        AND operation='put' AND (state='done' OR (? AND state='pending'))`)
+        AND operation='put' AND (state='done' OR (? AND state='pending'))${allowed}`)
       .bind(owner_id, row.collection_id, row.id, row.version, Number(force)).run();
   }
 
   let indexed = 0;
-  let lastError = null;
-  const maxSteps = Math.max(64, unindexed.length + 16);
-  for (let i = 0; i < maxSteps; i++) {
-    const res = await runIndexJob(db, { embedding, vectors, owner_id, collections: cols });
+  let lastError = null, unavailable = false;
+  // Every waiting job is claimed at most once: a failed one gets a later time and sorts behind the rest.
+  const steps = (await db.prepare(`SELECT COUNT(*) AS n FROM memory_index_jobs WHERE owner_id=? AND collection_id IN (${marks}) AND state!='done'`)
+    .bind(owner_id, ...cols).first()).n;
+  for (let i = 0; i < steps; i++) {
+    if (off()) { lastError ??= 'EMBEDDINGS_OFF'; break; }
+    if (mayIndex && !mayIndex()) { lastError ??= 'INDEX_NOT_ALLOWED'; break; }
+    if (expired()) { lastError ??= 'INDEX_BUDGET'; break; }
+    const res = await runIndexJob(db, { embedding: bounded, vectors, owner_id, collections: cols });
     if (res.status === 'indexed' || res.status === 'deleted' || res.status === 'purged') { indexed++; onProgress?.(indexed); }
     if (res.status === 'idle') break;
-    if (res.status === 'lease_lost') {
-      lastError = 'INDEX_LEASE_LOST';
-      break;
-    }
+    if (res.status === 'lease_lost') lastError ??= 'INDEX_LEASE_LOST';
     if (res.status === 'retry_pending') {
-      lastError = res.error_code ?? 'EMBEDDING_UNAVAILABLE';
-      break;
+      lastError ??= res.error_code ?? 'EMBEDDING_UNAVAILABLE';
+      if (res.error_code !== 'EMBEDDING_UNAVAILABLE') break;
+      // One fact that cannot be embedded must not hold back the others; a model that answers nothing ends the pass.
+      // Out of budget there is no time left to ask: a probe would only start the model to stop it again.
+      if (expired()) break;
+      try { await bounded.embed('ready'); }
+      catch { unavailable = !expired(); break; }
     }
   }
 
@@ -329,6 +364,7 @@ export async function syncLocalEmbeddings(db, {
     queued: unindexed.length,
     indexed,
     status: lastError ? 'retry_pending' : 'ok',
-    error_code: lastError
+    error_code: lastError,
+    ...(unavailable && { unavailable })
   };
 }

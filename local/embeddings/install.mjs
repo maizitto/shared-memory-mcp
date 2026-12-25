@@ -4,14 +4,17 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, rmSync, statSync } from 'node:fs';
-import { chmod, mkdir, open, readdir, rename, rm, rmdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, lstat, mkdir, open, readdir, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import { MANIFEST, defaultModelsDir, installedFiles, modelDirectory } from './manifest.mjs';
 
 const MAX_REDIRECTS = 5;
 const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
+const PARTIAL = /^\.partial-(\d+)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const DISK_CODES = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'EIO', 'EISDIR', 'ENOTDIR', 'ENOENT', 'EEXIST', 'ELOOP', 'EMFILE', 'ENFILE', 'ENAMETOOLONG', 'ENOTEMPTY', 'EBUSY']);
+const diskError = error => new InstallError('DISK_FAILED', `this computer's disk refused the write (${error?.code ?? 'unknown error'})`);
 
 export class InstallError extends Error {
   constructor(code, detail) { super(`${code}: ${detail}`); this.name = 'InstallError'; this.code = code; }
@@ -74,10 +77,10 @@ async function download({ url, bytes, sha256 }, path, { fetchImpl, stallMs, onBy
     clearTimeout(timer);
     timer = setTimeout(() => stalled.abort(), stallMs);
   };
-  let handle;
+  let handle, response;
   try {
     alive();
-    const response = await request(url, fetchImpl, stalled.signal);
+    response = await request(url, fetchImpl, stalled.signal);
     if (!response.ok || !response.body) throw new InstallError('DOWNLOAD_FAILED', `${host} answered ${response.status}`);
     handle = await open(path, 'wx', 0o600);
     const hash = createHash('sha256');
@@ -93,7 +96,9 @@ async function download({ url, bytes, sha256 }, path, { fetchImpl, stallMs, onBy
     if (received !== bytes) throw new InstallError('DOWNLOAD_INVALID', `${host} sent ${received} of ${bytes} bytes`);
     if (hash.digest('hex') !== sha256) throw new InstallError('DOWNLOAD_INVALID', `the file from ${host} does not match its pinned SHA-256`);
   } catch (error) {
+    await response?.body?.cancel().catch(() => {});
     if (error instanceof InstallError) throw error;
+    if (DISK_CODES.has(error?.code)) throw diskError(error);
     throw new InstallError('DOWNLOAD_FAILED', stalled.signal.aborted ? `${host} stopped answering` : `could not download from ${host} (${error?.cause?.code ?? error?.code ?? 'network error'})`);
   } finally {
     clearTimeout(timer);
@@ -174,8 +179,16 @@ async function unpack(archive, extract) {
  */
 export async function installModel({ modelsDir = defaultModelsDir(), manifest = MANIFEST, fetchImpl = fetch, stallMs = 60_000, onProgress = () => {} } = {}) {
   const directory = modelDirectory(modelsDir, manifest);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  for (const path of [modelsDir, directory]) await chmod(path, 0o700).catch(() => {});
+  try {
+    // Private permissions for folders made here; one that was already there keeps what its owner chose.
+    const created = await mkdir(directory, { recursive: true, mode: 0o700 });
+    if (created) for (let path = resolve(directory); path.startsWith(resolve(created)); path = dirname(path)) await chmod(path, 0o700).catch(() => {});
+    // Before anything is downloaded: a folder or a socket under a pinned name would only fail the final rename.
+    for (const { name } of installedFiles(manifest)) {
+      const info = await stat(join(directory, name)).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+      if (info && !info.isFile()) throw new InstallError('DISK_FAILED', `${join(directory, name)} on this computer is not a file; move it away`);
+    }
+  } catch (error) { throw error instanceof InstallError ? error : diskError(error); }
   const temporary = new Set();
   const temp = () => { const path = join(directory, `.partial-${process.pid}-${randomUUID()}`); temporary.add(path); return path; };
   // Ctrl-C skips the finally below.
@@ -205,6 +218,8 @@ export async function installModel({ modelsDir = defaultModelsDir(), manifest = 
       }
     }
     return { directory, downloads };
+  } catch (error) {
+    throw error instanceof InstallError ? error : diskError(error);
   } finally {
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
@@ -212,12 +227,25 @@ export async function installModel({ modelsDir = defaultModelsDir(), manifest = 
   }
 }
 
-/** Remove the manifest's files and leftover partial downloads, then the folder if nothing else is in it. */
+const running = pid => {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code === 'EPERM'; }
+};
+
+/**
+ * Remove the manifest's files and the partial downloads nobody is writing, then the folder if nothing else is in it.
+ * The folder may be a link to one that holds other things: only these names are touched, and no directory.
+ */
 export async function deleteModelFiles(modelsDir = defaultModelsDir(), manifest = MANIFEST) {
   const directory = modelDirectory(modelsDir, manifest);
-  for (const { name } of installedFiles(manifest)) await rm(join(directory, name), { force: true });
+  const remove = async path => {
+    const info = await lstat(path).catch(() => null);
+    if (info && !info.isDirectory()) await rm(path, { force: true });
+  };
+  for (const { name } of installedFiles(manifest)) await remove(join(directory, name));
   for (const name of await readdir(directory).catch(() => [])) {
-    if (name.startsWith('.partial-')) await rm(join(directory, name), { force: true });
+    const pid = PARTIAL.exec(name)?.[1];
+    if (pid && !running(Number(pid))) await remove(join(directory, name));
   }
   await rmdir(directory).catch(() => {});
 }

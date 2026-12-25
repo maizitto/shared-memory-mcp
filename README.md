@@ -30,33 +30,33 @@ Experimental and off by default: [preview how answers would change](docs/preview
 
 ## Quick start
 
-You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs no account, API key or `npm install`.
+You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs no account or API key, and the package installs nothing else.
 
 **Client status:** OpenCode (local and cloud), ChatGPT (cloud only), and Antigravity, Claude Code and Codex (local) were tested live. Claude Desktop and Cursor were not. [Verification](docs/verification.md)
 
-**1. Connect an assistant.** The fastest way prints the setup without cloning first:
+**1. Install it and connect an assistant.**
 
 ```sh
-npx -y github:maizitto/shared-memory-mcp config claude-code
+npm install -g @maizitto/shared-memory-mcp
+shared-memory config claude-code
 ```
 
 Run the command it prints, or paste its configuration into your client. Replace `claude-code` with `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` or `json`. For a second client on the same machine, use the same database and collection. [Client guide](docs/clients.md)
 
-To work from a clone instead:
+To check the installation first, run `shared-memory self-test`: it uses fictional data in memory and leaves your own database alone. Without a global install, write `npx -y @maizitto/shared-memory-mcp` instead of `shared-memory` in every command. To work from a clone:
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
-node bin/shared-memory.mjs self-test
 node bin/shared-memory.mjs config claude-code
 ```
 
-The self-test uses fictional data in memory and leaves your own database alone. Cloning does not add `shared-memory` to your `PATH`. The commands below are written for the clone; without one, replace `node bin/shared-memory.mjs` with `npx -y github:maizitto/shared-memory-mcp`.
+Cloning does not add `shared-memory` to your `PATH`: there, write `node bin/shared-memory.mjs` instead.
 
 **2. Tell the assistant when to use memory.** Add the output of this command to your client’s instructions file:
 
 ```sh
-node bin/shared-memory.mjs instructions
+shared-memory instructions
 ```
 
 For Claude Code, Google Antigravity and Codex, `config claude-code-hook`, `config antigravity-hook` and `config codex-hook` print optional `SessionStart` hooks that load approved notes when a session starts. Codex skips a new or changed hook, with no visible warning, until you review it with `/hooks`.
@@ -64,7 +64,7 @@ For Claude Code, Google Antigravity and Codex, `config claude-code-hook`, `confi
 **Already have a CLAUDE.md or AGENTS.md?** Turn it into proposals to review. Nothing is saved until you approve it.
 
 ```sh
-node bin/shared-memory.mjs import /path/to/your/project/CLAUDE.md
+shared-memory import /path/to/your/project/CLAUDE.md
 ```
 
 **3. Try the handoff.** Ask the first assistant:
@@ -74,7 +74,7 @@ node bin/shared-memory.mjs import /path/to/your/project/CLAUDE.md
 Open Studio from your terminal:
 
 ```sh
-node bin/shared-memory.mjs ui
+shared-memory ui
 ```
 
 Approve the note in **Inbox**, then ask the second assistant: *“Check shared memory. How do I run Aurora’s tests, and what’s your source?”* It can now use the approved note to suggest `pnpm test`. Prefer the terminal? Use `review` instead of `ui`.
@@ -94,10 +94,10 @@ Optional, local only and off by default: `review --in-chat on` lets a client tha
 Local search matches words. If strict word matching finds nothing, it returns up to three results that match only some of the words, marked as partial. To find paraphrases and notes in other languages, switch on search by meaning:
 
 ```sh
-node bin/shared-memory.mjs embeddings on
+shared-memory embeddings on
 ```
 
-It asks first, downloads a multilingual model once (about 160 MB) and then works offline, with no account or API key. On our 180 fictional test questions, recall in the top three results went from 0.76 to 0.95. Both kinds of search still return something for most questions that no note answers. [Details, memory use and Ollama](docs/local.md#search)
+It asks first, downloads a multilingual model once (about 160 MB) and then works offline, with no account or API key. On our 180 fictional test questions, recall in the top three results went from 0.76 to 0.95. On an older set of 22 it went from 0.82 to 0.86. Both kinds of search still return something for most questions that no note answers. [Details, memory use and Ollama](docs/local.md#search)
 
 Local and cloud are separate stores. Connecting a remote client does not upload your local notes. See [access controls](docs/oauth.md) and [cloud costs](docs/costs.md).
 
@@ -136,7 +136,7 @@ You do not need any of this to get started.
 These are retrieval tests on fictional data with precomputed embeddings, not live inference or a measure of assistant answers. [Method and limitations](docs/retrieval-evaluation.md)
 
 <!-- local-default:start -->
-**Read this first:** the default local setup runs exact ID lookup, BM25 and a partial-word fallback (no embeddings). On the 22-question v2 holdout, recall@3 is **0.82** with **0/5** no-answer abstentions (without the fallback: **0.64** and **4/5**; BM25 alone: **0.59** and **4/5**). On holdout v3, recall@3 is **0.762** with **4/52** abstentions (without the fallback: **0.215** and **44/52**). The fallback finds more, but it almost always returns something, so results marked partial can be unrelated. Overall recall@3 figures of 0.95 and above need BGE-M3 embeddings.
+**Read this first:** the default local setup runs exact ID lookup, BM25 and a partial-word fallback (no embeddings). On the 22-question v2 holdout, recall@3 is **0.82** with **0/5** no-answer abstentions (without the fallback: **0.64** and **4/5**; BM25 alone: **0.59** and **4/5**). On holdout v3, recall@3 is **0.762** with **4/52** abstentions (without the fallback: **0.215** and **44/52**). The fallback finds more, but it almost always returns something, so results marked partial can be unrelated. With the optional [built-in model](docs/retrieval-evaluation.md#local-search-with-the-built-in-model), recall@3 is **0.86** on the v2 holdout and **0.945** on holdout v3; it still rarely abstains. The highest figures in the tables below are for hybrid search with BGE-M3.
 <!-- local-default:end -->
 
 <!-- eval-results:start -->

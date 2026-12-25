@@ -97,7 +97,7 @@ the guidance. MCP hosts have their own security responsibilities; see the
 The two package archives are pinned by SHA-256 as well. The `.mjs` and `.wasm` files are third-party code that runs
 on your computer with your user's rights. All five hashes are checked again each time the model process starts, before
 any of it runs. That check is against damage and tampered downloads, not against a program running as you, which can
-change this package itself. The process receives fact and query text over a local channel, gets an empty environment,
+change this package itself. The process receives fact and query text over a local channel, gets an empty environment (on Windows only `SystemRoot`, plus what Node needs for that channel),
 has `fetch` disabled, and writes nothing to disk. Disabling `fetch` is not an operating-system sandbox. No network
 request is made after the download.
 

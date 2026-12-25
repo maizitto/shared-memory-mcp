@@ -1,6 +1,6 @@
 # Memory Studio
 
-Versione pubblicata: [1.4.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.4.0).
+Versione pubblicata: [1.5.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.0).
 
 Memory Studio è un'app web locale per chi possiede un file SQLite di shared-memory. Gli assistenti propongono fatti; tu li controlli. Non cambia lo schema, non aggiunge dipendenze a runtime e non esiste in cloud: legge e scrive lo stesso file locale della CLI. [English](studio.md).
 
@@ -116,6 +116,7 @@ I test in `test/memory/studio-inspector.test.mjs` coprono questi flussi HTTP su 
 - Studio usa lo stesso registro (proposta, approvazione con digest, ricevuta) con il principal del proprietario; il confine di fiducia è lo stesso di `review`: chi può usare un terminale come te può usarlo. I font (Inter Tight, IBM Plex Mono) sono serviti dal pacchetto con licenza SIL OFL (`licenses/`).
 - Quando è configurata una chiave di firma locale, le scritture richiedono una firma. Con una chiave cifrata, `shared-memory ui` chiede la passphrase con prompt nascosto nel terminale di avvio; il firmatario resta in memoria per la sessione e la passphrase non viene mai inviata al browser, via HTTP, argv, log o disco. Se il prompt viene annullato o la chiave è bloccata/revocata, Studio resta disponibile per la lettura sicura con un avviso "Read-only session" e rifiuta ogni modifica prima di mutare nulla, senza mai ripiegare su scritture non firmate. Ogni scrittura ricontrolla la revoca. L'helper nativo macOS non ha TTY, quindi con una chiave cifrata parte in sola lettura sicura con quell'avviso. In Studio non esiste un'opzione unsigned e `review --web --unsigned` viene rifiutato.
 - Il modello integrato è spento di default e si attiva solo da terminale (`shared-memory embeddings on`); Studio ne mostra lo stato e il comando, e `ui --demo` non lo usa mai.
+- Con il modello integrato o con Ollama, una ricerca in Libreria o Contesto può aggiornare l'indice di ricerca (vettori e stato di indicizzazione), mai un fatto. Non lo fa mentre la firma è bloccata o la sessione è in sola lettura: in quel caso legge solo ciò che è già indicizzato.
 - Ollama è opzionale e spento di default. La verifica legge solo l'elenco dei modelli; il reindex invia il testo dei fatti all'host configurato. Gli host remoti richiedono `--allow-remote-ollama`.
 
 ## Tastiera e layout

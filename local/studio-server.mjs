@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { discoverCollections, discoverStudioHistoryCollections } from './db.mjs';
 import { ownerPrincipal, resolveLocalAttestationMode } from './runtime.mjs';
-import { semanticMode } from './embeddings/resolve.mjs';
+import { semanticMode, closeSharedProviders } from './embeddings/resolve.mjs';
 import { createSessionGuard, hostMatches, readLimitedText, startEphemeralServer, openInBrowser, parseCookies } from './web-security.mjs';
 import { StudioError, describeError, resultError } from './studio/errors.mjs';
 import { createRouter } from './studio/router.mjs';
@@ -122,7 +122,10 @@ export function createStudioApp(db, {
   };
   const lockableNow = () => presenceOnly ? !presenceLocked && !disposed : sessionState()?.status === 'unlocked';
   const signerOptions = () => ({ ...(keysDir ? { keysDir } : {}), ...(effectiveSigner ? { signer: effectiveSigner } : {}), ...(managedSession ? { session: managedSession } : {}) });
-  const deps = { db, csrf, options, principal, historyPrincipal, ollama, readModel, actions, layout, http, errors: { StudioError, describeError, resultError }, fetchImpl, keysDir, signerOptions, presenceOnly, attestationMode, preview: previewJobs, previewUnavailable,
+  // A search may bring the derived index up to date, but not while signing is locked or blocked, or Studio is read-only.
+  const mayIndex = () => !sessionNoticeNow() && !activePresence && !disposed;
+  const modelOptions = () => ({ ...ollama(), mayIndex, ...(!mayIndex() && { refreshVectorsOnQuery: false }) });
+  const deps = { db, csrf, options, principal, historyPrincipal, ollama: modelOptions, readModel, actions, layout, http, errors: { StudioError, describeError, resultError }, fetchImpl, keysDir, signerOptions, presenceOnly, attestationMode, preview: previewJobs, previewUnavailable,
     get language() { return requestLanguage.getStore() ?? 'en'; },
     render: (page, { status = 200 } = {}) => {
       const audit = ['library', 'activity', 'health'].includes(page.section)
@@ -167,14 +170,16 @@ export function createStudioApp(db, {
     requestLanguage.run(languageFromRequest(request), () => handle(request)));
   const errorPage = (error, options = {}) => renderErrorPage(error, { language: requestLanguage.getStore() ?? 'en', nativeWrapper, sessionNotice: sessionNoticeNow(), lockable: lockableNow(), previewEnabled: previewJobs !== null, ...options });
 
+  let modelsClosed;
   function dispose() {
     if (!disposed) {
       disposed = true;
       activePresence?.controller.abort();
       managedSession?.dispose?.();
+      modelsClosed = closeSharedProviders();
     }
     const presenceDone = activePresence?.done ?? Promise.resolve();
-    return previewJobs ? Promise.all([presenceDone, previewJobs.close()]).then(() => {}) : presenceDone;
+    return Promise.all([presenceDone, previewJobs?.close(), modelsClosed]).then(() => {});
   }
 
   async function presenceApproval(match, ctx) {

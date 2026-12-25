@@ -1,5 +1,6 @@
 /**
- * Memory Studio read model: owner-side reads over the existing ledger APIs. No function here writes.
+ * Memory Studio read model: owner-side reads over the existing ledger APIs. No function here changes a
+ * fact; a Library or Context search may bring the search index up to date, never while signing is locked or blocked.
  * Text in every result is untrusted data (facts, sources, actors, imports): pages must escape it.
  * `principal` is an owner principal (see local/runtime.mjs) whose `collections` bound what can be read.
  */
@@ -34,7 +35,9 @@ export const MAX_LIBRARY_LIST = 50;
 export const OVERVIEW_VERIFY_HISTORY_LIMIT = 2000;
 const DEFAULT_COLLECTION_FIRST = (a, b) => a === 'shared' ? -1 : b === 'shared' ? 1 : a.localeCompare(b);
 
-const ollamaOptions = o => ({ builtin: Boolean(o?.builtin), modelsDir: o?.modelsDir, ollamaModel: o?.ollamaModel || undefined, ollamaHost: o?.ollamaHost, allowRemoteOllama: Boolean(o?.allowRemoteOllama), fetchImpl: o?.fetchImpl });
+const ollamaOptions = o => ({ builtin: Boolean(o?.builtin), modelsDir: o?.modelsDir, ollamaModel: o?.ollamaModel || undefined, ollamaHost: o?.ollamaHost, allowRemoteOllama: Boolean(o?.allowRemoteOllama), fetchImpl: o?.fetchImpl,
+  // Only ever adds "do not index": it must not override a caller that already said so.
+  mayIndex: o?.mayIndex, ...(o?.refreshVectorsOnQuery === false && { refreshVectorsOnQuery: false }) });
 /** Meaning-based search is available: an Ollama model, or the built-in one. */
 const ollamaConfigured = o => Boolean(o?.ollamaModel || o?.builtin);
 
@@ -798,7 +801,7 @@ export async function settingsModel(db, principal, options = {}) {
   const enabled = embeddingsEnabled(db);
   const embeddings = { enabled, files: enabled ? await verifyFiles(options.modelsDir) : null, defaultDatabase: db.path === defaultDatabasePath() };
   return { database: db.path ?? ':memory:', collections: cols, node: process.version, keys, clientConfig: setup.clientConfig, instructions: setup.instructions, embeddings,
-    ollama: { configured: Boolean(options.ollamaModel), model: options.ollamaModel ?? null, host: options.ollamaHost ?? null, allowRemote: Boolean(options.allowRemoteOllama), loopback } };
+    ollama: { configured: Boolean(options.ollamaModel), disabled: options.ollamaModel === '', model: options.ollamaModel ?? null, host: options.ollamaHost ?? null, allowRemote: Boolean(options.allowRemoteOllama), loopback } };
 }
 
 /**

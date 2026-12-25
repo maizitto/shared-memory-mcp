@@ -22,9 +22,11 @@ export function builtinEmbeddingProvider({ modelsDir = defaultModelsDir(), idleM
   function stop(target, code = 'BUILTIN_UNAVAILABLE') {
     if (!target || target.stopped) return;
     target.stopped = true;
-    if (!target.ready) failedAt = clock();
+    // Running out of a caller's budget says nothing about whether the model can start.
+    if (!target.ready && code !== 'BUILTIN_BUDGET') failedAt = clock();
     if (worker === target) worker = null;
-    target.process.kill('SIGKILL');
+    // Without a pid the spawn failed, and kill() on such a handle signals this program's whole process group.
+    if (target.process.pid !== undefined) target.process.kill('SIGKILL');
     target.settle?.(unavailable(code));
   }
 
@@ -49,16 +51,16 @@ export function builtinEmbeddingProvider({ modelsDir = defaultModelsDir(), idleM
   /** The child keeps the parent alive only while a request is out; the timer below does that. */
   const release = target => { target.process.unref(); target.process.channel?.unref(); };
 
-  function exchange(texts, deadline) {
+  function exchange(texts, deadline, expiry) {
     if (closed) return Promise.reject(unavailable('BUILTIN_CLOSED'));
     const left = deadline - clock();
-    if (left <= 0) return Promise.reject(unavailable('BUILTIN_TIMEOUT'));
+    if (left <= 0) return Promise.reject(unavailable(expiry));
     clearTimeout(idle);
     let target;
     try { target = worker ??= start(); }
     catch (error) { return Promise.reject(error); }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => stop(target, 'BUILTIN_TIMEOUT'), left);
+      const timer = setTimeout(() => stop(target, expiry), left);
       target.id = ++nextId;
       target.settle = (error, vectors) => {
         target.settle = null;
@@ -76,15 +78,20 @@ export function builtinEmbeddingProvider({ modelsDir = defaultModelsDir(), idleM
   const valid = (vectors, count) => Array.isArray(vectors) && vectors.length === count && vectors.every(vector =>
     Array.isArray(vector) && vector.length === MANIFEST.dimensions && vector.every(Number.isFinite) && vector.some(value => value !== 0));
 
-  function embedMany(texts) {
+  /** `timeoutMs` in the call can only shorten the limit: it is what is left of a caller's budget. */
+  function embedMany(texts, { timeoutMs: budget = Infinity } = {}) {
     if (!Array.isArray(texts) || !texts.length || texts.length > 32 || texts.some(t => typeof t !== 'string' || !t)) {
       return Promise.reject(new Error('Invalid embedding input'));
     }
-    const deadline = clock() + timeoutMs;
+    const deadline = clock() + Math.min(timeoutMs, budget);
+    const expiry = budget < timeoutMs ? 'BUILTIN_BUDGET' : 'BUILTIN_TIMEOUT';
     waiting++;
-    const result = queue.then(() => exchange(texts, deadline)).finally(() => {
+    // A timer armed by an earlier request must not stop the model while this one is out.
+    clearTimeout(idle);
+    const result = queue.then(() => exchange(texts, deadline, expiry)).finally(() => {
       if (--waiting || !worker) return;
       const target = worker;
+      clearTimeout(idle);
       idle = setTimeout(() => stop(target), idleMs);
       idle.unref();
     });
@@ -96,7 +103,7 @@ export function builtinEmbeddingProvider({ modelsDir = defaultModelsDir(), idleM
     fingerprint: MANIFEST.fingerprint,
     dimensions: MANIFEST.dimensions,
     embedMany,
-    async embed(text) { return (await embedMany([text]))[0]; },
+    async embed(text, options) { return (await embedMany([text], options))[0]; },
     /** The process id of the running model, or null. */
     get pid() { return worker?.process.pid ?? null; },
     /** Stops the model and refuses further texts. */
@@ -109,6 +116,8 @@ export function builtinEmbeddingProvider({ modelsDir = defaultModelsDir(), idleM
         if (target.process.exitCode !== null || target.process.signalCode !== null) return resolve();
         target.process.ref();
         target.process.once('exit', resolve);
+        // A child that never started reports 'error' and no 'exit'.
+        target.process.once('error', resolve);
       });
       stop(target, 'BUILTIN_CLOSED');
       await gone;

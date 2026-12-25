@@ -180,6 +180,53 @@ useless results, so no threshold was added. These 20 include rows marked
 holdout, so they were only looked at, not used to tune anything. This was a
 one-off check, not part of `npm run eval`.
 
+## Local search with the built-in model
+
+`evals/retrieval/v3/local-builtin.mjs` measures what `shared-memory embeddings on` gives: hybrid search with the
+built-in model, minimum similarity 0.35 and the partial-word fallback, through the MCP `search_facts` tool, up to 5
+results. It runs the v2 corpus (`corpus.json`) and holdout v3 on native in-memory SQLite with fictional data and
+simulated identity. Before switching the model on, the script checks that the same path gives the recorded word-only
+results question for question.
+
+The holdout questions had already been seen in earlier measurements. 0.35 is the threshold already used for Ollama,
+not one tuned here. The MiniLM rows elsewhere in this repository use precomputed vectors and a 0.45 threshold, so
+they are a different measurement.
+
+| Set | Mode | Recall@1 | Recall@3 | Recall@3 95% CI | MRR@5 | Abstained | Abstention Wilson 95% CI | Partial-match queries | Leaked |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v2 development (27) | Words only (local default) | 0.636 | 0.682 | – | 0.659 | 1/5 | – | 9 | 0 |
+| v2 development (27) | Built-in model | 0.955 | 0.955 | 0.782–0.992 | 0.955 | 1/5 | 0.036–0.624 | 2 | 0 |
+| v2 holdout (27) | Words only (local default) | 0.773 | 0.818 | 0.615–0.927 | 0.788 | 0/5 | 0.000–0.435 | 10 | 0 |
+| v2 holdout (27) | Built-in model | 0.818 | 0.864 | 0.667–0.953 | 0.841 | 0/5 | 0.000–0.435 | 4 | 0 |
+| holdout v3 (180) | Words only (local default) | 0.680 | 0.762 | 0.669–0.835 | 0.742 | 4/52 | 0.030–0.182 | 132 | 0 |
+| holdout v3 (180) | Built-in model | 0.828 | 0.945 | 0.881–0.976 | 0.915 | 3/52 | 0.020–0.156 | 7 | 0 |
+
+Intervals are computed as in the tables above (joint Wilson for holdout v3).
+
+Questions where the built-in model scored better or worse than the word-only default (ties omitted):
+
+| Set | Recall@1 | Recall@3 | Reciprocal rank | Abstention |
+| --- | ---: | ---: | ---: | ---: |
+| v2 development | 7 better, 0 worse | 6 better, 0 worse | 7 better, 0 worse | 0 better, 0 worse |
+| v2 holdout | 2 better, 1 worse | 2 better, 1 worse | 2 better, 2 worse | 0 better, 0 worse |
+| holdout v3 | 25 better, 5 worse | 29 better, 5 worse | 34 better, 5 worse | 0 better, 1 worse |
+
+The gain is large on holdout v3 and small on the v2 holdout (22 answerable questions, overlapping intervals).
+Abstention does not improve: almost every question without an answer still returns something.
+
+`local-builtin.json` records the input SHA-256 hashes, the model fingerprint, each question's result IDs and match
+type, and the metrics. No vectors are stored.
+
+```sh
+node --experimental-sqlite evals/retrieval/v3/local-builtin.mjs --check
+node --experimental-sqlite evals/retrieval/v3/local-builtin.mjs --write --models-dir DIR
+```
+
+`--check` needs no model or network: it recomputes the metrics from the recorded results, checks the hashes and the
+fingerprint, and compares the numbers quoted in [local.md](local.md), `README.md` and `README.it.md`. It does not
+rerun the search, so a change in search code needs a new `--write`. `--write` needs the model installed
+(`--models-dir` defaults to the folder `embeddings on` uses).
+
 ## Offline abstention experiments (not promoted)
 
 `npm run eval:abstention -- --check` evaluates the actual opt-in `abstention-v1` search path, including

@@ -1,0 +1,6401 @@
+{
+ "format": "shared-memory-local-builtin-v1",
+ "generated_by": "node --experimental-sqlite evals/retrieval/v3/local-builtin.mjs --write",
+ "scope": {
+  "fictional_corpus": true,
+  "live_inference": true,
+  "network": false,
+  "holdout_seen_before": true,
+  "notes": "The built-in model ran locally. The holdout questions had been used in earlier measurements. Threshold 0.35 is the one already used for Ollama, not tuned on these questions."
+ },
+ "inputs": {
+  "corpus_v2_sha256": "de98d5b717ae017e68574856130687f9e99f3032c91d8b46a2e090eac5dbe995",
+  "corpus_v3_sha256": "60f8088205a97e07bec9c41f5c2b3048b3918e223fb8038845ff125391c9c53a",
+  "holdout_v3_sha256": "a5a6a6603d27e362961d04f85254afdedf233bbe1fe42bcc4238fbda5a77cf6c"
+ },
+ "model_fingerprint": "builtin:paraphrase-multilingual-MiniLM-L12-v2@e8f8c211/ort-web-1.31.1/tokenizers-0.3.0",
+ "settings": {
+  "result_limit": 5,
+  "mode": "hybrid",
+  "min_similarity": 0.35,
+  "partial_fallback": true,
+  "tool": "search_facts"
+ },
+ "word_only_control_matches_published": true,
+ "summary": {
+  "v2-development": {
+   "queries": 27,
+   "answerable": 22,
+   "unanswerable": 5,
+   "recall_at_1": 0.9545,
+   "recall_at_3": 0.9545,
+   "recall_at_5": 0.9545,
+   "mrr": 0.9545,
+   "abstained": 1,
+   "leaked": 0,
+   "recall_at_3_wilson_95": {
+    "lower": 0.782,
+    "upper": 0.9919
+   },
+   "abstention_wilson_95": {
+    "lower": 0.0362,
+    "upper": 0.6245
+   },
+   "partial_matches": 2,
+   "partial_matches_answerable": 1,
+   "partial_matches_unanswerable": 1
+  },
+  "v2-holdout": {
+   "queries": 27,
+   "answerable": 22,
+   "unanswerable": 5,
+   "recall_at_1": 0.8182,
+   "recall_at_3": 0.8636,
+   "recall_at_5": 0.8636,
+   "mrr": 0.8409,
+   "abstained": 0,
+   "leaked": 0,
+   "recall_at_3_wilson_95": {
+    "lower": 0.6667,
+    "upper": 0.9525
+   },
+   "abstention_wilson_95": {
+    "lower": 0,
+    "upper": 0.4345
+   },
+   "partial_matches": 4,
+   "partial_matches_answerable": 1,
+   "partial_matches_unanswerable": 3
+  },
+  "holdout-v3": {
+   "queries": 180,
+   "answerable": 128,
+   "unanswerable": 52,
+   "recall_at_1": 0.8281,
+   "recall_at_3": 0.9453,
+   "recall_at_5": 0.9648,
+   "mrr": 0.9146,
+   "abstained": 3,
+   "leaked": 0,
+   "recall_at_3_wilson_95": null,
+   "abstention_wilson_95": {
+    "lower": 0.0198,
+    "upper": 0.1564
+   },
+   "recall_at_3_joint_wilson_95": {
+    "lower": 0.8813,
+    "upper": 0.9757
+   },
+   "partial_matches": 7,
+   "partial_matches_answerable": 0,
+   "partial_matches_unanswerable": 7
+  }
+ },
+ "paired_with_word_only_default": {
+  "v2-development": {
+   "recall_at_1": {
+    "better": 7,
+    "worse": 0
+   },
+   "recall_at_3": {
+    "better": 6,
+    "worse": 0
+   },
+   "mrr": {
+    "better": 7,
+    "worse": 0
+   },
+   "abstention": {
+    "better": 0,
+    "worse": 0
+   }
+  },
+  "v2-holdout": {
+   "recall_at_1": {
+    "better": 2,
+    "worse": 1
+   },
+   "recall_at_3": {
+    "better": 2,
+    "worse": 1
+   },
+   "mrr": {
+    "better": 2,
+    "worse": 2
+   },
+   "abstention": {
+    "better": 0,
+    "worse": 0
+   }
+  },
+  "holdout-v3": {
+   "recall_at_1": {
+    "better": 25,
+    "worse": 5
+   },
+   "recall_at_3": {
+    "better": 29,
+    "worse": 5
+   },
+   "mrr": {
+    "better": 34,
+    "worse": 5
+   },
+   "abstention": {
+    "better": 0,
+    "worse": 1
+   }
+  }
+ },
+ "observed": {
+  "v2": [
+   {
+    "id": "exact.01",
+    "method": "exact",
+    "result_ids": [
+     "decision.003"
+    ],
+    "results": [
+     {
+      "id": "decision.003",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "exact.02",
+    "method": "exact",
+    "result_ids": [
+     "budget.boreal"
+    ],
+    "results": [
+     {
+      "id": "budget.boreal",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "exact.03",
+    "method": "exact",
+    "result_ids": [
+     "pref.notifications"
+    ],
+    "results": [
+     {
+      "id": "pref.notifications",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "exact.04",
+    "method": "exact",
+    "result_ids": [
+     "orion.window"
+    ],
+    "results": [
+     {
+      "id": "orion.window",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "exact.05",
+    "method": "exact",
+    "result_ids": [
+     "security.secrets"
+    ],
+    "results": [
+     {
+      "id": "security.secrets",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "exact.06",
+    "method": "exact",
+    "result_ids": [
+     "cinder.beta"
+    ],
+    "results": [
+     {
+      "id": "cinder.beta",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "mention.01",
+    "method": "hybrid",
+    "result_ids": [
+     "decision.002"
+    ],
+    "results": [
+     {
+      "id": "decision.002",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "mention.02",
+    "method": "hybrid",
+    "result_ids": [
+     "decision.004",
+     "proc.release",
+     "budget.boreal"
+    ],
+    "results": [
+     {
+      "id": "decision.004",
+      "version": 1
+     },
+     {
+      "id": "proc.release",
+      "version": 1
+     },
+     {
+      "id": "budget.boreal",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "mention.03",
+    "method": "hybrid",
+    "result_ids": [
+     "proc.restore"
+    ],
+    "results": [
+     {
+      "id": "proc.restore",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "mention.04",
+    "method": "hybrid",
+    "result_ids": [
+     "travel.policy"
+    ],
+    "results": [
+     {
+      "id": "travel.policy",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "mention.05",
+    "method": "hybrid",
+    "result_ids": [
+     "style.naming"
+    ],
+    "results": [
+     {
+      "id": "style.naming",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "mention.06",
+    "method": "hybrid",
+    "result_ids": [
+     "office.coffee",
+     "pref.notifications",
+     "pref.atlas-urgent",
+     "office.plants"
+    ],
+    "results": [
+     {
+      "id": "office.coffee",
+      "version": 1
+     },
+     {
+      "id": "pref.notifications",
+      "version": 1
+     },
+     {
+      "id": "pref.atlas-urgent",
+      "version": 1
+     },
+     {
+      "id": "office.plants",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.01",
+    "method": "hybrid",
+    "result_ids": [
+     "ref.test-batch"
+    ],
+    "results": [
+     {
+      "id": "ref.test-batch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.02",
+    "method": "hybrid",
+    "result_ids": [
+     "kestrel.invoice",
+     "decision.002"
+    ],
+    "results": [
+     {
+      "id": "kestrel.invoice",
+      "version": 1
+     },
+     {
+      "id": "decision.002",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.03",
+    "method": "hybrid",
+    "result_ids": [
+     "docs.minutes",
+     "pref.meeting-length",
+     "pref.reading",
+     "decision.003",
+     "proc.onboarding"
+    ],
+    "results": [
+     {
+      "id": "docs.minutes",
+      "version": 1
+     },
+     {
+      "id": "pref.meeting-length",
+      "version": 1
+     },
+     {
+      "id": "pref.reading",
+      "version": 1
+     },
+     {
+      "id": "decision.003",
+      "version": 1
+     },
+     {
+      "id": "proc.onboarding",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.04",
+    "method": "hybrid",
+    "result_ids": [
+     "boreal.equipment",
+     "decision.002"
+    ],
+    "results": [
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     },
+     {
+      "id": "decision.002",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.05",
+    "method": "hybrid",
+    "result_ids": [
+     "office.plants"
+    ],
+    "results": [
+     {
+      "id": "office.plants",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.06",
+    "method": "hybrid",
+    "result_ids": [
+     "travel.lisbon"
+    ],
+    "results": [
+     {
+      "id": "travel.lisbon",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.07",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.editor"
+    ],
+    "results": [
+     {
+      "id": "tool.editor",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.08",
+    "method": "hybrid",
+    "result_ids": [
+     "atlas.handbook"
+    ],
+    "results": [
+     {
+      "id": "atlas.handbook",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.09",
+    "method": "hybrid",
+    "result_ids": [
+     "glossary.wip"
+    ],
+    "results": [
+     {
+      "id": "glossary.wip",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "keyword.10",
+    "method": "hybrid",
+    "result_ids": [
+     "cinder.beta",
+     "ref.test-batch",
+     "meeting.boreal"
+    ],
+    "results": [
+     {
+      "id": "cinder.beta",
+      "version": 1
+     },
+     {
+      "id": "ref.test-batch",
+      "version": 1
+     },
+     {
+      "id": "meeting.boreal",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.01",
+    "method": "hybrid",
+    "result_ids": [
+     "meeting.aurora",
+     "aurora.launch",
+     "meeting.orion",
+     "deadline.aurora",
+     "docs.minutes"
+    ],
+    "results": [
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     },
+     {
+      "id": "aurora.launch",
+      "version": 1
+     },
+     {
+      "id": "meeting.orion",
+      "version": 1
+     },
+     {
+      "id": "deadline.aurora",
+      "version": 2
+     },
+     {
+      "id": "docs.minutes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.02",
+    "method": "hybrid",
+    "result_ids": [
+     "pref.feedback",
+     "pref.writing",
+     "pref.reading"
+    ],
+    "results": [
+     {
+      "id": "pref.feedback",
+      "version": 1
+     },
+     {
+      "id": "pref.writing",
+      "version": 1
+     },
+     {
+      "id": "pref.reading",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.03",
+    "method": "hybrid",
+    "result_ids": [
+     "budget.boreal",
+     "boreal.contact",
+     "boreal.equipment"
+    ],
+    "results": [
+     {
+      "id": "budget.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.contact",
+      "version": 1
+     },
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.04",
+    "method": "hybrid",
+    "result_ids": [
+     "decision.002",
+     "boreal.equipment",
+     "decision.001"
+    ],
+    "results": [
+     {
+      "id": "decision.002",
+      "version": 1
+     },
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     },
+     {
+      "id": "decision.001",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.05",
+    "method": "hybrid",
+    "result_ids": [
+     "pref.notifications",
+     "pref.timezone"
+    ],
+    "results": [
+     {
+      "id": "pref.notifications",
+      "version": 1
+     },
+     {
+      "id": "pref.timezone",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.06",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "proc.release"
+    ],
+    "results": [
+     {
+      "id": "proc.release",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.07",
+    "method": "hybrid",
+    "result_ids": [
+     "proc.release"
+    ],
+    "results": [
+     {
+      "id": "proc.release",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.08",
+    "method": "hybrid",
+    "result_ids": [
+     "travel.policy"
+    ],
+    "results": [
+     {
+      "id": "travel.policy",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.09",
+    "method": "hybrid",
+    "result_ids": [
+     "decision.003",
+     "docs.minutes",
+     "proc.restore",
+     "pref.reading",
+     "pref.meeting-length"
+    ],
+    "results": [
+     {
+      "id": "decision.003",
+      "version": 1
+     },
+     {
+      "id": "docs.minutes",
+      "version": 1
+     },
+     {
+      "id": "proc.restore",
+      "version": 1
+     },
+     {
+      "id": "pref.reading",
+      "version": 1
+     },
+     {
+      "id": "pref.meeting-length",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.10",
+    "method": "hybrid",
+    "result_ids": [],
+    "results": []
+   },
+   {
+    "id": "paraphrase.11",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "boreal.equipment",
+     "proc.release"
+    ],
+    "results": [
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     },
+     {
+      "id": "proc.release",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "paraphrase.12",
+    "method": "hybrid",
+    "result_ids": [
+     "security.secrets"
+    ],
+    "results": [
+     {
+      "id": "security.secrets",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "crossling.01",
+    "method": "hybrid",
+    "result_ids": [
+     "budget.boreal",
+     "boreal.contact",
+     "meeting.boreal",
+     "boreal.equipment"
+    ],
+    "results": [
+     {
+      "id": "budget.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.contact",
+      "version": 1
+     },
+     {
+      "id": "meeting.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "crossling.02",
+    "method": "hybrid",
+    "result_ids": [
+     "meeting.aurora",
+     "meeting.orion",
+     "aurora.launch",
+     "deadline.aurora",
+     "docs.minutes"
+    ],
+    "results": [
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     },
+     {
+      "id": "meeting.orion",
+      "version": 1
+     },
+     {
+      "id": "aurora.launch",
+      "version": 1
+     },
+     {
+      "id": "deadline.aurora",
+      "version": 2
+     },
+     {
+      "id": "docs.minutes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "crossling.03",
+    "method": "hybrid",
+    "result_ids": [
+     "pref.language"
+    ],
+    "results": [
+     {
+      "id": "pref.language",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "crossling.04",
+    "method": "hybrid",
+    "result_ids": [
+     "decision.001",
+     "cinder.platforms"
+    ],
+    "results": [
+     {
+      "id": "decision.001",
+      "version": 1
+     },
+     {
+      "id": "cinder.platforms",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "crossling.05",
+    "method": "hybrid",
+    "result_ids": [
+     "office.plants",
+     "office.coffee",
+     "pref.meeting-length"
+    ],
+    "results": [
+     {
+      "id": "office.plants",
+      "version": 1
+     },
+     {
+      "id": "office.coffee",
+      "version": 1
+     },
+     {
+      "id": "pref.meeting-length",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "crossling.06",
+    "method": "hybrid",
+    "result_ids": [
+     "team.holidays"
+    ],
+    "results": [
+     {
+      "id": "team.holidays",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "correction.01",
+    "method": "hybrid",
+    "result_ids": [
+     "deadline.aurora",
+     "aurora.launch",
+     "meeting.aurora",
+     "aurora.pricing"
+    ],
+    "results": [
+     {
+      "id": "deadline.aurora",
+      "version": 2
+     },
+     {
+      "id": "aurora.launch",
+      "version": 1
+     },
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     },
+     {
+      "id": "aurora.pricing",
+      "version": 2
+     }
+    ]
+   },
+   {
+    "id": "correction.02",
+    "method": "hybrid",
+    "result_ids": [
+     "deadline.aurora",
+     "aurora.launch",
+     "aurora.pricing",
+     "meeting.aurora",
+     "docs.minutes"
+    ],
+    "results": [
+     {
+      "id": "deadline.aurora",
+      "version": 2
+     },
+     {
+      "id": "aurora.launch",
+      "version": 1
+     },
+     {
+      "id": "aurora.pricing",
+      "version": 2
+     },
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     },
+     {
+      "id": "docs.minutes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "correction.03",
+    "method": "hybrid",
+    "result_ids": [
+     "aurora.pricing",
+     "aurora.launch",
+     "meeting.aurora",
+     "deadline.aurora",
+     "docs.minutes"
+    ],
+    "results": [
+     {
+      "id": "aurora.pricing",
+      "version": 2
+     },
+     {
+      "id": "aurora.launch",
+      "version": 1
+     },
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     },
+     {
+      "id": "deadline.aurora",
+      "version": 2
+     },
+     {
+      "id": "docs.minutes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "correction.04",
+    "method": "hybrid",
+    "result_ids": [
+     "aurora.pricing",
+     "aurora.launch",
+     "meeting.aurora",
+     "deadline.aurora"
+    ],
+    "results": [
+     {
+      "id": "aurora.pricing",
+      "version": 2
+     },
+     {
+      "id": "aurora.launch",
+      "version": 1
+     },
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     },
+     {
+      "id": "deadline.aurora",
+      "version": 2
+     }
+    ]
+   },
+   {
+    "id": "none.01",
+    "method": "hybrid",
+    "result_ids": [
+     "cinder.platforms",
+     "decision.001",
+     "budget.boreal"
+    ],
+    "results": [
+     {
+      "id": "cinder.platforms",
+      "version": 1
+     },
+     {
+      "id": "decision.001",
+      "version": 1
+     },
+     {
+      "id": "budget.boreal",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.02",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "cinder.platforms",
+     "meeting.boreal",
+     "pref.meeting-length"
+    ],
+    "results": [
+     {
+      "id": "cinder.platforms",
+      "version": 1
+     },
+     {
+      "id": "meeting.boreal",
+      "version": 1
+     },
+     {
+      "id": "pref.meeting-length",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.03",
+    "method": "hybrid",
+    "result_ids": [],
+    "results": []
+   },
+   {
+    "id": "none.04",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "team.holidays",
+     "tool.editor",
+     "meeting.orion"
+    ],
+    "results": [
+     {
+      "id": "team.holidays",
+      "version": 1
+     },
+     {
+      "id": "tool.editor",
+      "version": 1
+     },
+     {
+      "id": "meeting.orion",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.05",
+    "method": "hybrid",
+    "result_ids": [
+     "budget.boreal",
+     "boreal.contact",
+     "meeting.boreal",
+     "boreal.equipment"
+    ],
+    "results": [
+     {
+      "id": "budget.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.contact",
+      "version": 1
+     },
+     {
+      "id": "meeting.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.06",
+    "method": "hybrid",
+    "result_ids": [
+     "meeting.boreal",
+     "boreal.equipment",
+     "budget.boreal",
+     "boreal.contact"
+    ],
+    "results": [
+     {
+      "id": "meeting.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.equipment",
+      "version": 1
+     },
+     {
+      "id": "budget.boreal",
+      "version": 1
+     },
+     {
+      "id": "boreal.contact",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.07",
+    "method": "hybrid",
+    "result_ids": [
+     "proc.restore"
+    ],
+    "results": [
+     {
+      "id": "proc.restore",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.08",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "decision.004",
+     "pref.atlas-urgent"
+    ],
+    "results": [
+     {
+      "id": "decision.004",
+      "version": 1
+     },
+     {
+      "id": "pref.atlas-urgent",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.09",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "office.plants",
+     "office.coffee"
+    ],
+    "results": [
+     {
+      "id": "office.plants",
+      "version": 1
+     },
+     {
+      "id": "office.coffee",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "none.10",
+    "method": "hybrid",
+    "result_ids": [
+     "meeting.orion",
+     "orion.window",
+     "meeting.aurora"
+    ],
+    "results": [
+     {
+      "id": "meeting.orion",
+      "version": 1
+     },
+     {
+      "id": "orion.window",
+      "version": 1
+     },
+     {
+      "id": "meeting.aurora",
+      "version": 1
+     }
+    ]
+   }
+  ],
+  "v3": [
+   {
+    "id": "v3.001",
+    "method": "exact",
+    "result_ids": [
+     "lantern.sync"
+    ],
+    "results": [
+     {
+      "id": "lantern.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.002",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.deadline",
+     "lantern.preview",
+     "team.timezone",
+     "clover.pause",
+     "mosaic.launch"
+    ],
+    "results": [
+     {
+      "id": "lantern.deadline",
+      "version": 2
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "team.timezone",
+      "version": 1
+     },
+     {
+      "id": "clover.pause",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.003",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.audience",
+     "lantern.sync",
+     "lantern.preview",
+     "lantern.deadline",
+     "lantern.lighting"
+    ],
+    "results": [
+     {
+      "id": "lantern.audience",
+      "version": 1
+     },
+     {
+      "id": "lantern.sync",
+      "version": 1
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.deadline",
+      "version": 2
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.004",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.minutes",
+     "lantern.lighting",
+     "lantern.captions",
+     "lantern.preview",
+     "lantern.sync"
+    ],
+    "results": [
+     {
+      "id": "lantern.minutes",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     },
+     {
+      "id": "lantern.captions",
+      "version": 1
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.005",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.lighting",
+     "lantern.preview",
+     "lantern.shipping",
+     "lantern.captions",
+     "lantern.audience"
+    ],
+    "results": [
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     },
+     {
+      "id": "lantern.captions",
+      "version": 1
+     },
+     {
+      "id": "lantern.audience",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.006",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.shipping",
+     "lantern.lighting",
+     "lantern.sync",
+     "lantern.preview",
+     "lantern.samples"
+    ],
+    "results": [
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     },
+     {
+      "id": "lantern.sync",
+      "version": 1
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.samples",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.007",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.preview",
+     "lantern.deadline",
+     "lantern.sync",
+     "lantern.lighting",
+     "mosaic.launch"
+    ],
+    "results": [
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.deadline",
+      "version": 2
+     },
+     {
+      "id": "lantern.sync",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.008",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.captions",
+     "lantern.print",
+     "lantern.minutes",
+     "lantern.lighting"
+    ],
+    "results": [
+     {
+      "id": "lantern.captions",
+      "version": 1
+     },
+     {
+      "id": "lantern.print",
+      "version": 1
+     },
+     {
+      "id": "lantern.minutes",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.009",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.sync",
+     "juniper.order-cycle",
+     "juniper.catalog",
+     "juniper.intake",
+     "juniper.notice"
+    ],
+    "results": [
+     {
+      "id": "juniper.sync",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     },
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.010",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.budget",
+     "juniper.intake",
+     "juniper.catalog",
+     "juniper.notice",
+     "juniper.order-cycle"
+    ],
+    "results": [
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.011",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.catalog",
+     "juniper.intake",
+     "juniper.safety",
+     "studio.cleaners",
+     "lantern.shipping"
+    ],
+    "results": [
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     },
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     },
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.012",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.intake",
+     "juniper.catalog",
+     "juniper.budget",
+     "juniper.notice",
+     "juniper.borrow"
+    ],
+    "results": [
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     },
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.borrow",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.013",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.intake",
+     "juniper.notice",
+     "juniper.catalog",
+     "juniper.budget",
+     "juniper.sync"
+    ],
+    "results": [
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     },
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "juniper.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.014",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.notice",
+     "juniper.order-cycle",
+     "spruce.loan",
+     "juniper.safety",
+     "juniper.storage"
+    ],
+    "results": [
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "juniper.storage",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.015",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.safety",
+     "juniper.budget",
+     "spruce.notebooks",
+     "juniper.intake",
+     "juniper.storage"
+    ],
+    "results": [
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.storage",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.016",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.storage",
+     "juniper.safety",
+     "juniper.notice",
+     "juniper.catalog"
+    ],
+    "results": [
+     {
+      "id": "juniper.storage",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.017",
+    "method": "exact",
+    "result_ids": [
+     "pebble.platforms"
+    ],
+    "results": [
+     {
+      "id": "pebble.platforms",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.018",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.drafts",
+     "pebble.platforms",
+     "pebble.sync",
+     "harbor.channels"
+    ],
+    "results": [
+     {
+      "id": "pebble.drafts",
+      "version": 1
+     },
+     {
+      "id": "pebble.platforms",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.019",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.pilot",
+     "pebble.baseline",
+     "pebble.feedback",
+     "pebble.export",
+     "team.decisions"
+    ],
+    "results": [
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     },
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     },
+     {
+      "id": "pebble.feedback",
+      "version": 1
+     },
+     {
+      "id": "pebble.export",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.020",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.feedback",
+     "pebble.drafts",
+     "pebble.permissions",
+     "pebble.baseline",
+     "pebble.sync"
+    ],
+    "results": [
+     {
+      "id": "pebble.feedback",
+      "version": 1
+     },
+     {
+      "id": "pebble.drafts",
+      "version": 1
+     },
+     {
+      "id": "pebble.permissions",
+      "version": 1
+     },
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.021",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.sync",
+     "team.timezone",
+     "pebble.export",
+     "saffron.window"
+    ],
+    "results": [
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "team.timezone",
+      "version": 1
+     },
+     {
+      "id": "pebble.export",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.022",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.location",
+     "pebble.feedback",
+     "pebble.pilot",
+     "journey.checkin",
+     "pebble.baseline"
+    ],
+    "results": [
+     {
+      "id": "pebble.location",
+      "version": 1
+     },
+     {
+      "id": "pebble.feedback",
+      "version": 1
+     },
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     },
+     {
+      "id": "journey.checkin",
+      "version": 1
+     },
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.023",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.permissions",
+     "pebble.drafts",
+     "pebble.feedback",
+     "team.language",
+     "pebble.export"
+    ],
+    "results": [
+     {
+      "id": "pebble.permissions",
+      "version": 1
+     },
+     {
+      "id": "pebble.drafts",
+      "version": 1
+     },
+     {
+      "id": "pebble.feedback",
+      "version": 1
+     },
+     {
+      "id": "team.language",
+      "version": 1
+     },
+     {
+      "id": "pebble.export",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.024",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.sync",
+     "juniper.order-cycle",
+     "pebble.export",
+     "vendor.russet",
+     "pebble.baseline"
+    ],
+    "results": [
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "pebble.export",
+      "version": 1
+     },
+     {
+      "id": "vendor.russet",
+      "version": 1
+     },
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.025",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.restore",
+     "saffron.window",
+     "saffron.contact",
+     "saffron.retention",
+     "saffron.flag"
+    ],
+    "results": [
+     {
+      "id": "saffron.restore",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     },
+     {
+      "id": "saffron.retention",
+      "version": 1
+     },
+     {
+      "id": "saffron.flag",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.026",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.window",
+     "saffron.backup",
+     "saffron.contact",
+     "saffron.retention",
+     "saffron.naming"
+    ],
+    "results": [
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.backup",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     },
+     {
+      "id": "saffron.retention",
+      "version": 1
+     },
+     {
+      "id": "saffron.naming",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.027",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.restore",
+     "saffron.verify",
+     "saffron.window",
+     "saffron.retention",
+     "saffron.contact"
+    ],
+    "results": [
+     {
+      "id": "saffron.restore",
+      "version": 1
+     },
+     {
+      "id": "saffron.verify",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.retention",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.028",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.restore",
+     "saffron.window",
+     "saffron.retention",
+     "saffron.backup",
+     "saffron.verify"
+    ],
+    "results": [
+     {
+      "id": "saffron.restore",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.retention",
+      "version": 1
+     },
+     {
+      "id": "saffron.backup",
+      "version": 1
+     },
+     {
+      "id": "saffron.verify",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.029",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.ids-v3",
+     "saffron.contact",
+     "spruce.map"
+    ],
+    "results": [
+     {
+      "id": "tool.ids-v3",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     },
+     {
+      "id": "spruce.map",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.030",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.retention",
+     "saffron.window",
+     "saffron.restore",
+     "saffron.backup",
+     "saffron.verify"
+    ],
+    "results": [
+     {
+      "id": "saffron.retention",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.restore",
+      "version": 1
+     },
+     {
+      "id": "saffron.backup",
+      "version": 1
+     },
+     {
+      "id": "saffron.verify",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.031",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.contact",
+     "saffron.access",
+     "saffron.source",
+     "saffron.window",
+     "saffron.backup"
+    ],
+    "results": [
+     {
+      "id": "saffron.contact",
+      "version": 1
+     },
+     {
+      "id": "saffron.access",
+      "version": 1
+     },
+     {
+      "id": "saffron.source",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.backup",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.032",
+    "method": "exact",
+    "result_ids": [
+     "saffron.backup"
+    ],
+    "results": [
+     {
+      "id": "saffron.backup",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.033",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.price",
+     "mosaic.cancel",
+     "mosaic.launch",
+     "vendor.russet",
+     "mosaic.guests"
+    ],
+    "results": [
+     {
+      "id": "mosaic.price",
+      "version": 2
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     },
+     {
+      "id": "vendor.russet",
+      "version": 1
+     },
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.034",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.audience",
+     "mosaic.tools",
+     "mosaic.waitlist",
+     "mosaic.pickup",
+     "mosaic.cancel"
+    ],
+    "results": [
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.tools",
+      "version": 1
+     },
+     {
+      "id": "mosaic.waitlist",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.035",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.launch",
+     "mosaic.waitlist",
+     "mosaic.audience",
+     "mosaic.cancel",
+     "mosaic.duration"
+    ],
+    "results": [
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     },
+     {
+      "id": "mosaic.waitlist",
+      "version": 1
+     },
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.036",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.duration",
+     "mosaic.audience",
+     "mosaic.waitlist",
+     "mosaic.launch",
+     "mosaic.tools"
+    ],
+    "results": [
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     },
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.waitlist",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     },
+     {
+      "id": "mosaic.tools",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.037",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.guests",
+     "mosaic.tools",
+     "mosaic.cancel",
+     "mosaic.waitlist",
+     "mosaic.launch"
+    ],
+    "results": [
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     },
+     {
+      "id": "mosaic.tools",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "mosaic.waitlist",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.038",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.waitlist",
+     "mosaic.cancel",
+     "mosaic.guests",
+     "mosaic.duration",
+     "mosaic.launch"
+    ],
+    "results": [
+     {
+      "id": "mosaic.waitlist",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     },
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.039",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.tools",
+     "harbor.delivery"
+    ],
+    "results": [
+     {
+      "id": "mosaic.tools",
+      "version": 1
+     },
+     {
+      "id": "harbor.delivery",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.040",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.cancel",
+     "team.preference",
+     "mosaic.waitlist",
+     "pebble.sync",
+     "mosaic.launch"
+    ],
+    "results": [
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "mosaic.waitlist",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.041",
+    "method": "exact",
+    "result_ids": [
+     "harbor.sync"
+    ],
+    "results": [
+     {
+      "id": "harbor.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.042",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.channels",
+     "harbor.signage",
+     "harbor.sync",
+     "harbor.receipts"
+    ],
+    "results": [
+     {
+      "id": "harbor.channels",
+      "version": 1
+     },
+     {
+      "id": "harbor.signage",
+      "version": 1
+     },
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.043",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.cash",
+     "harbor.receipts",
+     "harbor.training",
+     "harbor.cleaning",
+     "harbor.channels"
+    ],
+    "results": [
+     {
+      "id": "harbor.cash",
+      "version": 1
+     },
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     },
+     {
+      "id": "harbor.training",
+      "version": 1
+     },
+     {
+      "id": "harbor.cleaning",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.044",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.signage",
+     "harbor.sync",
+     "harbor.pause",
+     "harbor.channels",
+     "harbor.training"
+    ],
+    "results": [
+     {
+      "id": "harbor.signage",
+      "version": 1
+     },
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "harbor.pause",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     },
+     {
+      "id": "harbor.training",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.045",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.pause",
+     "harbor.cleaning",
+     "juniper.order-cycle",
+     "team.preference",
+     "harbor.receipts"
+    ],
+    "results": [
+     {
+      "id": "harbor.pause",
+      "version": 1
+     },
+     {
+      "id": "harbor.cleaning",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.046",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.cleaning",
+     "harbor.receipts",
+     "harbor.pause",
+     "harbor.cash",
+     "juniper.order-cycle"
+    ],
+    "results": [
+     {
+      "id": "harbor.cleaning",
+      "version": 1
+     },
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     },
+     {
+      "id": "harbor.pause",
+      "version": 1
+     },
+     {
+      "id": "harbor.cash",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.047",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.supplies",
+     "vendor.pineglass",
+     "vendor.tamarind",
+     "pebble.kit",
+     "spruce.notebooks"
+    ],
+    "results": [
+     {
+      "id": "harbor.supplies",
+      "version": 1
+     },
+     {
+      "id": "vendor.pineglass",
+      "version": 1
+     },
+     {
+      "id": "vendor.tamarind",
+      "version": 1
+     },
+     {
+      "id": "pebble.kit",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.048",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.training"
+    ],
+    "results": [
+     {
+      "id": "harbor.training",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.049",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.field-day",
+     "spruce.loan",
+     "juniper.order-cycle",
+     "clover.sync",
+     "juniper.sync"
+    ],
+    "results": [
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "clover.sync",
+      "version": 1
+     },
+     {
+      "id": "juniper.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.050",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.weather",
+     "spruce.field-day",
+     "spruce.route",
+     "spruce.upload",
+     "spruce.loan"
+    ],
+    "results": [
+     {
+      "id": "spruce.weather",
+      "version": 1
+     },
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "spruce.route",
+      "version": 1
+     },
+     {
+      "id": "spruce.upload",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.051",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.labels",
+     "team.decisions"
+    ],
+    "results": [
+     {
+      "id": "spruce.labels",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.052",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.order-cycle",
+     "spruce.weather",
+     "spruce.field-day",
+     "team.preference",
+     "spruce.loan"
+    ],
+    "results": [
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "spruce.weather",
+      "version": 1
+     },
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.053",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.safety",
+     "spruce.notebooks",
+     "juniper.storage",
+     "mosaic.pickup",
+     "juniper.catalog"
+    ],
+    "results": [
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "juniper.storage",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.054",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.labels",
+     "team.decisions",
+     "team.notes",
+     "spruce.notebooks",
+     "juniper.notice"
+    ],
+    "results": [
+     {
+      "id": "spruce.labels",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.055",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.upload",
+     "juniper.order-cycle",
+     "spruce.field-day",
+     "spruce.weather",
+     "lantern.samples"
+    ],
+    "results": [
+     {
+      "id": "spruce.upload",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "spruce.weather",
+      "version": 1
+     },
+     {
+      "id": "lantern.samples",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.056",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.loan",
+     "saffron.restore",
+     "saffron.contact"
+    ],
+    "results": [
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "saffron.restore",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.057",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.language",
+     "ember.clock",
+     "ember.review",
+     "ember.mailing",
+     "ember.access"
+    ],
+    "results": [
+     {
+      "id": "ember.language",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "ember.review",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.058",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.style",
+     "ember.review",
+     "ember.language",
+     "ember.notes",
+     "ember.clock"
+    ],
+    "results": [
+     {
+      "id": "ember.style",
+      "version": 1
+     },
+     {
+      "id": "ember.review",
+      "version": 1
+     },
+     {
+      "id": "ember.language",
+      "version": 1
+     },
+     {
+      "id": "ember.notes",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.059",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.deadline",
+     "ember.mailing",
+     "ember.review",
+     "ember.clock",
+     "lantern.deadline"
+    ],
+    "results": [
+     {
+      "id": "ember.deadline",
+      "version": 2
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.review",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "lantern.deadline",
+      "version": 2
+     }
+    ]
+   },
+   {
+    "id": "v3.060",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.loudspeakers",
+     "ember.review",
+     "ember.access",
+     "ember.mailing",
+     "ember.notes"
+    ],
+    "results": [
+     {
+      "id": "ember.loudspeakers",
+      "version": 1
+     },
+     {
+      "id": "ember.review",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.notes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.061",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.clock",
+     "ember.access",
+     "ember.mailing",
+     "ember.loudspeakers",
+     "ember.reserve"
+    ],
+    "results": [
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.loudspeakers",
+      "version": 1
+     },
+     {
+      "id": "ember.reserve",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.062",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.notes",
+     "ember.mailing",
+     "ember.language",
+     "ember.clock",
+     "ember.access"
+    ],
+    "results": [
+     {
+      "id": "ember.notes",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.language",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.063",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.mailing",
+     "ember.clock",
+     "ember.access",
+     "ember.deadline",
+     "ember.reserve"
+    ],
+    "results": [
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     },
+     {
+      "id": "ember.deadline",
+      "version": 2
+     },
+     {
+      "id": "ember.reserve",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.064",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.reserve",
+     "ember.clock",
+     "ember.loudspeakers",
+     "ember.access",
+     "team.preference"
+    ],
+    "results": [
+     {
+      "id": "ember.reserve",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "ember.loudspeakers",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.065",
+    "method": "exact",
+    "result_ids": [
+     "lark.format"
+    ],
+    "results": [
+     {
+      "id": "lark.format",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.066",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.recording",
+     "lark.transfer",
+     "lark.edits",
+     "lark.display",
+     "team.preference"
+    ],
+    "results": [
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "lark.transfer",
+      "version": 1
+     },
+     {
+      "id": "lark.edits",
+      "version": 1
+     },
+     {
+      "id": "lark.display",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.067",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.consent",
+     "lark.file",
+     "lark.transfer",
+     "lark.recording",
+     "lark.format"
+    ],
+    "results": [
+     {
+      "id": "lark.consent",
+      "version": 1
+     },
+     {
+      "id": "lark.file",
+      "version": 1
+     },
+     {
+      "id": "lark.transfer",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "lark.format",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.068",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.edits",
+     "lark.search",
+     "lark.consent",
+     "clover.wip",
+     "lark.transfer"
+    ],
+    "results": [
+     {
+      "id": "lark.edits",
+      "version": 1
+     },
+     {
+      "id": "lark.search",
+      "version": 1
+     },
+     {
+      "id": "lark.consent",
+      "version": 1
+     },
+     {
+      "id": "clover.wip",
+      "version": 1
+     },
+     {
+      "id": "lark.transfer",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.069",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.search",
+     "spruce.map",
+     "lark.identifier"
+    ],
+    "results": [
+     {
+      "id": "lark.search",
+      "version": 1
+     },
+     {
+      "id": "spruce.map",
+      "version": 1
+     },
+     {
+      "id": "lark.identifier",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.070",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.length",
+     "lark.format",
+     "team.preference",
+     "lark.recording",
+     "mosaic.duration"
+    ],
+    "results": [
+     {
+      "id": "lark.length",
+      "version": 1
+     },
+     {
+      "id": "lark.format",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.071",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.file",
+     "lark.recording",
+     "lark.search",
+     "saffron.source",
+     "spruce.notebooks"
+    ],
+    "results": [
+     {
+      "id": "lark.file",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "lark.search",
+      "version": 1
+     },
+     {
+      "id": "saffron.source",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.072",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.identifier",
+     "lark.search",
+     "lark.recording"
+    ],
+    "results": [
+     {
+      "id": "lark.identifier",
+      "version": 1
+     },
+     {
+      "id": "lark.search",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.073",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.sync",
+     "clover.guest",
+     "clover.pause",
+     "clover.rotation",
+     "clover.screens"
+    ],
+    "results": [
+     {
+      "id": "clover.sync",
+      "version": 1
+     },
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.pause",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.screens",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.074",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.guest",
+     "clover.rotation",
+     "clover.sync",
+     "clover.summary",
+     "clover.outreach"
+    ],
+    "results": [
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.sync",
+      "version": 1
+     },
+     {
+      "id": "clover.summary",
+      "version": 1
+     },
+     {
+      "id": "clover.outreach",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.075",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.summary",
+     "clover.rotation",
+     "clover.screens",
+     "clover.sync",
+     "clover.guest"
+    ],
+    "results": [
+     {
+      "id": "clover.summary",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.screens",
+      "version": 1
+     },
+     {
+      "id": "clover.sync",
+      "version": 1
+     },
+     {
+      "id": "clover.guest",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.076",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.boundary",
+     "clover.summary",
+     "clover.guest",
+     "clover.rotation",
+     "clover.files"
+    ],
+    "results": [
+     {
+      "id": "clover.boundary",
+      "version": 1
+     },
+     {
+      "id": "clover.summary",
+      "version": 1
+     },
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.files",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.077",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.outreach",
+     "clover.guest",
+     "clover.pause",
+     "clover.rotation",
+     "clover.screens"
+    ],
+    "results": [
+     {
+      "id": "clover.outreach",
+      "version": 1
+     },
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.pause",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.screens",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.078",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.wip",
+     "clover.files"
+    ],
+    "results": [
+     {
+      "id": "clover.wip",
+      "version": 1
+     },
+     {
+      "id": "clover.files",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.079",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.wip",
+     "clover.summary",
+     "clover.rotation",
+     "clover.boundary",
+     "clover.sync"
+    ],
+    "results": [
+     {
+      "id": "clover.wip",
+      "version": 1
+     },
+     {
+      "id": "clover.summary",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.boundary",
+      "version": 1
+     },
+     {
+      "id": "clover.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.080",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.pause",
+     "clover.sync",
+     "clover.guest",
+     "clover.rotation",
+     "clover.outreach"
+    ],
+    "results": [
+     {
+      "id": "clover.pause",
+      "version": 1
+     },
+     {
+      "id": "clover.sync",
+      "version": 1
+     },
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     },
+     {
+      "id": "clover.outreach",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.081",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.workshop",
+     "journey.checkin",
+     "mosaic.cancel",
+     "team.preference",
+     "journey.claims"
+    ],
+    "results": [
+     {
+      "id": "journey.workshop",
+      "version": 1
+     },
+     {
+      "id": "journey.checkin",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.082",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.policy",
+     "journey.claims"
+    ],
+    "results": [
+     {
+      "id": "journey.policy",
+      "version": 1
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.083",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.metrics-v3",
+     "mosaic.duration",
+     "team.decisions",
+     "mosaic.guests"
+    ],
+    "results": [
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     },
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.084",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.kiln",
+     "tool.metrics-v3",
+     "lark.identifier",
+     "vendor.kilnstone"
+    ],
+    "results": [
+     {
+      "id": "studio.kiln",
+      "version": 1
+     },
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "lark.identifier",
+      "version": 1
+     },
+     {
+      "id": "vendor.kilnstone",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.085",
+    "method": "hybrid",
+    "result_ids": [
+     "team.language",
+     "saffron.access",
+     "team.roles",
+     "harbor.channels",
+     "lark.search"
+    ],
+    "results": [
+     {
+      "id": "team.language",
+      "version": 1
+     },
+     {
+      "id": "saffron.access",
+      "version": 1
+     },
+     {
+      "id": "team.roles",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     },
+     {
+      "id": "lark.search",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.086",
+    "method": "hybrid",
+    "result_ids": [
+     "team.onboarding",
+     "team.roles",
+     "tool.metrics-v3",
+     "team.notes",
+     "pebble.permissions"
+    ],
+    "results": [
+     {
+      "id": "team.onboarding",
+      "version": 1
+     },
+     {
+      "id": "team.roles",
+      "version": 1
+     },
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "pebble.permissions",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.087",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.editor-v3",
+     "lantern.captions",
+     "studio.cleaners"
+    ],
+    "results": [
+     {
+      "id": "tool.editor-v3",
+      "version": 1
+     },
+     {
+      "id": "lantern.captions",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.088",
+    "method": "exact",
+    "result_ids": [
+     "tool.release-v3"
+    ],
+    "results": [
+     {
+      "id": "tool.release-v3",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.089",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.pineglass",
+     "juniper.safety",
+     "harbor.cleaning",
+     "lantern.shipping",
+     "harbor.supplies"
+    ],
+    "results": [
+     {
+      "id": "vendor.pineglass",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "harbor.cleaning",
+      "version": 1
+     },
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     },
+     {
+      "id": "harbor.supplies",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.090",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.russet",
+     "mosaic.price",
+     "journey.claims",
+     "journey.receipts",
+     "juniper.notice"
+    ],
+    "results": [
+     {
+      "id": "vendor.russet",
+      "version": 1
+     },
+     {
+      "id": "mosaic.price",
+      "version": 2
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     },
+     {
+      "id": "journey.receipts",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.091",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.samples",
+     "lantern.print",
+     "lantern.shipping",
+     "lantern.lighting",
+     "lantern.minutes"
+    ],
+    "results": [
+     {
+      "id": "lantern.samples",
+      "version": 1
+     },
+     {
+      "id": "lantern.print",
+      "version": 1
+     },
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     },
+     {
+      "id": "lantern.minutes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.092",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.order-cycle",
+     "juniper.notice",
+     "juniper.intake",
+     "juniper.contact",
+     "spruce.loan"
+    ],
+    "results": [
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.contact",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.093",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.baseline",
+     "pebble.kit",
+     "pebble.pilot",
+     "pebble.feedback",
+     "pebble.export"
+    ],
+    "results": [
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     },
+     {
+      "id": "pebble.kit",
+      "version": 1
+     },
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     },
+     {
+      "id": "pebble.feedback",
+      "version": 1
+     },
+     {
+      "id": "pebble.export",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.094",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.flag",
+     "saffron.access",
+     "saffron.source",
+     "saffron.naming",
+     "saffron.restore"
+    ],
+    "results": [
+     {
+      "id": "saffron.flag",
+      "version": 1
+     },
+     {
+      "id": "saffron.access",
+      "version": 1
+     },
+     {
+      "id": "saffron.source",
+      "version": 1
+     },
+     {
+      "id": "saffron.naming",
+      "version": 1
+     },
+     {
+      "id": "saffron.restore",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.095",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.glaze",
+     "mosaic.pickup",
+     "mosaic.audience",
+     "mosaic.tools",
+     "mosaic.price"
+    ],
+    "results": [
+     {
+      "id": "mosaic.glaze",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     },
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.tools",
+      "version": 1
+     },
+     {
+      "id": "mosaic.price",
+      "version": 2
+     }
+    ]
+   },
+   {
+    "id": "v3.096",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.delivery",
+     "harbor.receipts",
+     "harbor.cash",
+     "harbor.pause",
+     "harbor.cleaning"
+    ],
+    "results": [
+     {
+      "id": "harbor.delivery",
+      "version": 1
+     },
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     },
+     {
+      "id": "harbor.cash",
+      "version": 1
+     },
+     {
+      "id": "harbor.pause",
+      "version": 1
+     },
+     {
+      "id": "harbor.cleaning",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.097",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.map",
+     "spruce.loan",
+     "spruce.field-day",
+     "juniper.order-cycle",
+     "lantern.samples"
+    ],
+    "results": [
+     {
+      "id": "spruce.map",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "lantern.samples",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.098",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.clock",
+     "ember.loudspeakers",
+     "ember.access",
+     "team.preference",
+     "ember.mailing"
+    ],
+    "results": [
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "ember.loudspeakers",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.099",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.display",
+     "lark.transfer",
+     "lark.recording",
+     "lark.identifier",
+     "lark.length"
+    ],
+    "results": [
+     {
+      "id": "lark.display",
+      "version": 1
+     },
+     {
+      "id": "lark.transfer",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "lark.identifier",
+      "version": 1
+     },
+     {
+      "id": "lark.length",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.100",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.screens",
+     "clover.guest",
+     "clover.outreach",
+     "clover.summary",
+     "clover.rotation"
+    ],
+    "results": [
+     {
+      "id": "clover.screens",
+      "version": 1
+     },
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.outreach",
+      "version": 1
+     },
+     {
+      "id": "clover.summary",
+      "version": 1
+     },
+     {
+      "id": "clover.rotation",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.101",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.sync",
+     "lantern.preview",
+     "lantern.shipping",
+     "lantern.lighting",
+     "lantern.captions"
+    ],
+    "results": [
+     {
+      "id": "lantern.sync",
+      "version": 1
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     },
+     {
+      "id": "lantern.captions",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.102",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.deadline",
+     "journey.meal",
+     "lantern.preview",
+     "lantern.sync",
+     "lantern.samples"
+    ],
+    "results": [
+     {
+      "id": "lantern.deadline",
+      "version": 2
+     },
+     {
+      "id": "journey.meal",
+      "version": 1
+     },
+     {
+      "id": "lantern.preview",
+      "version": 1
+     },
+     {
+      "id": "lantern.sync",
+      "version": 1
+     },
+     {
+      "id": "lantern.samples",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.103",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.shipping",
+     "vendor.bluetail",
+     "juniper.storage",
+     "juniper.safety",
+     "lantern.lighting"
+    ],
+    "results": [
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "juniper.storage",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "lantern.lighting",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.104",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.intake",
+     "juniper.safety",
+     "juniper.budget",
+     "juniper.notice",
+     "juniper.catalog"
+    ],
+    "results": [
+     {
+      "id": "juniper.intake",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.105",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.sync",
+     "juniper.notice",
+     "juniper.storage",
+     "spruce.loan",
+     "juniper.order-cycle"
+    ],
+    "results": [
+     {
+      "id": "juniper.sync",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     },
+     {
+      "id": "juniper.storage",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.106",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.storage",
+     "juniper.budget",
+     "studio.plants",
+     "juniper.safety",
+     "juniper.notice"
+    ],
+    "results": [
+     {
+      "id": "juniper.storage",
+      "version": 1
+     },
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "studio.plants",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "juniper.notice",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.107",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.export",
+     "pebble.baseline",
+     "pebble.pilot",
+     "pebble.location",
+     "pebble.sync"
+    ],
+    "results": [
+     {
+      "id": "pebble.export",
+      "version": 1
+     },
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     },
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     },
+     {
+      "id": "pebble.location",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.108",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.pilot",
+     "pebble.sync",
+     "team.timezone",
+     "pebble.export",
+     "pebble.location"
+    ],
+    "results": [
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "team.timezone",
+      "version": 1
+     },
+     {
+      "id": "pebble.export",
+      "version": 1
+     },
+     {
+      "id": "pebble.location",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.109",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.verify",
+     "saffron.source",
+     "saffron.backup",
+     "saffron.contact",
+     "saffron.access"
+    ],
+    "results": [
+     {
+      "id": "saffron.verify",
+      "version": 1
+     },
+     {
+      "id": "saffron.source",
+      "version": 1
+     },
+     {
+      "id": "saffron.backup",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     },
+     {
+      "id": "saffron.access",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.110",
+    "method": "hybrid",
+    "result_ids": [
+     "saffron.source",
+     "saffron.contact",
+     "saffron.access",
+     "saffron.window",
+     "saffron.naming"
+    ],
+    "results": [
+     {
+      "id": "saffron.source",
+      "version": 1
+     },
+     {
+      "id": "saffron.contact",
+      "version": 1
+     },
+     {
+      "id": "saffron.access",
+      "version": 1
+     },
+     {
+      "id": "saffron.window",
+      "version": 1
+     },
+     {
+      "id": "saffron.naming",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.111",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.price",
+     "mosaic.launch",
+     "mosaic.audience",
+     "mosaic.guests",
+     "mosaic.pickup"
+    ],
+    "results": [
+     {
+      "id": "mosaic.price",
+      "version": 2
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     },
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.112",
+    "method": "hybrid",
+    "result_ids": [
+     "mosaic.glaze",
+     "mosaic.tools",
+     "mosaic.audience",
+     "mosaic.pickup",
+     "vendor.oriole"
+    ],
+    "results": [
+     {
+      "id": "mosaic.glaze",
+      "version": 1
+     },
+     {
+      "id": "mosaic.tools",
+      "version": 1
+     },
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     },
+     {
+      "id": "vendor.oriole",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.113",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.channels",
+     "harbor.sync",
+     "harbor.receipts",
+     "harbor.signage",
+     "harbor.training"
+    ],
+    "results": [
+     {
+      "id": "harbor.channels",
+      "version": 1
+     },
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     },
+     {
+      "id": "harbor.signage",
+      "version": 1
+     },
+     {
+      "id": "harbor.training",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.114",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.pause",
+     "harbor.supplies",
+     "harbor.cash",
+     "harbor.sync",
+     "harbor.signage"
+    ],
+    "results": [
+     {
+      "id": "harbor.pause",
+      "version": 1
+     },
+     {
+      "id": "harbor.supplies",
+      "version": 1
+     },
+     {
+      "id": "harbor.cash",
+      "version": 1
+     },
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "harbor.signage",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.115",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.field-day",
+     "spruce.weather",
+     "juniper.contact",
+     "spruce.route"
+    ],
+    "results": [
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "spruce.weather",
+      "version": 1
+     },
+     {
+      "id": "juniper.contact",
+      "version": 1
+     },
+     {
+      "id": "spruce.route",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.116",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.route",
+     "spruce.field-day",
+     "spruce.upload",
+     "spruce.loan",
+     "juniper.order-cycle"
+    ],
+    "results": [
+     {
+      "id": "spruce.route",
+      "version": 1
+     },
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     },
+     {
+      "id": "spruce.upload",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.117",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.bikes",
+     "ember.loudspeakers",
+     "ember.reserve",
+     "ember.mailing",
+     "ember.clock"
+    ],
+    "results": [
+     {
+      "id": "journey.bikes",
+      "version": 1
+     },
+     {
+      "id": "ember.loudspeakers",
+      "version": 1
+     },
+     {
+      "id": "ember.reserve",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.118",
+    "method": "hybrid",
+    "result_ids": [
+     "ember.deadline",
+     "ember.review",
+     "ember.mailing",
+     "ember.notes",
+     "ember.language"
+    ],
+    "results": [
+     {
+      "id": "ember.deadline",
+      "version": 2
+     },
+     {
+      "id": "ember.review",
+      "version": 1
+     },
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "ember.notes",
+      "version": 1
+     },
+     {
+      "id": "ember.language",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.119",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.transfer",
+     "lark.recording",
+     "lark.identifier",
+     "lark.file",
+     "lark.display"
+    ],
+    "results": [
+     {
+      "id": "lark.transfer",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "lark.identifier",
+      "version": 1
+     },
+     {
+      "id": "lark.file",
+      "version": 1
+     },
+     {
+      "id": "lark.display",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.120",
+    "method": "hybrid",
+    "result_ids": [
+     "lark.transfer",
+     "lark.recording",
+     "lark.display",
+     "lark.identifier",
+     "lark.file"
+    ],
+    "results": [
+     {
+      "id": "lark.transfer",
+      "version": 1
+     },
+     {
+      "id": "lark.recording",
+      "version": 1
+     },
+     {
+      "id": "lark.display",
+      "version": 1
+     },
+     {
+      "id": "lark.identifier",
+      "version": 1
+     },
+     {
+      "id": "lark.file",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.121",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.guest",
+     "clover.boundary",
+     "clover.pause",
+     "clover.wip",
+     "clover.screens"
+    ],
+    "results": [
+     {
+      "id": "clover.guest",
+      "version": 1
+     },
+     {
+      "id": "clover.boundary",
+      "version": 1
+     },
+     {
+      "id": "clover.pause",
+      "version": 1
+     },
+     {
+      "id": "clover.wip",
+      "version": 1
+     },
+     {
+      "id": "clover.screens",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.122",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.checkin",
+     "journey.bikes",
+     "journey.workshop"
+    ],
+    "results": [
+     {
+      "id": "journey.checkin",
+      "version": 1
+     },
+     {
+      "id": "journey.bikes",
+      "version": 1
+     },
+     {
+      "id": "journey.workshop",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.123",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.kiln",
+     "vendor.kilnstone"
+    ],
+    "results": [
+     {
+      "id": "studio.kiln",
+      "version": 1
+     },
+     {
+      "id": "vendor.kilnstone",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.124",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.lintel",
+     "vendor.russet",
+     "journey.luggage",
+     "vendor.bluetail",
+     "juniper.order-cycle"
+    ],
+    "results": [
+     {
+      "id": "vendor.lintel",
+      "version": 1
+     },
+     {
+      "id": "vendor.russet",
+      "version": 1
+     },
+     {
+      "id": "journey.luggage",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.125",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "harbor.sync",
+     "vendor.oriole"
+    ],
+    "results": [
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "vendor.oriole",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.126",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "saffron.retention",
+     "team.break",
+     "mosaic.price"
+    ],
+    "results": [
+     {
+      "id": "saffron.retention",
+      "version": 1
+     },
+     {
+      "id": "team.break",
+      "version": 1
+     },
+     {
+      "id": "mosaic.price",
+      "version": 2
+     }
+    ]
+   },
+   {
+    "id": "v3.127",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.kit"
+    ],
+    "results": [
+     {
+      "id": "pebble.kit",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.128",
+    "method": "hybrid",
+    "result_ids": [],
+    "results": []
+   },
+   {
+    "id": "v3.129",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "team.roles",
+     "lark.search",
+     "lantern.shipping"
+    ],
+    "results": [
+     {
+      "id": "team.roles",
+      "version": 1
+     },
+     {
+      "id": "lark.search",
+      "version": 1
+     },
+     {
+      "id": "lantern.shipping",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.130",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "juniper.catalog",
+     "juniper.sync",
+     "tool.metrics-v3"
+    ],
+    "results": [
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     },
+     {
+      "id": "juniper.sync",
+      "version": 1
+     },
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.131",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.map"
+    ],
+    "results": [
+     {
+      "id": "spruce.map",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.132",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "mosaic.price",
+     "mosaic.guests",
+     "journey.policy"
+    ],
+    "results": [
+     {
+      "id": "mosaic.price",
+      "version": 2
+     },
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     },
+     {
+      "id": "journey.policy",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.133",
+    "method": "hybrid",
+    "result_ids": [
+     "clover.files"
+    ],
+    "results": [
+     {
+      "id": "clover.files",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.134",
+    "method": "hybrid",
+    "result_ids": [],
+    "results": []
+   },
+   {
+    "id": "v3.135",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.oriole"
+    ],
+    "results": [
+     {
+      "id": "vendor.oriole",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.136",
+    "method": "hybrid",
+    "result_ids": [],
+    "results": []
+   },
+   {
+    "id": "v3.137",
+    "method": "hybrid",
+    "result_ids": [
+     "juniper.catalog"
+    ],
+    "results": [
+     {
+      "id": "juniper.catalog",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.138",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "team.break",
+     "team.reading",
+     "team.review"
+    ],
+    "results": [
+     {
+      "id": "team.break",
+      "version": 1
+     },
+     {
+      "id": "team.reading",
+      "version": 1
+     },
+     {
+      "id": "team.review",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.139",
+    "method": "hybrid",
+    "result_ids": [
+     "harbor.receipts",
+     "lantern.samples",
+     "spruce.loan",
+     "mosaic.launch"
+    ],
+    "results": [
+     {
+      "id": "harbor.receipts",
+      "version": 1
+     },
+     {
+      "id": "lantern.samples",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.140",
+    "method": "hybrid",
+    "result_ids": [
+     "lantern.samples",
+     "pebble.kit"
+    ],
+    "results": [
+     {
+      "id": "lantern.samples",
+      "version": 1
+     },
+     {
+      "id": "pebble.kit",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.141",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.checkin",
+     "journey.bikes",
+     "harbor.sync",
+     "journey.workshop",
+     "mosaic.cancel"
+    ],
+    "results": [
+     {
+      "id": "journey.checkin",
+      "version": 1
+     },
+     {
+      "id": "journey.bikes",
+      "version": 1
+     },
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "journey.workshop",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.142",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.receipts",
+     "journey.timetable",
+     "juniper.order-cycle",
+     "harbor.sync",
+     "spruce.loan"
+    ],
+    "results": [
+     {
+      "id": "journey.receipts",
+      "version": 1
+     },
+     {
+      "id": "journey.timetable",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "harbor.sync",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.143",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.luggage",
+     "studio.packing",
+     "pebble.kit",
+     "vendor.tamarind",
+     "spruce.notebooks"
+    ],
+    "results": [
+     {
+      "id": "journey.luggage",
+      "version": 1
+     },
+     {
+      "id": "studio.packing",
+      "version": 1
+     },
+     {
+      "id": "pebble.kit",
+      "version": 1
+     },
+     {
+      "id": "vendor.tamarind",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.144",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.meal",
+     "team.decisions",
+     "studio.snacks",
+     "team.notes",
+     "team.roles"
+    ],
+    "results": [
+     {
+      "id": "journey.meal",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     },
+     {
+      "id": "studio.snacks",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "team.roles",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.145",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.bikes",
+     "journey.checkin",
+     "harbor.cash",
+     "spruce.loan"
+    ],
+    "results": [
+     {
+      "id": "journey.bikes",
+      "version": 1
+     },
+     {
+      "id": "journey.checkin",
+      "version": 1
+     },
+     {
+      "id": "harbor.cash",
+      "version": 1
+     },
+     {
+      "id": "spruce.loan",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.146",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.timetable",
+     "journey.receipts",
+     "journey.claims",
+     "vendor.russet",
+     "juniper.order-cycle"
+    ],
+    "results": [
+     {
+      "id": "journey.timetable",
+      "version": 1
+     },
+     {
+      "id": "journey.receipts",
+      "version": 1
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     },
+     {
+      "id": "vendor.russet",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.147",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.host",
+     "journey.claims",
+     "harbor.channels"
+    ],
+    "results": [
+     {
+      "id": "journey.host",
+      "version": 1
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.148",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.windows",
+     "mosaic.audience",
+     "mosaic.duration",
+     "mosaic.launch",
+     "mosaic.pickup"
+    ],
+    "results": [
+     {
+      "id": "studio.windows",
+      "version": 1
+     },
+     {
+      "id": "mosaic.audience",
+      "version": 1
+     },
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     },
+     {
+      "id": "mosaic.launch",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.149",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.labels",
+     "vendor.bluetail",
+     "studio.cleaners",
+     "spruce.notebooks",
+     "ember.notes"
+    ],
+    "results": [
+     {
+      "id": "studio.labels",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "ember.notes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.150",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.cleaners",
+     "vendor.bluetail",
+     "spruce.notebooks",
+     "vendor.tamarind",
+     "juniper.safety"
+    ],
+    "results": [
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "vendor.tamarind",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.151",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.bookings",
+     "studio.cleaners",
+     "mosaic.cancel",
+     "studio.keys",
+     "journey.workshop"
+    ],
+    "results": [
+     {
+      "id": "studio.bookings",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "studio.keys",
+      "version": 1
+     },
+     {
+      "id": "journey.workshop",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.152",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.maintenance",
+     "saffron.source",
+     "tool.metrics-v3",
+     "pebble.sync"
+    ],
+    "results": [
+     {
+      "id": "studio.maintenance",
+      "version": 1
+     },
+     {
+      "id": "saffron.source",
+      "version": 1
+     },
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.153",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.snacks",
+     "journey.meal",
+     "vendor.pineglass",
+     "harbor.supplies",
+     "mosaic.pickup"
+    ],
+    "results": [
+     {
+      "id": "studio.snacks",
+      "version": 1
+     },
+     {
+      "id": "journey.meal",
+      "version": 1
+     },
+     {
+      "id": "vendor.pineglass",
+      "version": 1
+     },
+     {
+      "id": "harbor.supplies",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.154",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.packing",
+     "spruce.notebooks",
+     "vendor.bluetail",
+     "mosaic.pickup",
+     "studio.cleaners"
+    ],
+    "results": [
+     {
+      "id": "studio.packing",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.155",
+    "method": "hybrid",
+    "result_ids": [
+     "team.timezone",
+     "team.notes",
+     "team.onboarding",
+     "ember.clock",
+     "tool.calendar-v3"
+    ],
+    "results": [
+     {
+      "id": "team.timezone",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "team.onboarding",
+      "version": 1
+     },
+     {
+      "id": "ember.clock",
+      "version": 1
+     },
+     {
+      "id": "tool.calendar-v3",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.156",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.metrics-v3",
+     "journey.workshop",
+     "ember.deadline",
+     "team.onboarding",
+     "team.break"
+    ],
+    "results": [
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "journey.workshop",
+      "version": 1
+     },
+     {
+      "id": "ember.deadline",
+      "version": 2
+     },
+     {
+      "id": "team.onboarding",
+      "version": 1
+     },
+     {
+      "id": "team.break",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.157",
+    "method": "hybrid",
+    "result_ids": [
+     "team.notes",
+     "team.decisions",
+     "clover.summary",
+     "team.roles",
+     "pebble.permissions"
+    ],
+    "results": [
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     },
+     {
+      "id": "clover.summary",
+      "version": 1
+     },
+     {
+      "id": "team.roles",
+      "version": 1
+     },
+     {
+      "id": "pebble.permissions",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.158",
+    "method": "hybrid",
+    "result_ids": [
+     "team.roles",
+     "juniper.contact",
+     "mosaic.cancel",
+     "studio.keys",
+     "harbor.channels"
+    ],
+    "results": [
+     {
+      "id": "team.roles",
+      "version": 1
+     },
+     {
+      "id": "juniper.contact",
+      "version": 1
+     },
+     {
+      "id": "mosaic.cancel",
+      "version": 1
+     },
+     {
+      "id": "studio.keys",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.159",
+    "method": "hybrid",
+    "result_ids": [
+     "team.preference",
+     "journey.timetable",
+     "juniper.order-cycle",
+     "team.onboarding",
+     "ember.access"
+    ],
+    "results": [
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "journey.timetable",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "team.onboarding",
+      "version": 1
+     },
+     {
+      "id": "ember.access",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.160",
+    "method": "hybrid",
+    "result_ids": [
+     "team.reading",
+     "team.notes",
+     "juniper.safety",
+     "mosaic.guests",
+     "saffron.access"
+    ],
+    "results": [
+     {
+      "id": "team.reading",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "mosaic.guests",
+      "version": 1
+     },
+     {
+      "id": "saffron.access",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.161",
+    "method": "hybrid",
+    "result_ids": [
+     "team.review",
+     "mosaic.duration",
+     "pebble.sync",
+     "juniper.order-cycle",
+     "team.notes"
+    ],
+    "results": [
+     {
+      "id": "team.review",
+      "version": 1
+     },
+     {
+      "id": "mosaic.duration",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "juniper.order-cycle",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.162",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.search-v3",
+     "spruce.upload"
+    ],
+    "results": [
+     {
+      "id": "tool.search-v3",
+      "version": 1
+     },
+     {
+      "id": "spruce.upload",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.163",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.forms-v3"
+    ],
+    "results": [
+     {
+      "id": "tool.forms-v3",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.164",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.kilnstone",
+     "tool.calendar-v3",
+     "team.notes",
+     "juniper.safety",
+     "studio.kiln"
+    ],
+    "results": [
+     {
+      "id": "vendor.kilnstone",
+      "version": 1
+     },
+     {
+      "id": "tool.calendar-v3",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "juniper.safety",
+      "version": 1
+     },
+     {
+      "id": "studio.kiln",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.165",
+    "method": "exact",
+    "result_ids": [
+     "tool.backup-v3"
+    ],
+    "results": [
+     {
+      "id": "tool.backup-v3",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.166",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.audit-v3",
+     "spruce.labels",
+     "journey.receipts",
+     "tool.ids-v3"
+    ],
+    "results": [
+     {
+      "id": "tool.audit-v3",
+      "version": 1
+     },
+     {
+      "id": "spruce.labels",
+      "version": 1
+     },
+     {
+      "id": "journey.receipts",
+      "version": 1
+     },
+     {
+      "id": "tool.ids-v3",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.167",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.grebe",
+     "team.reading",
+     "vendor.bluetail"
+    ],
+    "results": [
+     {
+      "id": "vendor.grebe",
+      "version": 1
+     },
+     {
+      "id": "team.reading",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.168",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.windrow",
+     "journey.claims",
+     "mosaic.pickup"
+    ],
+    "results": [
+     {
+      "id": "vendor.windrow",
+      "version": 1
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     },
+     {
+      "id": "mosaic.pickup",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.169",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.checkin",
+     "journey.workshop",
+     "studio.keys",
+     "team.preference",
+     "journey.policy"
+    ],
+    "results": [
+     {
+      "id": "journey.checkin",
+      "version": 1
+     },
+     {
+      "id": "journey.workshop",
+      "version": 1
+     },
+     {
+      "id": "studio.keys",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "journey.policy",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.170",
+    "method": "hybrid",
+    "result_ids": [
+     "journey.bikes",
+     "mosaic.price",
+     "harbor.cash",
+     "journey.checkin"
+    ],
+    "results": [
+     {
+      "id": "journey.bikes",
+      "version": 1
+     },
+     {
+      "id": "mosaic.price",
+      "version": 2
+     },
+     {
+      "id": "harbor.cash",
+      "version": 1
+     },
+     {
+      "id": "journey.checkin",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.171",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.bookings",
+     "studio.cleaners",
+     "journey.luggage",
+     "tool.metrics-v3",
+     "studio.keys"
+    ],
+    "results": [
+     {
+      "id": "studio.bookings",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     },
+     {
+      "id": "journey.luggage",
+      "version": 1
+     },
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "studio.keys",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.172",
+    "method": "hybrid",
+    "result_ids": [
+     "studio.maintenance",
+     "spruce.notebooks",
+     "studio.cleaners",
+     "studio.snacks",
+     "vendor.bluetail"
+    ],
+    "results": [
+     {
+      "id": "studio.maintenance",
+      "version": 1
+     },
+     {
+      "id": "spruce.notebooks",
+      "version": 1
+     },
+     {
+      "id": "studio.cleaners",
+      "version": 1
+     },
+     {
+      "id": "studio.snacks",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.173",
+    "method": "hybrid",
+    "result_ids": [
+     "team.roles",
+     "team.onboarding",
+     "team.notes",
+     "team.preference",
+     "juniper.contact"
+    ],
+    "results": [
+     {
+      "id": "team.roles",
+      "version": 1
+     },
+     {
+      "id": "team.onboarding",
+      "version": 1
+     },
+     {
+      "id": "team.notes",
+      "version": 1
+     },
+     {
+      "id": "team.preference",
+      "version": 1
+     },
+     {
+      "id": "juniper.contact",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.174",
+    "method": "hybrid",
+    "result_ids": [
+     "tool.audit-v3",
+     "tool.metrics-v3",
+     "spruce.labels",
+     "journey.claims",
+     "team.decisions"
+    ],
+    "results": [
+     {
+      "id": "tool.audit-v3",
+      "version": 1
+     },
+     {
+      "id": "tool.metrics-v3",
+      "version": 1
+     },
+     {
+      "id": "spruce.labels",
+      "version": 1
+     },
+     {
+      "id": "journey.claims",
+      "version": 1
+     },
+     {
+      "id": "team.decisions",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.175",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.grebe",
+     "mosaic.price",
+     "juniper.budget",
+     "vendor.bluetail",
+     "saffron.source"
+    ],
+    "results": [
+     {
+      "id": "vendor.grebe",
+      "version": 1
+     },
+     {
+      "id": "mosaic.price",
+      "version": 2
+     },
+     {
+      "id": "juniper.budget",
+      "version": 1
+     },
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "saffron.source",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.176",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.windrow",
+     "harbor.delivery",
+     "pebble.sync",
+     "harbor.cleaning",
+     "harbor.channels"
+    ],
+    "results": [
+     {
+      "id": "vendor.windrow",
+      "version": 1
+     },
+     {
+      "id": "harbor.delivery",
+      "version": 1
+     },
+     {
+      "id": "pebble.sync",
+      "version": 1
+     },
+     {
+      "id": "harbor.cleaning",
+      "version": 1
+     },
+     {
+      "id": "harbor.channels",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.177",
+    "method": "hybrid",
+    "result_ids": [
+     "spruce.loan",
+     "spruce.field-day"
+    ],
+    "results": [
+     {
+      "id": "spruce.loan",
+      "version": 1
+     },
+     {
+      "id": "spruce.field-day",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.178",
+    "method": "hybrid",
+    "result_ids": [
+     "vendor.bluetail",
+     "journey.checkin"
+    ],
+    "results": [
+     {
+      "id": "vendor.bluetail",
+      "version": 1
+     },
+     {
+      "id": "journey.checkin",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.179",
+    "method": "hybrid",
+    "match": "partial",
+    "result_ids": [
+     "ember.mailing",
+     "lantern.sync",
+     "pebble.pilot"
+    ],
+    "results": [
+     {
+      "id": "ember.mailing",
+      "version": 1
+     },
+     {
+      "id": "lantern.sync",
+      "version": 1
+     },
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     }
+    ]
+   },
+   {
+    "id": "v3.180",
+    "method": "hybrid",
+    "result_ids": [
+     "pebble.baseline",
+     "pebble.pilot"
+    ],
+    "results": [
+     {
+      "id": "pebble.baseline",
+      "version": 1
+     },
+     {
+      "id": "pebble.pilot",
+      "version": 1
+     }
+    ]
+   }
+  ]
+ }
+}
