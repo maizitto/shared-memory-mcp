@@ -1,6 +1,6 @@
 {
   "name": "@maizitto/shared-memory-mcp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "mcpName": "io.github.maizitto/shared-memory-mcp",
   "publishConfig": {
     "access": "public"
@@ -108,6 +108,7 @@
     "backup": "node scripts/backup.mjs",
     "evaluate:retrieval": "node --experimental-sqlite examples/evaluate-retrieval.mjs",
     "eval": "node --experimental-sqlite evals/retrieval/run.mjs",
+    "eval:builtin": "node --experimental-sqlite evals/retrieval/v3/local-builtin.mjs",
     "eval:living": "node --experimental-sqlite evals/living-memory/run.mjs",
     "eval:evidence": "node --experimental-sqlite evals/evidence/run.mjs",
     "eval:abstention": "node --experimental-sqlite evals/retrieval/abstention.mjs",

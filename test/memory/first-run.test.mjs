@@ -55,7 +55,7 @@ test('an npx cache copy is never printed, in any client format', () => {
     assert.doesNotMatch(text, /_npx/);
     assert.ok(text.includes(NPX_SPEC) && text.includes('-y'), text);
   }
-  assert.match(reviewCommand(options), /^npx -y github:maizitto\/shared-memory-mcp review --db /);
+  assert.match(reviewCommand(options), /^npx -y @maizitto\/shared-memory-mcp review --db /);
   const parsed = JSON.parse(clientConfig('json', options).text).mcpServers['shared-memory'];
   assert.deepEqual(parsed, { command: 'npx', args: ['-y', NPX_SPEC, 'serve', '--client', 'my-assistant', '--db', path] });
 });
@@ -161,7 +161,7 @@ test('context without a topic and the session-start hook work before any memory 
 test('Windows commands start with a bare program name and use double quotes', () => {
   const base = { platform: 'win32', execPath: 'C:\\Program Files\\nodejs\\node.exe', binPath: 'C:\\my tools\\bin\\shared-memory.mjs' };
   assert.equal(reviewCommand({ ...base, collection: 'shared,aurora' }), 'node "C:\\my tools\\bin\\shared-memory.mjs" review --collection "shared,aurora"');
-  assert.equal(reviewCommand({ ...base, binPath: 'C:\\cache\\_npx\\1\\bin.mjs' }), `npx -y ${NPX_SPEC} review`);
+  assert.equal(reviewCommand({ ...base, binPath: 'C:\\cache\\_npx\\1\\bin.mjs' }), `npx -y "${NPX_SPEC}" review`);
   assert.equal(JSON.parse(claudeCodeHookConfig(base).text).hooks.SessionStart[0].hooks[0].command, 'node "C:/my tools/bin/shared-memory.mjs" context --budget 1500 --collection shared');
   assert.match(clientConfig('claude-code', base).text, /-- "C:\\Program Files\\nodejs\\node\.exe" "C:\\my tools/);
 });
@@ -179,5 +179,5 @@ test('help is short by default and complete with --all', () => {
 
 test('Windows commands quote a leading @, which PowerShell reads as splatting', () => {
   assert.equal(windowsQuote('@maizitto/shared-memory-mcp'), '"@maizitto/shared-memory-mcp"');
-  assert.equal(windowsQuote(NPX_SPEC), NPX_SPEC);
+  assert.equal(windowsQuote('github:maizitto/shared-memory-mcp'), 'github:maizitto/shared-memory-mcp');
 });

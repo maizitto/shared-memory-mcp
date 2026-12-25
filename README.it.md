@@ -97,7 +97,7 @@ La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova n
 shared-memory embeddings on
 ```
 
-Il comando chiede conferma, scarica una sola volta un modello multilingue (circa 160 MB) e poi funziona senza rete, account o chiavi API. Sulle nostre 180 domande di prova, fittizie, il recall nei primi tre risultati è passato da 0,76 a 0,95. Su un gruppo precedente di 22 è passato da 0,82 a 0,86. Entrambe le ricerche restituiscono comunque qualcosa per quasi tutte le domande a cui nessuna nota risponde. [Dettagli, memoria usata e Ollama](docs/local.md#search)
+Il comando chiede conferma, scarica una sola volta un modello multilingue (circa 160 MB) e poi funziona senza rete, account o chiavi API. Sulle nostre 180 domande di prova, fittizie, il recall nei primi tre risultati è passato da 0,76 a 0,95. Su un gruppo precedente di 22 è passato da 0,82 a 0,86. Su 200 domande della raccolta pubblica LongMemEval-S, la sessione giusta era tra le prime cinque nell’89,5% dei casi invece che nel 79%: misura la ricerca, [non le risposte](docs/benchmarks.md). Entrambe le ricerche restituiscono comunque qualcosa per quasi tutte le domande a cui nessuna nota risponde. [Dettagli, memoria usata e Ollama](docs/local.md#search)
 
 Gli archivi sono separati. Collegare un client remoto non carica automaticamente le note locali. Approfondisci [permessi](docs/oauth.md) e [costi del cloud](docs/costs.md).
 

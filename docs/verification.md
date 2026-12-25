@@ -1,6 +1,23 @@
 # Verification
 
-## Unreleased: in-chat review dialogs and Codex session hook, 2026-12-25
+## 1.5.0: built-in model for search by meaning, 2026-12-25
+
+Evidence type: real model and real download on one macOS arm64 computer, Node 22.22.2, temporary databases and
+fictional data. The automated tests use fake files and a fake model process.
+
+- From the packed 1.5.0 archive installed in an empty folder, `embeddings on` downloaded all four pinned files from
+  `registry.npmjs.org` and `huggingface.co`, checked them and indexed one fact in 19 seconds. A question in Italian found
+  the note in English. `embeddings off --delete-files` removed the vectors and the files.
+- Vectors computed by the WebAssembly runtime are close to, not identical with, the committed ones made with the native
+  runtime (cosine 0.989 or higher on 833 texts). At equal thresholds recall@3 was the same or slightly better.
+- The server process stayed under 60 MB; the model process peaked at about 970 MB and was gone after 60 seconds without
+  requests, and within about a second when the server was killed.
+- [Holdout results](retrieval-evaluation.md#local-search-with-the-built-in-model) and
+  [LongMemEval-S retrieval](benchmarks.md) ran the shipped search path with the real model.
+
+Not covered: Windows, Linux and x64 with the real model.
+
+## 1.5.0: in-chat review dialogs and Codex session hook, 2026-12-25
 
 Evidence type: live local clients, a probe server and a local fake model endpoint, with temporary databases and
 fictional data, working tree after 1.4.0.
@@ -19,7 +36,7 @@ fictional data, working tree after 1.4.0.
 
 Not covered: Codex dialogs and desktop apps.
 
-## Unreleased: Google Antigravity CLI over stdio and session hook, 2026-12-25
+## 1.5.0: Google Antigravity CLI over stdio and session hook, 2026-12-25
 
 Evidence type: live `agy` 1.6.4 print sessions (`-p`, model `gemini-helium-high`) on macOS arm64,
 working tree after 1.4.0, temporary SQLite databases, fictional data, project-level `.agents/`

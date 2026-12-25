@@ -3,8 +3,14 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
-## Unreleased
+## [1.5.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.0) — 2026-12-25
 
+- Published on npm: `npm install -g @maizitto/shared-memory-mcp`, then `shared-memory config <client>`. Configuration printed from an `npx` copy now uses the npm package instead of the GitHub address.
+- Search by meaning without Ollama, off by default and local only: `shared-memory embeddings on` asks, downloads five pinned files once (about 162 MB; two model files and three runtime files), checks their SHA-256 and indexes the approved facts. It finds paraphrases and notes in other languages, offline, with no account or API key. The model runs in a separate process that uses about 900 MB of memory and stops after a minute without requests; the first search after a pause is about a second slower. `embeddings off` removes its vectors, `embeddings status` checks the files, and running servers follow the setting without a restart. An Ollama model still takes precedence. [Details and limits](docs/local.md#search-by-meaning-with-the-built-in-model).
+- `status` shows which kind of search is in use, and Studio Settings shows the state of the built-in model.
+- Retrieval measured on LongMemEval-S with the official scoring, for the first time: on the same 200 questions the right session is in the first five for 79.0% with words only and 89.5% with the built-in model. This is retrieval, not answer accuracy. [Protocol, limits and how to repeat it](docs/benchmarks.md).
+- Fixed: with signing keys configured, a search with embeddings that first had to index facts could be refused as `TAMPERED_RECORD`. The index is now updated before the read check starts.
+- Fixed: one fact that could not be embedded switched off semantic results for its whole collection. Searches now spend at most about 8 seconds on indexing and use the vectors that exist.
 - In-chat review, off by default and local only: after `shared-memory review --in-chat on`, an MCP client that supports elicitation forms can ask you to approve or reject a short proposal in a dialog; anything else leaves it for the normal review. The client draws the dialog and it, or a hook in it, can answer without a person, so an approval records the client's report of a choice, not proof that you read the text. Signing turns it off. [When it appears and its limits](docs/local.md#in-chat-review).
 - Codex session hook: `config codex-hook` prints a `SessionStart` snippet for `~/.codex/hooks.json` or a trusted project's `.codex/hooks.json` (print-only), and `context --hook codex` prints the JSON Codex reads. Codex skips a new or changed hook, with no visible warning, until you review it with `/hooks`.
 - Partial search results show which words of the question were found (`query_words`, `retrieval.matched_words`); ranking is unchanged.

@@ -14,7 +14,15 @@ How often does local search return the earlier chat session that holds the answe
 | --- | --- | ---: | ---: | ---: | ---: |
 | `lexical` (default: exact ID, BM25, partial words) | turn | 0.759 (0.716–0.797) | 0.425 | 0.551 | 0.761 |
 | `lexical` | session | 0.907 (0.875–0.931) | 0.609 | 0.740 | 0.907 |
-| `builtin` (hybrid with the built-in model, minimum similarity 0.35) | turn | not run yet | | | |
+
+**With the built-in model** ([`embeddings on`](local.md#search-by-meaning-with-the-built-in-model): hybrid search, minimum similarity 0.35). Running the model over every haystack is slow, so this run uses a sample of 200 of the 419 questions that keeps the share of each type (seed 1). The size was chosen before any score of this configuration was seen. The word-only row below covers the same 200 questions.
+
+| Configuration, same 200 questions | Stored unit | recall_any@5 (95% Wilson interval) | recall_all@5 | ndcg_any@5 | recall_any@10, at most 10 returned facts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `lexical` | turn | 0.790 (0.728–0.841) | 0.475 | 0.590 | 0.795 |
+| `builtin` | turn | 0.895 (0.845–0.930) | 0.670 | 0.665 | 0.905 |
+
+On recall_any@5 the built-in model was better on 27 questions and worse on 6. By type: knowledge-update 1.000 (34), multi-session 0.948 (58), single-session-assistant 1.000 (2), single-session-preference 0.714 (14), single-session-user 0.968 (31), temporal-reasoning 0.787 (61).
 
 All scores are at session level: did the results include the right session or sessions? `recall_any` needs one of them, `recall_all` needs all of them.
 
@@ -74,11 +82,12 @@ Download the dataset from the LongMemEval project yourself; it is not in this re
 ```sh
 node --experimental-sqlite evals/longmemeval/run.mjs --data FILE --config lexical --granularity turn --write
 node --experimental-sqlite evals/longmemeval/run.mjs --data FILE --config lexical --granularity session --write
+node --experimental-sqlite evals/longmemeval/run.mjs --data FILE --config builtin --granularity turn --sample 200 --seed 1 --workers 2 --cache DIR --write
 ```
 
 `--config builtin` needs the built-in model installed. Add `--cache DIR` (outside the repository) to embed each repeated text only once, and `--models-dir DIR` if the model is not in the default folder. Search times of a `builtin` run with a cache are not product latency: vectors can come from disk, or the first search can include starting the model. `--sample N --seed S` runs a sample that keeps the share of each question type. `--workers N` sets the number of processes (default 3).
 
-The lexical turn run took about 11 seconds after loading the data, with 3 processes on an 8-core Mac; the median search took 6 ms.
+The lexical turn run took about 11 seconds after loading the data, with 3 processes on an 8-core Mac; the median search took 5 ms. The first `builtin` run, which computed every vector, took about 31 minutes with 2 processes; the stored result is a repeat on the release code with those vectors cached, and every question got the same scores.
 
 ## Limits
 

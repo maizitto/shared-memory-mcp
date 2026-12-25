@@ -97,7 +97,7 @@ Local search matches words. If strict word matching finds nothing, it returns up
 shared-memory embeddings on
 ```
 
-It asks first, downloads a multilingual model once (about 160 MB) and then works offline, with no account or API key. On our 180 fictional test questions, recall in the top three results went from 0.76 to 0.95. On an older set of 22 it went from 0.82 to 0.86. Both kinds of search still return something for most questions that no note answers. [Details, memory use and Ollama](docs/local.md#search)
+It asks first, downloads a multilingual model once (about 160 MB) and then works offline, with no account or API key. On our 180 fictional test questions, recall in the top three results went from 0.76 to 0.95. On an older set of 22 it went from 0.82 to 0.86. On 200 questions of the public LongMemEval-S set, the right session was in the first five for 89.5% instead of 79%; that measures search, [not answers](docs/benchmarks.md). Both kinds of search still return something for most questions that no note answers. [Details, memory use and Ollama](docs/local.md#search)
 
 Local and cloud are separate stores. Connecting a remote client does not upload your local notes. See [access controls](docs/oauth.md) and [cloud costs](docs/costs.md).
 

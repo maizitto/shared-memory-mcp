@@ -10,7 +10,9 @@ the offline recovery CLI; it is not included in the Worker bundle.
 | `@modelcontextprotocol/sdk` 1.32.1 | Development-only demo and client interoperability tests | MIT; [source](https://github.com/modelcontextprotocol/typescript-sdk) |
 | `wrangler` 4.176.0 | Development-only bundling and local workerd/D1 tests | MIT OR Apache-2.0; [source](https://github.com/cloudflare/workers-sdk) |
 | Inter Tight, IBM Plex Mono (latin woff2 subsets) | Self-hosted fonts for Memory Studio | SIL Open Font License 1.1; [Inter Tight](licenses/InterTight-OFL.txt), [IBM Plex Mono](licenses/IBMPlexMono-OFL.txt) |
-| multilingual MiniLM L12 v2 | Precomputed 384-dimensional test vectors over fictional corpora | Apache-2.0 model; [pinned model](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42) |
+| `onnxruntime-web` 1.31.1 | Runs the optional built-in embedding model; two files, downloaded only by `embeddings on`, not included here | MIT; [source](https://github.com/microsoft/onnxruntime) |
+| `@huggingface/tokenizers` 0.3.0 | Splits text for that model; one file, downloaded only by `embeddings on`, not included here | Apache-2.0; [package](https://www.npmjs.com/package/@huggingface/tokenizers) |
+| multilingual MiniLM L12 v2 | Optional built-in model for search by meaning, downloaded only by `embeddings on`; also precomputed 384-dimensional test vectors over fictional corpora | Apache-2.0 model; [pinned model](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/tree/e8f8c211226b894fcb81acc59f3b34ba3efd5f42) |
 | BGE-M3 through Workers AI | Optional operator-enabled cloud embeddings | [model documentation](https://developers.cloudflare.com/workers-ai/models/bge-m3/); Cloudflare service terms apply |
 
 The lockfile fixes transitive package versions and integrity hashes. Their

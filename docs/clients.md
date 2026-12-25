@@ -1,6 +1,6 @@
 # Connecting clients
 
-For [local mode](local.md) (stdio, no account) run `npx -y github:maizitto/shared-memory-mcp config <client>`, or
+For [local mode](local.md) (stdio, no account) run `shared-memory config <client>` after `npm install -g @maizitto/shared-memory-mcp`, or
 `node bin/shared-memory.mjs config <client>` from a clone. For Claude Code, Google Antigravity and Codex CLI,
 `config claude-code-hook`, `config antigravity-hook` and `config codex-hook` print optional `SessionStart` hooks that
 load approved notes when a session starts. Codex skips a new or changed hook, with no visible warning, until you
