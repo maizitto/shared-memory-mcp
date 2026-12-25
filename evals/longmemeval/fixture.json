@@ -1,0 +1,206 @@
+[
+ {
+  "question_id": "fx-lantern",
+  "question_type": "single-session-user",
+  "question": "What colour is the lantern that Mirela bought?",
+  "question_date": "2023/06/30 (Fri) 12:00",
+  "answer": "Teal",
+  "haystack_dates": [
+   "2023/05/10 (Wed) 00:15",
+   "2023/05/11 (Wed) 01:15",
+   "2023/05/12 (Wed) 02:15"
+  ],
+  "haystack_session_ids": [
+   "sess_fx_01",
+   "answer_fx_lantern",
+   "sess_fx_02"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "I want a soup recipe with leeks."
+    },
+    {
+     "role": "assistant",
+     "content": "Noted."
+    },
+    {
+     "role": "user",
+     "content": "How long should the soup simmer?"
+    },
+    {
+     "role": "assistant",
+     "content": "Sure."
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Mirela finally bought a lantern for the balcony, and its colour is teal.",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "Teal sounds lovely.",
+     "has_answer": false
+    },
+    {
+     "role": "user",
+     "content": "Which bulbs fit a small socket?",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Plan a walk around the reservoir."
+    },
+    {
+     "role": "assistant",
+     "content": "Noted."
+    },
+    {
+     "role": "user",
+     "content": "Is the path flat?"
+    },
+    {
+     "role": "assistant",
+     "content": "Sure."
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_fx_lantern"
+  ]
+ },
+ {
+  "question_id": "fx-ferry",
+  "question_type": "multi-session",
+  "question": "Which island ferry did Oskar book and when does the ferry leave?",
+  "question_date": "2023/06/30 (Fri) 12:00",
+  "answer": "Brennholm, 07:40",
+  "haystack_dates": [
+   "2023/05/10 (Wed) 00:15",
+   "2023/05/11 (Wed) 01:15",
+   "2023/05/12 (Wed) 02:15"
+  ],
+  "haystack_session_ids": [
+   "answer_fx_ferry_1",
+   "sess_fx_03",
+   "answer_fx_ferry_2"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "Oskar booked the island ferry to Brennholm.",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "Great.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "My bicycle chain keeps slipping."
+    },
+    {
+     "role": "assistant",
+     "content": "Noted."
+    },
+    {
+     "role": "user",
+     "content": "Should I replace the cassette too?"
+    },
+    {
+     "role": "assistant",
+     "content": "Sure."
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "The Brennholm ferry will leave at 07:40 on Saturday.",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "Early start.",
+     "has_answer": false
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_fx_ferry_1",
+   "answer_fx_ferry_2"
+  ]
+ },
+ {
+  "question_id": "fx-kiln_abs",
+  "question_type": "single-session-user",
+  "question": "What temperature did Ysolde set on the kiln?",
+  "question_date": "2023/06/30 (Fri) 12:00",
+  "answer": "Unknown",
+  "haystack_dates": [
+   "2023/05/10 (Wed) 00:15"
+  ],
+  "haystack_session_ids": [
+   "sess_fx_04"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "Ysolde joined a pottery class."
+    },
+    {
+     "role": "assistant",
+     "content": "Noted."
+    },
+    {
+     "role": "user",
+     "content": "What glaze is food safe?"
+    },
+    {
+     "role": "assistant",
+     "content": "Sure."
+    }
+   ]
+  ],
+  "answer_session_ids": []
+ },
+ {
+  "question_id": "fx-assistant",
+  "question_type": "single-session-assistant",
+  "question": "Which tent did you recommend to me?",
+  "question_date": "2023/06/30 (Fri) 12:00",
+  "answer": "The Fjell 2",
+  "haystack_dates": [
+   "2023/05/10 (Wed) 00:15"
+  ],
+  "haystack_session_ids": [
+   "answer_fx_tent"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "Recommend a tent for two people.",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Take the Fjell 2.",
+     "has_answer": true
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_fx_tent"
+  ]
+ }
+]
