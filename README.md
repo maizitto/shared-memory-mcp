@@ -30,33 +30,33 @@ Experimental and off by default: [preview how answers would change](docs/preview
 
 ## Quick start
 
-You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs no account or API key, and the package installs nothing else.
+You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs no account, API key or `npm install`.
 
 **Client status:** OpenCode (local and cloud), ChatGPT (cloud only), and Antigravity, Claude Code and Codex (local) were tested live. Claude Desktop and Cursor were not. [Verification](docs/verification.md)
 
-**1. Install it and connect an assistant.**
+**1. Connect an assistant.** The fastest way prints the setup without cloning first:
 
 ```sh
-npm install -g @maizitto/shared-memory-mcp
-shared-memory config claude-code
+npx -y github:maizitto/shared-memory-mcp config claude-code
 ```
 
 Run the command it prints, or paste its configuration into your client. Replace `claude-code` with `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` or `json`. For a second client on the same machine, use the same database and collection. [Client guide](docs/clients.md)
 
-To check the installation first, run `shared-memory self-test`: it uses fictional data in memory and leaves your own database alone. Without a global install, write `npx -y @maizitto/shared-memory-mcp` instead of `shared-memory` in every command. To work from a clone:
+To work from a clone instead:
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
+node bin/shared-memory.mjs self-test
 node bin/shared-memory.mjs config claude-code
 ```
 
-Cloning does not add `shared-memory` to your `PATH`: there, write `node bin/shared-memory.mjs` instead.
+The self-test uses fictional data in memory and leaves your own database alone. Cloning does not add `shared-memory` to your `PATH`. The commands below are written for the clone; without one, replace `node bin/shared-memory.mjs` with `npx -y github:maizitto/shared-memory-mcp`.
 
 **2. Tell the assistant when to use memory.** Add the output of this command to your client’s instructions file:
 
 ```sh
-shared-memory instructions
+node bin/shared-memory.mjs instructions
 ```
 
 For Claude Code, Google Antigravity and Codex, `config claude-code-hook`, `config antigravity-hook` and `config codex-hook` print optional `SessionStart` hooks that load approved notes when a session starts. Codex skips a new or changed hook, with no visible warning, until you review it with `/hooks`.
@@ -64,7 +64,7 @@ For Claude Code, Google Antigravity and Codex, `config claude-code-hook`, `confi
 **Already have a CLAUDE.md or AGENTS.md?** Turn it into proposals to review. Nothing is saved until you approve it.
 
 ```sh
-shared-memory import /path/to/your/project/CLAUDE.md
+node bin/shared-memory.mjs import /path/to/your/project/CLAUDE.md
 ```
 
 **3. Try the handoff.** Ask the first assistant:
@@ -74,7 +74,7 @@ shared-memory import /path/to/your/project/CLAUDE.md
 Open Studio from your terminal:
 
 ```sh
-shared-memory ui
+node bin/shared-memory.mjs ui
 ```
 
 Approve the note in **Inbox**, then ask the second assistant: *“Check shared memory. How do I run Aurora’s tests, and what’s your source?”* It can now use the approved note to suggest `pnpm test`. Prefer the terminal? Use `review` instead of `ui`.
@@ -94,7 +94,7 @@ Optional, local only and off by default: `review --in-chat on` lets a client tha
 Local search matches words. If strict word matching finds nothing, it returns up to three results that match only some of the words, marked as partial. To find paraphrases and notes in other languages, switch on search by meaning:
 
 ```sh
-shared-memory embeddings on
+node bin/shared-memory.mjs embeddings on
 ```
 
 It asks first, downloads a multilingual model once (about 160 MB) and then works offline, with no account or API key. On our 180 fictional test questions, recall in the top three results went from 0.76 to 0.95. On an older set of 22 it went from 0.82 to 0.86. On 200 questions of the public LongMemEval-S set, the right session was in the first five for 89.5% instead of 79%; that measures search, [not answers](docs/benchmarks.md). Both kinds of search still return something for most questions that no note answers. [Details, memory use and Ollama](docs/local.md#search)

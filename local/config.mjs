@@ -14,7 +14,8 @@ export const windowsQuote = value => !value.startsWith('@') && /^[A-Za-z0-9_./:=
 const tomlString = value => JSON.stringify(value);
 
 /** What "npx" runs when this copy lives in npm's temporary cache, whose path does not survive. */
-export const NPX_SPEC = '@maizitto/shared-memory-mcp';
+// Not on npm yet: switch to '@maizitto/shared-memory-mcp' only after the first `npm publish`.
+export const NPX_SPEC = 'github:maizitto/shared-memory-mcp';
 export const isNpxCachePath = path => String(path).split(/[\\/]/).includes('_npx');
 
 /** The program and leading arguments that start this CLI again later: node + bin, or npx from a temporary cache. */

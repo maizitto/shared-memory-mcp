@@ -23,8 +23,8 @@ another file and `--collection NAME` (or comma-separated names like `--collectio
 node bin/shared-memory.mjs config claude-code     # or claude-desktop, cursor, codex, opencode, antigravity, json
 ```
 
-The commands on this page are written for a clone. After `npm install -g @maizitto/shared-memory-mcp`, write `shared-memory`
-instead of `node bin/shared-memory.mjs`; without installing, write `npx -y @maizitto/shared-memory-mcp`.
+`config` also works without cloning: `npx -y github:maizitto/shared-memory-mcp config claude-code`. The package is
+not published on npm.
 
 It prints the exact command or file snippet with absolute paths (and the stable Node path on your PATH when your Node
 lives in a versioned folder such as Homebrew's Cellar, which disappears on upgrade). `opencode` and `antigravity`

@@ -30,33 +30,33 @@ Sperimentale e spenta di default: [l’anteprima di come cambierebbero le rispos
 
 ## Inizia qui
 
-Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server locale non servono account o chiavi API, e il pacchetto non installa altro.
+Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server locale non servono account, chiavi API o `npm install`.
 
 **Client provati:** OpenCode (locale e cloud), ChatGPT (solo cloud), Antigravity, Claude Code e Codex (locale) sono stati provati dal vivo. Claude Desktop e Cursor no. [Verifiche](docs/verification.md)
 
-**1. Installa e collega un assistente.**
+**1. Collega un assistente.** Il modo più rapido mostra la configurazione senza clonare il repository:
 
 ```sh
-npm install -g @maizitto/shared-memory-mcp
-shared-memory config claude-code
+npx -y github:maizitto/shared-memory-mcp config claude-code
 ```
 
 Esegui il comando stampato oppure incolla la configurazione nel client. Al posto di `claude-code` puoi usare `codex`, `cursor`, `claude-desktop`, `opencode`, `antigravity` o `json`. Per un secondo client sullo stesso computer, usa lo stesso database e la stessa raccolta. [Guida ai client](docs/clients.md)
 
-Per controllare prima l’installazione, esegui `shared-memory self-test`: usa dati fittizi in memoria, senza aprire il tuo database. Senza installazione globale, scrivi `npx -y @maizitto/shared-memory-mcp` al posto di `shared-memory` in ogni comando. Per lavorare da una copia del repository:
+Se preferisci lavorare da una copia del repository:
 
 ```sh
 git clone https://github.com/maizitto/shared-memory-mcp.git
 cd shared-memory-mcp
+node bin/shared-memory.mjs self-test
 node bin/shared-memory.mjs config claude-code
 ```
 
-Clonare non aggiunge `shared-memory` al `PATH`: in quel caso scrivi `node bin/shared-memory.mjs`.
+Il test usa dati fittizi in memoria, senza aprire il tuo database. Clonare non aggiunge `shared-memory` al `PATH`. I comandi qui sotto valgono dalla cartella clonata; senza, sostituisci `node bin/shared-memory.mjs` con `npx -y github:maizitto/shared-memory-mcp`.
 
 **2. Spiega all’assistente quando usare la memoria.** Aggiungi alle sue istruzioni il testo prodotto da questo comando:
 
 ```sh
-shared-memory instructions
+node bin/shared-memory.mjs instructions
 ```
 
 Per Claude Code, Google Antigravity e Codex, `config claude-code-hook`, `config antigravity-hook` e `config codex-hook` stampano hook `SessionStart` opzionali che caricano le note approvate all’avvio di una sessione. Codex salta un hook nuovo o modificato, senza avvisi visibili, finché non lo controlli con `/hooks`.
@@ -64,7 +64,7 @@ Per Claude Code, Google Antigravity e Codex, `config claude-code-hook`, `config 
 **Hai già un CLAUDE.md o un AGENTS.md?** Trasformalo in proposte da rivedere. Non viene salvato nulla finché non approvi.
 
 ```sh
-shared-memory import /percorso/del/progetto/CLAUDE.md
+node bin/shared-memory.mjs import /percorso/del/progetto/CLAUDE.md
 ```
 
 **3. Prova a cambiare assistente.** Chiedi al primo:
@@ -74,7 +74,7 @@ shared-memory import /percorso/del/progetto/CLAUDE.md
 Apri Studio dal terminale:
 
 ```sh
-shared-memory ui
+node bin/shared-memory.mjs ui
 ```
 
 Approva la proposta in **Inbox**, poi chiedi al secondo assistente: *«Consulta la memoria condivisa. Come lancio i test di Aurora? Citami la fonte.»* Ora può usare la nota per suggerirti `pnpm test`. Se preferisci il terminale, usa `review` al posto di `ui`.
@@ -94,7 +94,7 @@ Facoltativo, solo in locale e disattivato in partenza: con `review --in-chat on`
 La ricerca locale confronta le parole. Se la corrispondenza rigorosa non trova nulla, restituisce fino a tre risultati che contengono solo alcune delle parole, indicati come parziali. Per trovare parafrasi e note in altre lingue, attiva la ricerca per significato:
 
 ```sh
-shared-memory embeddings on
+node bin/shared-memory.mjs embeddings on
 ```
 
 Il comando chiede conferma, scarica una sola volta un modello multilingue (circa 160 MB) e poi funziona senza rete, account o chiavi API. Sulle nostre 180 domande di prova, fittizie, il recall nei primi tre risultati è passato da 0,76 a 0,95. Su un gruppo precedente di 22 è passato da 0,82 a 0,86. Su 200 domande della raccolta pubblica LongMemEval-S, la sessione giusta era tra le prime cinque nell’89,5% dei casi invece che nel 79%: misura la ricerca, [non le risposte](docs/benchmarks.md). Entrambe le ricerche restituiscono comunque qualcosa per quasi tutte le domande a cui nessuna nota risponde. [Dettagli, memoria usata e Ollama](docs/local.md#search)
