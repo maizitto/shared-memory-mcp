@@ -18,7 +18,8 @@ Codex:
     codex plugin marketplace add maizitto/shared-memory-mcp
     codex plugin add shared-memory@maizitto
 
-Codex does not run a new hook until you review it with `/hooks`.
+Codex does not run a new hook until you review it with `/hooks`. Do review it: in our tests without the notes that the
+hook loads, Codex did not look in the memory unless asked.
 
 Antigravity, from a clone of the repository:
 

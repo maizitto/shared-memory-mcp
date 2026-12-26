@@ -12,6 +12,9 @@ notes from the `shared` collection. It needs `node` on the PATH and installs no 
 | Codex | `codex plugin marketplace add maizitto/shared-memory-mcp`, then `codex plugin add shared-memory@maizitto`; review the hook with `/hooks` |
 | Antigravity | From a clone: `agy plugin install ./plugins/shared-memory` |
 
+**In Codex, review the hook.** Codex runs it only after you approve it with `/hooks`. In our tests without the notes that the
+hook loads, Codex did not look in the memory unless asked and proposed a stated decision only sometimes.
+
 **What the assistant can do by itself.** Look up approved notes and propose new ones. The plugin gives it no command that
 approves: run `npx -y github:maizitto/shared-memory-mcp review` (or `ui`) in your own terminal. An assistant with shell
 access as your user could still run that command or edit the database. [What local mode does and does not

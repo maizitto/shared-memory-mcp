@@ -14,8 +14,9 @@ Installs came from a local copy of the repository, not from GitHub.
   cannot grant permission, so no proposal was completed in these runs.
 - **Claude Code, one interactive session, start to finish:** told of a permanent team decision, the assistant invoked the
   skill by itself (one permission), proposed the note, said it was not saved yet and gave the exact review command. The
-  tester, itself an AI agent acting as the owner of fictional notes, approved in a separate terminal. The assistant then called `put_fact`, which asked for permission
-  separately, and confirmed version 1. This session used the server text of 1.5.0.
+  tester, itself an AI agent acting as the owner of fictional notes, approved in a separate terminal. The assistant then
+  called `put_fact`, which asked for permission separately, and confirmed version 1. This session used the server text of
+  1.5.0; the whole flow was not repeated with 1.5.1.
 - **Codex CLI 0.179.0:** the marketplace and plugin installed, the skill was listed, and the server started and returned a
   fictional note. Codex listed the hook as untrusted, as it does until you review it, so Codex itself did not run it.
 - **Codex with GPT-6-Luna:** the plugin's server was configured by hand for each run, not through the installed plugin.
@@ -40,11 +41,15 @@ characters of a server's instructions. Small samples, one fictional project, an 
 | Server text of 1.5.1 and the session notes with their first line | 6 of 6 | 2 of 2 |
 
 In the last row the question was about something the notes did not list, and three of the six proposals used a draft of
-the first line with slightly different words. The notes were passed as developer instructions, because Codex's own hook needs a review by its user. Without the hook, expect Codex to search files and not
-the memory unless you ask. The skill alone did not change that (0 of 3).
+the first line with slightly different words. The notes were passed as developer instructions, because Codex's own hook
+needs a review by its user. Without the hook, expect Codex to search files and not the memory unless you ask.
+
+Adding the skill to the 1.5.0 text did not change that (0 of 3, with account apps on). This does not show that the skill is
+useless in Codex: on this computer, with 38 skills, Codex listed all of them without their descriptions.
 
 Limits seen in the same runs: in 2 of 8 proposals Codex printed a wrong review command, and in one of them it never gave
-the right one, although the tool had returned it. In Claude Code, 1 of 6 unrelated requests with the 1.5.1 text caused a
+the right one, although the tool had returned it. These commands carried two long temporary paths; with the default
+database the command has no `--db`. In Claude Code, 1 of 6 unrelated requests with the 1.5.1 text caused a
 search (for a code style preference), against 0 of 4 with the 1.5.0 text.
 
 ## 1.5.0: built-in model for search by meaning, 2026-12-25
