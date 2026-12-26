@@ -14,6 +14,10 @@ npm run build
 npm run check
 ```
 
+`plugins/shared-memory` is generated. After a change in `bin/`, `local/`, `src/` or the version, run `npm run build:plugin` and
+commit the result; `npm run check` fails when it is out of date. Clients update an installed plugin only when its version
+changes.
+
 A change that moves retrieval results needs `npm run eval -- --write` and the
 resulting table diff in the same commit. Never edit the eval labels to match a
 new result; add new questions instead and say so.

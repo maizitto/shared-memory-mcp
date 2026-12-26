@@ -1,0 +1,10 @@
+{
+  "shared-memory": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node server/bin/shared-memory.mjs context --budget 1500 --collection shared --hook antigravity"
+      }
+    ]
+  }
+}

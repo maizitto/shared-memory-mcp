@@ -1,0 +1,8 @@
+{
+  "name": "shared-memory",
+  "version": "1.5.0",
+  "description": "Memory you control for your AI assistants: they look up approved facts and propose new ones, and nothing is saved until you approve it.",
+  "author": {
+    "name": "maizitto"
+  }
+}

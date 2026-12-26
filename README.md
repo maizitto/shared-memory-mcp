@@ -34,7 +34,22 @@ You need **Node.js 22.16+ (22.x), 23.11+ (23.x) or 24+**. The local server needs
 
 **Client status:** OpenCode (local and cloud), ChatGPT (cloud only), and Antigravity, Claude Code and Codex (local) were tested live. Claude Desktop and Cursor were not. [Verification](docs/verification.md)
 
-**1. Connect an assistant.** The fastest way prints the setup without cloning first:
+**1. Connect an assistant.** In **Claude Code** (2.1.275 or later), one command installs everything:
+
+```
+/plugin install shared-memory --marketplace maizitto/shared-memory-mcp
+```
+
+In **Codex**, run these two in your terminal, then review the new hook with `/hooks`:
+
+```sh
+codex plugin marketplace add maizitto/shared-memory-mcp
+codex plugin add shared-memory@maizitto
+```
+
+The [plugin](https://github.com/maizitto/shared-memory-mcp/tree/main/plugins/shared-memory) brings the memory server, instructions for the assistant and a hook that loads approved notes when a session starts. The assistant can then look things up and propose notes without being told each time. It gets no command to approve them: that stays with you. Your client may ask before the first use of each memory tool. If you already connected this memory by hand, remove that server entry and hook first. With the plugin, skip step 2.
+
+**Another client, or no plugin?** This prints the setup without cloning first:
 
 ```sh
 npx -y github:maizitto/shared-memory-mcp config claude-code
@@ -53,7 +68,7 @@ node bin/shared-memory.mjs config claude-code
 
 The self-test uses fictional data in memory and leaves your own database alone. Cloning does not add `shared-memory` to your `PATH`. The commands below are written for the clone; without one, replace `node bin/shared-memory.mjs` with `npx -y github:maizitto/shared-memory-mcp`.
 
-**2. Tell the assistant when to use memory.** Add the output of this command to your client’s instructions file:
+**2. Without the plugin, tell the assistant when to use memory.** Add the output of this command to your client’s instructions file:
 
 ```sh
 node bin/shared-memory.mjs instructions

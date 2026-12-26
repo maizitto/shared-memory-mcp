@@ -1,5 +1,25 @@
 # Verification
 
+## Plugin for Claude Code, Codex and Antigravity, 2026-12-26
+
+Evidence type: real client programs on one macOS arm64 computer, with temporary settings, databases and fictional notes.
+Installs came from a local copy of the repository, not from GitHub.
+
+- **Claude Code 2.1.358:** the plugin and its marketplace passed `claude plugin validate --strict`; the install succeeded and
+  the server connected with its 7 tools. The runs with a model used a copy of the plugin loaded with `--plugin-dir`, changed
+  only to name a temporary database. With Claude Sonnet 5.6 and default permissions, one run each: asked how to run the
+  tests of the fictional Aurora project, it answered `pnpm test` and cited the approved note that the hook had loaded;
+  without the hook it searched the memory by itself and Claude Code asked for permission; told of a permanent team decision,
+  it tried to propose the note and Claude Code asked for permission; an unrelated question caused no memory call. Print mode
+  cannot grant permission, so no proposal was completed in these runs. The assistant never invoked the skill: it followed the
+  server's own instructions and the notes from the hook. No test asked an assistant to approve its own proposal.
+- **Codex CLI 0.179.0:** the marketplace and plugin installed, the skill was listed, and the server started and returned a
+  fictional note. Codex listed the hook as untrusted, as it does until you review it, so Codex itself did not run it. No
+  model was used.
+- **Antigravity CLI 1.6.4:** `agy plugin validate --strict` passed and the install succeeded. The server and the hook were
+  not run from Antigravity.
+- **MCPB bundle:** the server starts from the unpacked bundle. It was not opened in Claude Desktop.
+
 ## 1.5.0: built-in model for search by meaning, 2026-12-25
 
 Evidence type: real model and real download on one macOS arm64 computer, Node 22.22.2, temporary databases and

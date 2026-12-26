@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "shared-memory": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/bin/shared-memory.mjs",
+        "serve",
+        "--client",
+        "antigravity"
+      ]
+    }
+  }
+}

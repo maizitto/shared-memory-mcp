@@ -3,6 +3,11 @@
 Versions follow the repository's own numbering; every change is in `git log`. Evidence for each release is in
 [docs/verification.md](docs/verification.md).
 
+## Unreleased
+
+- Plugin for Claude Code, Codex and Antigravity in [`plugins/shared-memory`](https://github.com/maizitto/shared-memory-mcp/tree/main/plugins/shared-memory): the local server, a skill that tells the assistant when to look up and when to propose, and a `SessionStart` hook that loads approved notes. In Claude Code: `/plugin install shared-memory --marketplace maizitto/shared-memory-mcp`. The Antigravity part installs but was not yet run in a session. The server code is that of 1.5.0, and the plugin gives the assistant no command that approves. [Install, permissions and limits](docs/clients.md#plugin-for-claude-code-codex-and-antigravity).
+- `npm run build:plugin` regenerates that folder, and `npm run check` fails when it is out of date. `npm run build:mcpb` builds a one-file bundle for Claude Desktop, which has not been tried in that app yet.
+
 ## [1.5.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.0) — 2026-12-25
 
 - Search by meaning without Ollama, off by default and local only: `shared-memory embeddings on` asks, downloads five pinned files once (about 162 MB; two model files and three runtime files), checks their SHA-256 and indexes the approved facts. It finds paraphrases and notes in other languages, offline, with no account or API key. The model runs in a separate process that uses about 900 MB of memory and stops after a minute without requests; the first search after a pause is about a second slower. `embeddings off` removes its vectors, `embeddings status` checks the files, and running servers follow the setting without a restart. An Ollama model still takes precedence. [Details and limits](docs/local.md#search-by-meaning-with-the-built-in-model).

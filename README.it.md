@@ -34,7 +34,22 @@ Ti serve **Node.js 22.16+ (serie 22), 23.11+ (serie 23) o 24+**. Per il server l
 
 **Client provati:** OpenCode (locale e cloud), ChatGPT (solo cloud), Antigravity, Claude Code e Codex (locale) sono stati provati dal vivo. Claude Desktop e Cursor no. [Verifiche](docs/verification.md)
 
-**1. Collega un assistente.** Il modo più rapido mostra la configurazione senza clonare il repository:
+**1. Collega un assistente.** In **Claude Code** (dalla 2.1.275) basta un comando:
+
+```
+/plugin install shared-memory --marketplace maizitto/shared-memory-mcp
+```
+
+In **Codex** esegui questi due nel terminale, poi controlla il nuovo hook con `/hooks`:
+
+```sh
+codex plugin marketplace add maizitto/shared-memory-mcp
+codex plugin add shared-memory@maizitto
+```
+
+Il [plugin](https://github.com/maizitto/shared-memory-mcp/tree/main/plugins/shared-memory) porta il server di memoria, le istruzioni per l’assistente e un hook che carica le note approvate all’avvio di una sessione. Così l’assistente può cercare e proporre note senza che tu glielo dica ogni volta. Non riceve nessun comando per approvarle: quello resta a te. Il client può chiederti il permesso al primo uso di ogni strumento di memoria. Se avevi già collegato questa memoria a mano, togli prima quel server e quell’hook. Con il plugin puoi saltare il punto 2.
+
+**Usi un altro client, o non vuoi il plugin?** Questo comando mostra la configurazione senza clonare il repository:
 
 ```sh
 npx -y github:maizitto/shared-memory-mcp config claude-code
@@ -53,7 +68,7 @@ node bin/shared-memory.mjs config claude-code
 
 Il test usa dati fittizi in memoria, senza aprire il tuo database. Clonare non aggiunge `shared-memory` al `PATH`. I comandi qui sotto valgono dalla cartella clonata; senza, sostituisci `node bin/shared-memory.mjs` con `npx -y github:maizitto/shared-memory-mcp`.
 
-**2. Spiega all’assistente quando usare la memoria.** Aggiungi alle sue istruzioni il testo prodotto da questo comando:
+**2. Senza plugin, spiega all’assistente quando usare la memoria.** Aggiungi alle sue istruzioni il testo prodotto da questo comando:
 
 ```sh
 node bin/shared-memory.mjs instructions

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "shared-memory": {
+      "command": "node",
+      "args": [
+        "./server/bin/shared-memory.mjs",
+        "serve",
+        "--client",
+        "codex"
+      ],
+      "cwd": ".",
+      "env_vars": [
+        "SHARED_MEMORY_HOME",
+        "SHARED_MEMORY_DB",
+        "SHARED_MEMORY_KEYS_DIR"
+      ]
+    }
+  }
+}

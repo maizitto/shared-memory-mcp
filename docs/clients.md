@@ -1,5 +1,36 @@
 # Connecting clients
 
+## Plugin for Claude Code, Codex and Antigravity
+
+The [plugin folder](https://github.com/maizitto/shared-memory-mcp/tree/main/plugins/shared-memory) holds the local
+server, a skill (when to look up, when to propose, what never to store) and a `SessionStart` hook that loads approved
+notes from the `shared` collection. It needs `node` on the PATH and installs no packages.
+
+| Client | Install |
+| --- | --- |
+| Claude Code (2.1.275 or later) | `/plugin install shared-memory --marketplace maizitto/shared-memory-mcp` |
+| Codex | `codex plugin marketplace add maizitto/shared-memory-mcp`, then `codex plugin add shared-memory@maizitto`; review the hook with `/hooks` |
+| Antigravity (installs; not yet run in a session) | From a clone: `agy plugin install ./plugins/shared-memory` |
+
+**What the assistant can do by itself.** Look up approved notes and propose new ones. The plugin gives it no command that
+approves: run `npx -y github:maizitto/shared-memory-mcp review` (or `ui`) in your own terminal. An assistant with shell
+access as your user could still run that command or edit the database. [What local mode does and does not
+protect](local.md#what-this-does-and-does-not-protect)
+
+**Permissions.** Expect Claude Code to ask before it uses a memory tool for the first time. According to its documentation,
+the lookup tools and `propose_fact` run without asking only in a turn that invokes the skill; in our tests the assistant
+used the tools directly, so it asked. `put_fact` and `delete_fact` always follow your settings. To stop the questions for
+lookups, choose not to be asked again, or add the tools you want to `permissions.allow` in your own
+settings, for example `mcp__plugin_shared-memory_shared-memory__search_facts`.
+
+**Already connected by hand?** Remove that server entry and that hook first, or approved notes can be loaded twice. Your
+memory stays: the plugin uses the same default database. For another database, several collections or a project
+workspace, use the manual setup below instead of the plugin.
+
+[What was tested and what was not](verification.md)
+
+## Manual local setup
+
 For [local mode](local.md) (stdio, no account) run `npx -y github:maizitto/shared-memory-mcp config <client>`, or
 `node bin/shared-memory.mjs config <client>` from a clone. For Claude Code, Google Antigravity and Codex CLI,
 `config claude-code-hook`, `config antigravity-hook` and `config codex-hook` print optional `SessionStart` hooks that

@@ -1,0 +1,12 @@
+{
+  "name": "maizitto",
+  "owner": { "name": "maizitto" },
+  "description": "Plugins by maizitto: memory you control for AI assistants.",
+  "plugins": [
+    {
+      "name": "shared-memory",
+      "source": "./plugins/shared-memory",
+      "description": "Memory you control for your AI assistants: they propose facts, nothing is saved until you approve it."
+    }
+  ]
+}
