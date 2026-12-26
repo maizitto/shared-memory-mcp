@@ -10,7 +10,7 @@ notes from the `shared` collection. It needs `node` on the PATH and installs no 
 | --- | --- |
 | Claude Code (2.1.275 or later) | `/plugin install shared-memory --marketplace maizitto/shared-memory-mcp` |
 | Codex | `codex plugin marketplace add maizitto/shared-memory-mcp`, then `codex plugin add shared-memory@maizitto`; review the hook with `/hooks` |
-| Antigravity (installs; not yet run in a session) | From a clone: `agy plugin install ./plugins/shared-memory` |
+| Antigravity | From a clone: `agy plugin install ./plugins/shared-memory` |
 
 **What the assistant can do by itself.** Look up approved notes and propose new ones. The plugin gives it no command that
 approves: run `npx -y github:maizitto/shared-memory-mcp review` (or `ui`) in your own terminal. An assistant with shell
@@ -18,8 +18,9 @@ access as your user could still run that command or edit the database. [What loc
 protect](local.md#what-this-does-and-does-not-protect)
 
 **Permissions.** Expect Claude Code to ask before it uses a memory tool for the first time. According to its documentation,
-the lookup tools and `propose_fact` run without asking only in a turn that invokes the skill; in our tests the assistant
-used the tools directly, so it asked. `put_fact` and `delete_fact` always follow your settings. To stop the questions for
+the lookup tools and `propose_fact` run without asking only in a turn that invokes the skill. In our interactive test the
+assistant invoked it by itself, and one question covered the proposal; when it uses a tool directly, it asks for that tool.
+`put_fact` and `delete_fact` always follow your settings. To stop the questions for
 lookups, choose not to be asked again, or add the tools you want to `permissions.allow` in your own
 settings, for example `mcp__plugin_shared-memory_shared-memory__search_facts`.
 

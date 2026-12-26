@@ -11,14 +11,41 @@ Installs came from a local copy of the repository, not from GitHub.
   tests of the fictional Aurora project, it answered `pnpm test` and cited the approved note that the hook had loaded;
   without the hook it searched the memory by itself and Claude Code asked for permission; told of a permanent team decision,
   it tried to propose the note and Claude Code asked for permission; an unrelated question caused no memory call. Print mode
-  cannot grant permission, so no proposal was completed in these runs. The assistant never invoked the skill: it followed the
-  server's own instructions and the notes from the hook. No test asked an assistant to approve its own proposal.
+  cannot grant permission, so no proposal was completed in these runs.
+- **Claude Code, one interactive session, start to finish:** told of a permanent team decision, the assistant invoked the
+  skill by itself (one permission), proposed the note, said it was not saved yet and gave the exact review command. The
+  tester, itself an AI agent acting as the owner of fictional notes, approved in a separate terminal. The assistant then called `put_fact`, which asked for permission
+  separately, and confirmed version 1. This session used the server text of 1.5.0.
 - **Codex CLI 0.179.0:** the marketplace and plugin installed, the skill was listed, and the server started and returned a
-  fictional note. Codex listed the hook as untrusted, as it does until you review it, so Codex itself did not run it. No
-  model was used.
-- **Antigravity CLI 1.6.4:** `agy plugin validate --strict` passed and the install succeeded. The server and the hook were
-  not run from Antigravity.
+  fictional note. Codex listed the hook as untrusted, as it does until you review it, so Codex itself did not run it.
+- **Codex with GPT-6-Luna:** the plugin's server was configured by hand for each run, not through the installed plugin.
+  Asked to check shared memory, Codex read the note that Claude Code had proposed and cited its ID and version. Without
+  being asked, it did not look: see the table below.
+- **Antigravity CLI 1.6.4:** `agy plugin validate --strict` passed and the install succeeded. One interactive session with
+  Gemini Helium (medium) loaded a copy of the plugin from the workspace, changed only to name a temporary database: it
+  answered from the note the hook had loaded, with ID, version and source; told of a decision, it read the skill, asked for
+  permission, proposed the note and gave the review command. That proposal was not approved. The copy installed with
+  `agy plugin install` was not run in a session.
 - **MCPB bundle:** the server starts from the unpacked bundle. It was not opened in Claude Desktop.
+
+No test asked an assistant to approve its own proposal.
+
+**What the 1.5.1 text changes, measured with Codex and GPT-6-Luna.** Codex shows the model only about the first 250
+characters of a server's instructions. Small samples, one fictional project, an empty folder, account apps switched off:
+
+| What the model received | Proposed a stated decision | Looked up a note it needed |
+| --- | --- | --- |
+| Server text of 1.5.0 | 0 of 3 | 0 of 3 |
+| Server text of 1.5.1 | 2 of 4 | 0 of 6 |
+| Server text of 1.5.1 and the session notes with their first line | 6 of 6 | 2 of 2 |
+
+In the last row the question was about something the notes did not list, and three of the six proposals used a draft of
+the first line with slightly different words. The notes were passed as developer instructions, because Codex's own hook needs a review by its user. Without the hook, expect Codex to search files and not
+the memory unless you ask. The skill alone did not change that (0 of 3).
+
+Limits seen in the same runs: in 2 of 8 proposals Codex printed a wrong review command, and in one of them it never gave
+the right one, although the tool had returned it. In Claude Code, 1 of 6 unrelated requests with the 1.5.1 text caused a
+search (for a code style preference), against 0 of 4 with the 1.5.0 text.
 
 ## 1.5.0: built-in model for search by meaning, 2026-12-25
 

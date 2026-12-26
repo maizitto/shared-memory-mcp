@@ -20,7 +20,7 @@ Codex:
 
 Codex does not run a new hook until you review it with `/hooks`.
 
-Antigravity, from a clone of the repository (it installs, but was not yet run in a session):
+Antigravity, from a clone of the repository:
 
     agy plugin install ./plugins/shared-memory
 
