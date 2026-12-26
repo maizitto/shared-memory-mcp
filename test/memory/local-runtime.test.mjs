@@ -44,6 +44,8 @@ test('a proposal stays pending until the owner approves it, and tells the assist
 test('local MCP metadata and hints name the authorized collection and omit cloud review_url/D1 wording', async () => {
   const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
   assert.match(init.result.instructions, /Authorized collection\(s\): shared/);
+  // Codex shows a model only about the first 250 characters.
+  assert.match(init.result.instructions.slice(0, 230), /call search_facts first.*call propose_fact\./);
   assert.match(init.result.instructions, /Wait for the owner to approve before calling put_fact/);
   assert.doesNotMatch(init.result.instructions, /\bD1\b|review_url/);
 

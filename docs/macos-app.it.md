@@ -1,6 +1,6 @@
 # App macOS Memory Studio
 
-Versione pubblicata: [1.5.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.0).
+Versione pubblicata: [1.5.1](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.1).
 
 `scripts/build-macos-app.mjs` impacchetta Memory Studio come applicazione macOS SwiftUI + `WKWebView` autonoma e
 come DMG con trascinamento su Applications. La build è per l'architettura host, include il binario Node.js ufficiale

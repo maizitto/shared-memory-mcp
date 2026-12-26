@@ -180,6 +180,8 @@ When an assistant later checks or repeats a proposal in local mode:
   whether it is the same ID or a similar proposal; it does not say whether the text is identical or conflicting, and
   never includes text, similarity scores or other proposal IDs). Both require `memory:read` and never block or
   change the digest.
+- Without `--topic`, `shared-memory context` starts with one line for the assistant: propose lasting decisions when the owner
+  states them, never secrets, and look up what is not listed. It is outside the `--budget` estimate.
 - `shared-memory context` (used by the `SessionStart` hook) appends a short reminder after the context block when
   unexpired proposals are waiting for that collection: count, oldest expiry date, the review command and the
   owner-only rule, with no fact IDs or text. This reminder is printed outside the `--budget` estimate. Nothing is

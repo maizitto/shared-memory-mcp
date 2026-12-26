@@ -1,6 +1,6 @@
 # Memory Studio
 
-Published release: [1.5.0](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.0).
+Published release: [1.5.1](https://github.com/maizitto/shared-memory-mcp/releases/tag/v1.5.1).
 
 Memory Studio is a local web app for the owner of a shared-memory SQLite file. Assistants propose facts; you review them. It adds no schema change, no runtime dependency and no cloud mode: it reads and writes the same local file as the CLI. [Italiano](studio.it.md).
 

@@ -5,6 +5,9 @@ import { DEFAULT_COLLECTION, parseCollections } from './db.mjs';
 export const OWNER_ONLY_RULE = 'Never run the review, set, confirm or ui commands yourself: approval belongs to the owner.';
 export const approvalHintText = command => `Ask the owner to run this command in their own terminal and approve the proposal there:\n${command}\n${OWNER_ONLY_RULE}`;
 
+/** Goes before the notes a session starts with. In our Codex tests, neither the server's text nor the skill was enough. */
+export const sessionRuleText = collection => `Shared memory, collection "${collection}": when the owner states a lasting decision, preference or constraint, call propose_fact in that same turn, then give the owner the review command it returns. Never propose secrets, guesses or whole conversations. If a question may depend on a decision or preference that is not listed below, call search_facts before searching files.`;
+
 /** Text for an assistant's own instruction file (AGENTS.md, CLAUDE.md, a project prompt). */
 export function instructionsText({ collection = DEFAULT_COLLECTION, collections, database, keysDir, execPath, binPath } = {}) {
   const cols = collections ? parseCollections(collections) : parseCollections(collection);

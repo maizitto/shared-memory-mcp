@@ -284,6 +284,20 @@ test('codex additionalContext with a full budget and reminder stays below 2,500 
   }
 });
 
+test('a session starts with the rule about proposing and looking up, before any stored text, and a topic does not', async () => {
+  const dbPath = join(dir, 'rule', 'memory.db');
+  const args = ['context', '--db', dbPath, '--collection', 'aurora'];
+  const empty = cli(args).stdout;
+  assert.match(empty, /^Shared memory, collection "aurora": .*propose_fact.*Never propose secrets.*search_facts/);
+  const db = await openLocalDb(dbPath);
+  try {
+    await setFactDirect(db, { collection: 'aurora', fact_id: 'aurora.pm', content: 'Aurora uses pnpm.', source: 'fictional' }, ownerPrincipal({ collections: ['aurora'] }), { unsigned: true });
+  } finally { db.close(); }
+  const text = codexContext(cli([...args, '--hook', 'codex']));
+  assert.ok(text.startsWith('Shared memory, collection "aurora": ') && text.indexOf('propose_fact') < text.indexOf('<shared_memory_data'));
+  assert.doesNotMatch(cli([...args, '--topic', 'pnpm']).stdout, /propose_fact/);
+});
+
 test('codex-hook appears in the config usage error and both help texts', () => {
   assert.match(cli(['config']).stderr, /antigravity-hook\|codex-hook/);
   assert.match(cli(['--help']).stdout, /config codex-hook/);

@@ -207,7 +207,7 @@ const { serveStdio } = await import('../local/stdio.mjs');
 const { ownerPrincipal, assistantPrincipal, resolveLocalAttestationMode } = await import('../local/runtime.mjs');
 const { listPending, describe, approve, reject, approveShown, reviseAndApprove, factHistory, setFactDirect, confirmFactDirect, editWithEditor, sanitize } = await import('../local/review.mjs');
 const { clientConfig, claudeCodeHookConfig, antigravityHookConfig, codexHookConfig, reviewCommand, CLIENTS } = await import('../local/config.mjs');
-const { instructionsText, OWNER_ONLY_RULE } = await import('../local/instructions.mjs');
+const { instructionsText, sessionRuleText, OWNER_ONLY_RULE } = await import('../local/instructions.mjs');
 const { importMarkdown } = await import('../local/import.mjs');
 const { toMarkdown } = await import('../local/markdown.mjs');
 const { status } = await import('../local/status.mjs');
@@ -1281,7 +1281,8 @@ async function context() {
     if (!values.topic && !cols.length) cols = [DEFAULT_COLLECTION];
     if (cols.length > 1) { console.error('Choose a single collection with --collection <name>.'); process.exit(2); }
     const out = await runContext(db, owner(cols), cols[0], { topic: values.topic ?? '', budget, workspaceDir: values.workspace, ollamaModel: ollamaModel ?? undefined, ollamaHost, allowRemoteOllama });
-    let text = out.text;
+    // Like the reminder below, outside the --budget estimate.
+    let text = values.topic ? out.text : `${sessionRuleText(sanitize(cols[0]))}\n\n${out.text}`;
     const pending = await db.prepare(`SELECT COUNT(*) AS n, MIN(expires_at_ms) AS oldest
       FROM memory_proposals WHERE owner_id=? AND collection_id=? AND status='pending' AND expires_at_ms>?`)
       .bind(LOCAL_OWNER, cols[0], Date.now()).first();
